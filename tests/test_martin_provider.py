@@ -114,6 +114,14 @@ def test_a_glob_has_no_version():
     assert asyncio.run(provider.aversion(z=0, x=0, y=0)) is None
 
 
+def test_a_percent_encoded_file_url_has_a_version(tmp_path):
+    data = tmp_path / "my roads.geojson"
+    shutil.copy(FIXTURE_GEOJSON, data)
+    provider = MartinTilesProvider(_provider_def(data.as_uri()))
+    stat = data.stat()
+    assert provider.source.read_data_version() == f"{stat.st_size}:{stat.st_mtime_ns}"
+
+
 def test_a_source_martin_cannot_load_is_a_source_error(tmp_path):
     provider = MartinTilesProvider(_provider_def(tmp_path / "missing.geojson"))
     with pytest.raises(TileSourceError):

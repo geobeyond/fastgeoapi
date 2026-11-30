@@ -38,7 +38,7 @@ import os
 import threading
 from collections.abc import Mapping
 from typing import Any, ClassVar, Literal
-from urllib.parse import urlsplit
+from urllib.parse import unquote, urlsplit
 
 from pygeoapi.provider.base import ProviderGenericError
 from pygeoapi.provider.tile import ProviderTileNotFoundError
@@ -101,6 +101,12 @@ def detect_source_kind(data: str) -> MartinSourceKind | None:
     glob) is treated as GeoParquet, the only kind martin reads from multiple
     files. A query string is ignored; the comparison is case-insensitive.
 
+    Not supported: a remote prefix whose last segment contains a dot and
+    has no trailing slash, such as ``s3://b/release/2026-09-23.1``. It is
+    taken for an object with an unknown extension (see
+    :func:`is_single_object`) and None is returned. Write such a prefix
+    with a trailing slash: ``s3://b/release/2026-09-23.1/``.
+
     Parameters
     ----------
     data : str
@@ -132,6 +138,9 @@ def is_single_object(data: str) -> bool:
     A location is a single object when it has no trailing slash, no glob
     characters (``*?[``) and an extension in its last segment:
     ``s3://b/places.parquet`` is an object, ``s3://b/theme=places`` a prefix.
+    A prefix with a dot in its last segment (``s3://b/2026-09-23.1``) is
+    therefore classified as an object; only a trailing slash marks it as a
+    prefix.
 
     Parameters
     ----------
@@ -594,8 +603,8 @@ class MartinTiles:
 
         Local files are versioned by size and mtime, remote objects by the
         ETag held in the range cache. Any exception raised while reading a
-        remote version is caught and disables version following (see
-        :meth:`_stop_following_version`).
+        remote version is caught and disables version following until the
+        process restarts, with no retry (see :meth:`_stop_following_version`).
 
         Returns
         -------
@@ -648,6 +657,11 @@ class MartinTiles:
         cache's store rejects, or a bucket that forbids HEAD requests), so
         tiles keep being served, without a version.
 
+        The change is permanent: there is no retry, so a single transient
+        failure (a network error, a timeout) also stops version following
+        until the process restarts. Until then a replaced object is not
+        picked up and tiles carry no version.
+
         Parameters
         ----------
         error : Exception
@@ -663,14 +677,17 @@ class MartinTiles:
     def _read_local_version(self) -> str | None:
         """Read a local file's version from its size and modification time.
 
-        A ``file://`` URL is reduced to its path.
+        A ``file://`` URL is reduced to its percent-decoded path
+        (``file:///data/my%20roads.parquet`` -> ``/data/my roads.parquet``).
+        A plain path is used as is, since ``%`` may be part of a file name.
 
         Returns
         -------
         str | None
             ``"<size>:<mtime_ns>"``; None when the file cannot be stat'ed.
         """
-        path = urlsplit(self.config.data).path if "://" in self.config.data else self.config.data
+        data = self.config.data
+        path = unquote(urlsplit(data).path) if "://" in data else data
         try:
             stat = os.stat(path)
         except OSError:
@@ -686,6 +703,13 @@ class MartinTiles:
         Blocking: building a server resolves the source, which reads the
         data. Double-checked locking ensures only one thread builds. Build
         failures raise ``TileSourceError`` from :meth:`_load_server`.
+
+        A failed build is not remembered: the next call tries again. While
+        the data cannot be loaded, every request therefore waits for the
+        lock and repeats the build, one at a time, which for remote data
+        can take several seconds per request. Serving resumes on its own
+        once a build succeeds. Not handled: there is no backoff or cached
+        failure.
 
         Parameters
         ----------
