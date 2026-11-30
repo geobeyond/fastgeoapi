@@ -76,6 +76,7 @@ class DevConfig(GlobalConfig):
     FASTGEOAPI_WITH_MCP: bool = False
     FASTGEOAPI_MCP_CONSENT_MODE: str | None = None
     FASTGEOAPI_MCP_ALLOW_UNAUTHENTICATED: bool = False
+    FASTGEOAPI_MCP_SKILLS: bool = True
     FASTGEOAPI_CACHE_DIR: str | None = None
     # Where the byte ranges read from remote objects are kept for the
     # processes of this machine: a directory or a store URL, or "off" to
@@ -109,6 +110,12 @@ class DevConfig(GlobalConfig):
     # A directory of templates that replace the native pages of the same
     # name; the others still come from the package.
     FASTGEOAPI_HTML_TEMPLATES: str | None = None
+    # The largest map size for every collection, published in the OpenAPI
+    # document as `x-OGC-limits.maps`: a collection may lower it, never
+    # raise it. No pixel limit when unset.
+    FASTGEOAPI_MAPS_MAX_WIDTH: int = 2048
+    FASTGEOAPI_MAPS_MAX_HEIGHT: int = 2048
+    FASTGEOAPI_MAPS_MAX_PIXELS: int | None = None
 
     model_config = SettingsConfigDict(
         env_prefix="DEV_",
@@ -165,6 +172,7 @@ class ProdConfig(GlobalConfig):
     FASTGEOAPI_WITH_MCP: bool = False
     FASTGEOAPI_MCP_CONSENT_MODE: str | None = None
     FASTGEOAPI_MCP_ALLOW_UNAUTHENTICATED: bool = False
+    FASTGEOAPI_MCP_SKILLS: bool = True
     FASTGEOAPI_CACHE_DIR: str | None = None
     # Where the byte ranges read from remote objects are kept for the
     # processes of this machine: a directory or a store URL, or "off" to
@@ -198,6 +206,12 @@ class ProdConfig(GlobalConfig):
     # A directory of templates that replace the native pages of the same
     # name; the others still come from the package.
     FASTGEOAPI_HTML_TEMPLATES: str | None = None
+    # The largest map size for every collection, published in the OpenAPI
+    # document as `x-OGC-limits.maps`: a collection may lower it, never
+    # raise it. No pixel limit when unset.
+    FASTGEOAPI_MAPS_MAX_WIDTH: int = 2048
+    FASTGEOAPI_MAPS_MAX_HEIGHT: int = 2048
+    FASTGEOAPI_MAPS_MAX_PIXELS: int | None = None
 
     model_config = SettingsConfigDict(
         env_prefix="PROD_",

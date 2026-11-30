@@ -166,6 +166,24 @@ def test_open_ended_interval(provider):
     assert sorted(f["id"] for f in fc["features"]) == [2, 3]
 
 
+def test_a_date_that_ends_an_interval_includes_its_day(provider):
+    fc = provider.query(datetime_="2022-01-01/2022-06-01")
+    assert [f["id"] for f in fc["features"]] == [2]
+
+
+def test_an_offset_names_the_instant_in_utc(provider):
+    fc = provider.query(datetime_="2022-06-01T12:00:00+02:00")
+    assert [f["id"] for f in fc["features"]] == [2]
+
+
+@pytest.mark.parametrize("value", ["../..", "1700000000", "9999-12-31T23:59:59-01:00"])
+def test_a_datetime_outside_the_ogc_grammar_is_refused(provider, value):
+    from pygeoapi.provider.base import ProviderQueryError
+
+    with pytest.raises(ProviderQueryError):
+        provider.query(datetime_=value)
+
+
 @pytest.mark.parametrize(
     "hostile",
     [
@@ -222,12 +240,28 @@ def test_cql2_spatial_filter(provider):
     assert [f["id"] for f in fc["features"]] == [1]
 
 
-def test_cql2_on_an_unknown_property_is_a_provider_error(provider):
-    from pygeoapi.provider.base import ProviderQueryError
+def test_cql2_on_an_unknown_property_matches_nothing(provider):
     from pygeofilter.parsers.cql2_text import parse
 
-    with pytest.raises(ProviderQueryError):
-        provider.query(filterq=parse("nope = 1"))
+    result = provider.query(filterq=parse("nope = 1"))
+
+    assert result["features"] == []
+    assert result["numberMatched"] == 0
+
+
+def test_a_filter_the_provider_cannot_serve_is_a_bad_request(provider):
+    from pygeoapi.provider.base import ProviderInvalidQueryError
+    from pygeofilter.parsers.cql2_text import parse
+
+    with pytest.raises(ProviderInvalidQueryError, match="function foo"):
+        provider.query(filterq=parse("FOO(country) = 'it'"))
+
+
+def test_casei_filter(provider):
+    from pygeofilter.parsers.cql2_text import parse
+
+    fc = provider.query(filterq=parse("CASEI(country) = CASEI('IT') AND pop > 15"))
+    assert [f["id"] for f in fc["features"]] == [2]
 
 
 def test_filters_combine(provider):
@@ -419,6 +453,22 @@ def test_bbox_clause_prunes_with_the_covering_column(covered_provider):
     assert "ST_Intersects" in clause  # exactness kept
 
 
+def test_a_spatial_filter_prunes_with_the_covering_column(covered_provider):
+    from pygeofilter.parsers.cql2_text import parse
+
+    clauses = covered_provider._where_clauses(
+        [], None, [], parse("S_INTERSECTS(geom, ENVELOPE(11 14 41 43))")
+    )
+
+    assert any('"bbox".xmin' in clause for clause in clauses)
+    assert [
+        f["id"]
+        for f in covered_provider.query(filterq=parse("S_INTERSECTS(geom, ENVELOPE(11 14 41 43))"))[
+            "features"
+        ]
+    ] == [1]
+
+
 def test_bbox_clause_without_a_covering_column(provider):
     clause = provider._bbox_clause([11, 41, 14, 43])
     assert '"bbox"' not in clause
@@ -521,6 +571,36 @@ def test_a_third_party_geoparquet_is_served(tmp_path):
     result = provider.query(bbox=[11.0, 41.0, 13.0, 43.0], limit=10)
     assert result["features"], result
     assert result["features"][0]["geometry"]["type"] == "Point"
+
+
+def test_a_native_geometry_without_geo_metadata_is_served(tmp_path):
+    """A file with the Parquet GEOMETRY type and no ``geo`` key is read like any other."""
+    location = f"{tmp_path}/native.parquet"
+    con = connect(location)
+    con.execute(
+        f"""
+        COPY (
+            SELECT 1 AS id, ST_Point(12.5, 41.9) AS geometry
+            UNION ALL SELECT 2, ST_Point(2.3, 48.9)
+        ) TO '{location}' (FORMAT parquet, GEOPARQUET_VERSION 'NONE')
+        """
+    )
+    keys = con.execute(f"SELECT key FROM parquet_kv_metadata('{location}')").fetchall()
+    assert not any(bytes(key) == b"geo" for (key,) in keys)
+
+    provider = GeoParquetProvider(
+        {
+            "name": "GeoParquet",
+            "type": "feature",
+            "data": location,
+            "id_field": "id",
+            "geometry_column": "geometry",
+        }
+    )
+    result = provider.query(bbox=[11.0, 41.0, 13.0, 43.0], limit=10)
+
+    assert [feature["id"] for feature in result["features"]] == [1]
+    assert provider.get(2)["geometry"] == {"type": "Point", "coordinates": [2.3, 48.9]}
 
 
 # --- ADR-0010: the async part beside pygeoapi's contract ---------------------
@@ -701,6 +781,61 @@ def test_without_bbox_the_index_answers_as_the_glob(indexed):
     glob = _indexed_provider(indexed, file_index=None)
 
     assert provider.query(limit=10)["features"] == glob.query(limit=10)["features"]
+
+
+def test_a_spatial_filter_reads_only_the_files_it_meets(indexed):
+    from pygeofilter.parsers.cql2_text import parse
+
+    provider = _indexed_provider(indexed)
+    (indexed / "c.parquet").write_bytes(b"not parquet")
+
+    result = provider.query(filterq=parse("S_INTERSECTS(geom, POLYGON((0 0, 1 0, 1 1, 0 1, 0 0)))"))
+
+    assert [feature["id"] for feature in result["features"]] == [1]
+    assert result["numberMatched"] == 1
+
+
+def test_a_spatial_filter_and_a_bbox_read_the_files_both_meet(indexed):
+    from pygeofilter.parsers.cql2_text import parse
+
+    provider = _indexed_provider(indexed)
+    (indexed / "a.parquet").write_bytes(b"not parquet")
+    (indexed / "c.parquet").write_bytes(b"not parquet")
+
+    result = provider.query(
+        bbox=[0, 0, 11, 11], filterq=parse("id > 0 AND S_WITHIN(geom, ENVELOPE(9 30 9 30))")
+    )
+
+    assert [feature["id"] for feature in result["features"]] == [2]
+
+
+def test_a_spatial_filter_that_meets_no_file_answers_zero_features(indexed):
+    from pygeofilter.parsers.cql2_text import parse
+
+    provider = _indexed_provider(indexed)
+
+    result = provider.query(filterq=parse("S_INTERSECTS(geom, ENVELOPE(50 51 50 51))"))
+
+    assert result["features"] == []
+    assert result["numberMatched"] == 0
+
+
+@pytest.mark.parametrize(
+    ("cql", "ids"),
+    [
+        ("S_INTERSECTS(geom, ENVELOPE(0 1 0 1)) OR id = 3", [1, 3]),
+        ("S_DISJOINT(geom, ENVELOPE(0 1 0 1))", [2, 3]),
+        ("NOT S_INTERSECTS(geom, ENVELOPE(0 1 0 1))", [2, 3]),
+    ],
+)
+def test_a_filter_without_an_envelope_reads_every_file(indexed, cql, ids):
+    from pygeofilter.parsers.cql2_text import parse
+
+    provider = _indexed_provider(indexed)
+
+    result = provider.query(filterq=parse(cql), sortby=[{"property": "id", "order": "+"}])
+
+    assert [feature["id"] for feature in result["features"]] == ids
 
 
 def test_get_finds_an_id_in_any_file(indexed):

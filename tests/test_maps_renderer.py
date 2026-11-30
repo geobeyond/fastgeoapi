@@ -10,7 +10,7 @@ import signal
 import pytest
 from PIL import Image
 
-from tests.maps_fixtures import map_provider
+from tests.maps_fixtures import build_map_parameters, map_provider
 from tests.mvt_fixtures import land_archive
 from tests.pmtiles_fixtures import raster_archive
 
@@ -51,7 +51,7 @@ def _provider(definition):
 
 async def _map(provider, **kwargs):
     args = {"bbox": ROME, "width": 256, "height": 256, "crs": WEB_MERCATOR, "transparent": False}
-    return await provider.aquery(**{**args, **kwargs})
+    return (await provider.arender_map(build_map_parameters(**{**args, **kwargs}))).content
 
 
 def _request(archive, width, height, transparent=False):
@@ -202,12 +202,12 @@ async def test_no_blocking_call_reaches_the_loop_while_a_map_is_drawn(archive):
 
 @pytest.mark.asyncio
 async def test_the_whole_world_in_a_small_image_is_drawn(archive):
-    from app.maps.camera import HALF_WORLD
+    from app.maps.web_mercator import WEB_MERCATOR_EDGE
 
     # Smaller than the world at zoom 0, as a map asked for without a bbox.
     provider = _provider(map_provider(archive, renderer=REAL))
     try:
-        world = [-HALF_WORLD, -HALF_WORLD, HALF_WORLD, HALF_WORLD]
+        world = [-WEB_MERCATOR_EDGE, -WEB_MERCATOR_EDGE, WEB_MERCATOR_EDGE, WEB_MERCATOR_EDGE]
         png = await _map(provider, bbox=world, width=500, height=300)
     finally:
         await provider.aclose()

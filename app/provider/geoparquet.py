@@ -24,7 +24,6 @@ import glob
 import posixpath
 import re
 from collections.abc import Mapping
-from datetime import datetime
 from http import HTTPStatus
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -32,6 +31,7 @@ from urllib.parse import urlsplit
 from pygeoapi.provider.base import (
     BaseProvider,
     ProviderConnectionError,
+    ProviderInvalidQueryError,
     ProviderItemNotFoundError,
     ProviderQueryError,
 )
@@ -51,6 +51,7 @@ from app.provider.file_index import (
 from app.provider.id_index import IdIndexError, IdRow, RetrievedIdIndex, look_up_id
 from app.provider.interrupts import on_interrupt
 from app.provider.storage import is_remote
+from app.schemas.temporal import TimeInterval, parse_ogc_datetime
 
 logger = create_logger("app.provider.geoparquet")
 
@@ -83,26 +84,6 @@ _TYPE_MAP: tuple[tuple[str, tuple[str, str | None]], ...] = (
     ("DATE", ("string", "date")),
     ("TIME", ("string", "time")),
 )
-
-
-def _instant(value: str) -> str:
-    """One end of a `datetime` parameter, proven to be one before it is a literal.
-
-    The value reaches SQL as a literal, and it is client input:
-    pygeoapi parses `datetime` only for a collection that declares
-    `extents.temporal`, so without that it arrives as it was typed. An
-    apostrophe in it would close the literal and leave the rest to be
-    read as logic — `'2020-01-01' OR 1=1 --` selects the whole
-    collection and comments the `LIMIT` away.
-
-    Parsing decides it rather than escaping: what RFC 3339 admits cannot
-    contain a quote, and what it does not is refused by name instead of
-    being quietly repaired.
-    """
-    try:
-        return datetime.fromisoformat(value).isoformat()
-    except ValueError as error:
-        raise ProviderQueryError(f"datetime is not RFC 3339: {value}") from error
 
 
 def _normalize_href(href: str) -> str:
@@ -270,7 +251,20 @@ class GeoParquetProvider(AsyncProviderMixin, BaseProvider):
         return row
 
     def _scan_for(self, bbox: list) -> str | None:
-        """The scan of the files a request with ``bbox`` meets, or None when it meets none."""
+        """Choose the files a rectangle meets.
+
+        Parameters
+        ----------
+        bbox
+            ``[minx, miny, maxx, maxy]``, or an empty list.
+
+        Returns
+        -------
+        str or None
+            The scan of the files the file index places in ``bbox``,
+            ``None`` when it places none there, or the scan of the whole
+            dataset without an index or a rectangle.
+        """
         if not self._files or not bbox:
             return self._scan
         hrefs = select_files(self._files, bbox)
@@ -446,22 +440,52 @@ class GeoParquetProvider(AsyncProviderMixin, BaseProvider):
         )
 
     def _datetime_clause(self, datetime_: str) -> str:
-        """Instant or interval on ``time_field`` (RFC 3339, '..' open ends)."""
+        """Filter ``time_field`` on an instant or an interval.
+
+        With ``time_field: ts``, the instants are written in UTC::
+
+            2022-06-01T12:00:00+02:00  "ts" = '2022-06-01T10:00:00+00:00'
+            2022-01-01/..              ("ts" >= '2022-01-01T00:00:00+00:00')
+            2022-01-01/2022-06-01      ("ts" >= '2022-01-01T00:00:00+00:00'
+                                        AND "ts" <= '2022-06-01T23:59:59.999999+00:00')
+
+        The value comes from the client, and pygeoapi checks it only for a
+        collection that declares ``extents.temporal``. The literals are
+        written from the parsed datetimes, so ``2020-01-01' OR 1=1 --`` is
+        refused instead of reaching SQL.
+
+        Parameters
+        ----------
+        datetime_
+            The ``datetime`` parameter (/req/collections/rc-datetime-definition).
+
+        Returns
+        -------
+        str
+            The condition on ``time_field``, with the instants in UTC.
+
+        Raises
+        ------
+        ProviderQueryError
+            The provider has no ``time_field``, or the value is not an
+            instant or an interval of them.
+        """
         if not self.time_field:
             raise ProviderQueryError(
                 "datetime filtering needs time_field in the provider configuration"
             )
+        try:
+            parsed = parse_ogc_datetime(datetime_)
+        except ValueError as error:
+            raise ProviderQueryError(str(error)) from error
         column = f'"{self.time_field}"'
-        if "/" not in datetime_:
-            return f"{column} = '{_instant(datetime_)}'"
-        start, _, end = datetime_.partition("/")
+        if not isinstance(parsed, TimeInterval):
+            return f"{column} = '{parsed.isoformat()}'"
         bounds = []
-        if start not in ("..", ""):
-            bounds.append(f"{column} >= '{_instant(start)}'")
-        if end not in ("..", ""):
-            bounds.append(f"{column} <= '{_instant(end)}'")
-        if not bounds:
-            raise ProviderQueryError(f"unbounded datetime interval: {datetime_}")
+        if parsed.start is not None:
+            bounds.append(f"{column} >= '{parsed.start.isoformat()}'")
+        if parsed.end is not None:
+            bounds.append(f"{column} <= '{parsed.end.isoformat()}'")
         return "(" + " AND ".join(bounds) + ")"
 
     def _where_clauses(self, bbox, datetime_, properties, filterq) -> list[str]:
@@ -483,8 +507,66 @@ class GeoParquetProvider(AsyncProviderMixin, BaseProvider):
             try:
                 clauses.append(to_duckdb_where(filterq, mapping))
             except UnsupportedFilterError as e:
-                raise ProviderQueryError(str(e)) from e
+                raise ProviderInvalidQueryError(user_msg=str(e)) from e
+            envelope = self._find_filter_envelope(filterq)
+            overlap = self._overlap_clause(list(envelope)) if envelope else None
+            if overlap:
+                clauses.append(overlap)
         return clauses
+
+    def _find_filter_envelope(self, filterq) -> tuple[float, float, float, float] | None:
+        """Find the envelope the bbox of every match of a filter overlaps.
+
+        Parameters
+        ----------
+        filterq
+            The filter as pygeoapi parses it.
+
+        Returns
+        -------
+        tuple[float, float, float, float] or None
+            ``(minx, miny, maxx, maxy)``, or ``None`` when the spatial
+            predicates of the filter do not bound its matches.
+        """
+        from app.provider.cql2_duckdb import find_filter_envelope
+
+        return find_filter_envelope(filterq, self.geometry_column)
+
+    def _find_region(self, bbox: list, filterq) -> list:
+        """Find the rectangle the bbox of every match of a request overlaps.
+
+        The rectangle is ``bbox``, the envelope of the spatial predicates
+        of the filter, or their overlap when the request has both.
+
+        Parameters
+        ----------
+        bbox
+            The ``bbox`` parameter, or an empty list.
+        filterq
+            The filter as pygeoapi parses it, or None.
+
+        Returns
+        -------
+        list
+            ``[minx, miny, maxx, maxy]``, or ``bbox`` itself when the
+            filter gives no envelope or the two do not overlap.
+        """
+        envelope = self._find_filter_envelope(filterq) if filterq is not None else None
+        if envelope is None:
+            return bbox
+        if not bbox:
+            return list(envelope)
+        minx, miny, maxx, maxy = (float(value) for value in bbox[:4])
+        region = [
+            max(minx, envelope[0]),
+            max(miny, envelope[1]),
+            min(maxx, envelope[2]),
+            min(maxy, envelope[3]),
+        ]
+        if region[0] > region[2] or region[1] > region[3]:
+            # No feature matches both, and the WHERE clause finds none in the files of bbox.
+            return bbox
+        return region
 
     def _rows_to_features(self, rows, columns: list[str], skip_geometry: bool) -> list[dict]:
         """Assemble GeoJSON features from the engine's own output."""
@@ -538,9 +620,9 @@ class GeoParquetProvider(AsyncProviderMixin, BaseProvider):
             return self._query_counted(
                 indexed_rows, offset, limit, resulttype, skip_geometry, select_properties
             )
-        scan = self._scan_for(bbox or [])
+        scan = self._scan_for(self._find_region(bbox or [], filterq))
         if scan is None:
-            # The index places every file outside the bbox: nothing to read.
+            # The index places every file outside the region: nothing to read.
             empty = {"type": "FeatureCollection", "features": [], "numberReturned": 0}
             if self.count or resulttype == "hits":
                 empty["numberMatched"] = 0

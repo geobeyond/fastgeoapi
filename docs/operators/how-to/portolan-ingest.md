@@ -134,7 +134,9 @@ plain STAC catalog may not, since STAC does not require a title.
 The handler looks for the data in this order:
 
 1. `partition:glob`, when the collection declares it, resolved against the
-   collection;
+   collection. A collection on Portolan v0.3.0 needs an absolute bucket
+   URL, such as `s3://bucket/data/*.parquet`, and is skipped when its glob
+   is relative. Earlier versions also accept a relative glob;
 2. a collection asset of type `application/vnd.apache.parquet` with the
    role `data`; its `alternate.s3.href` wins when it is an `s3://` URL;
 3. the data assets of the collection's items, which all have to sit in one
@@ -143,7 +145,15 @@ The handler looks for the data in this order:
 An `https://` URL of an S3 bucket, virtual-hosted or path-style, is
 rewritten as an `s3://` URL with the bucket's region and unsigned reads, so
 DuckDB reads it as a bucket. An `s3` alternate in the bucket of the asset's
-`https://` URL gets the same region and unsigned reads.
+`https://` URL gets the same region and unsigned reads. So does `s3://`
+data, a `partition:glob` included, when the collection asset or an item's
+data asset has an `https://` alternate in its bucket.
+
+An `s3://` URL names Amazon S3. When the collection puts its bucket on
+another S3 service, such as Cloudflare R2 or MinIO, with a
+`storage:schemes` entry of type `custom-s3` whose `bucket` is the bucket of
+the data, the provider gets the entry's `platform` as its `endpoint`, and
+its `region` when the entry has one. The summary names the entry.
 Data at any other `https://` URL is written as it is when it names one
 `.parquet` file; a glob or a folder there is skipped with the reason,
 since HTTP cannot list the files.
@@ -236,7 +246,7 @@ ingest:
   from: portolan
   catalog: https://example.org/catalog/catalog.json
   collection: roads
-  schema: https://schemas.portolan-sdi.org/portolan/v0.2.0/schema.json
+  schema: https://schemas.portolan-sdi.org/portolan/v0.3.0/schema.json
 ```
 
 There is no date in it, so an ingest that finds nothing new leaves the
@@ -282,8 +292,9 @@ quotes and `${VAR}` placeholders included.
 pygeoapi reads `${NAME}` anywhere in the configuration as a variable of
 the server's environment. A collection whose text would carry one into
 the document, in its id, title, description, keywords, links, style names
-or columns, is skipped, and the reason names the field. The
-`--store-option` values are yours and are written as given.
+columns or store options, is skipped, and the reason names the field.
+The `--store-option` values are yours: they are written as given, and
+each replaces the catalog's option of the same name.
 
 ### The save rule
 
@@ -323,7 +334,7 @@ them, which is the case for GeoParquet data kept in the items.
 
 Every catalog and collection is checked against the JSON Schemas the
 package ships, without going to the network: STAC 1.1.0, the Portolan
-profile from v0.1.0 to v0.2.0, and the extensions of the Portolan registry,
+profile from v0.1.0 to v0.3.0, and the extensions of the Portolan registry,
 such as `table`, `file`, `partition` and `alternate-assets`. They are
 copied from [rashid](https://github.com/portolan-sdi/rashid), Portolan's
 validator.

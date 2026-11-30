@@ -7,7 +7,7 @@ from unittest import mock
 
 import pytest
 
-from tests.maps_fixtures import FakeRenderer, map_provider
+from tests.maps_fixtures import FakeRenderer, build_map_parameters, map_provider
 from tests.pmtiles_fixtures import TILE_BYTES, raster_archive, write_archive
 
 ROME = (1379000.0, 5140000.0, 1403000.0, 5160000.0)  # EPSG:3857 metres
@@ -37,9 +37,17 @@ def _provider(archive, **options):
     return MapLibreMapProvider(map_provider(archive, **options))
 
 
-async def _map(provider, **kwargs):
+async def _draw(provider, **kwargs):
     args = {"bbox": list(ROME), "width": 64, "height": 64, "crs": WEB_MERCATOR}
-    return await provider.aquery(**{**args, **kwargs})
+    return await provider.arender_map(build_map_parameters(**{**args, **kwargs}))
+
+
+async def _map(provider, **kwargs):
+    from app.interfaces.providers import RenderedMap
+
+    drawn = await _draw(provider, **kwargs)
+    assert isinstance(drawn, RenderedMap), drawn
+    return drawn.content
 
 
 async def _until(condition, timeout=2.0):
@@ -407,7 +415,7 @@ async def test_a_named_style_is_used(archive, tmp_path):
 
 @pytest.mark.asyncio
 async def test_a_full_queue_answers_503(archive):
-    from app.provider.maps import MapRendererBusyError
+    from app.interfaces.providers import NotRenderedMap
 
     FakeRenderer.gate = asyncio.Event()
     provider = _provider(archive, fake="gate", queue=1)
@@ -415,9 +423,9 @@ async def test_a_full_queue_answers_503(archive):
     waiting = asyncio.create_task(_map(provider))
     await _until(lambda: provider.waiting == 2)
 
-    with pytest.raises(MapRendererBusyError) as error:
-        await _map(provider)
-    assert error.value.http_status_code == HTTPStatus.SERVICE_UNAVAILABLE
+    busy = await _draw(provider)
+    assert isinstance(busy, NotRenderedMap)
+    assert (busy.status, busy.retry_after) == (HTTPStatus.SERVICE_UNAVAILABLE, 5)
 
     FakeRenderer.gate.set()
     await asyncio.gather(rendering, waiting)
@@ -425,13 +433,13 @@ async def test_a_full_queue_answers_503(archive):
 
 @pytest.mark.asyncio
 async def test_a_slow_render_answers_504_and_keeps_drawing_for_the_cache(archive):
-    from app.provider.maps import MapRenderTimeoutError
+    from app.interfaces.providers import NotRenderedMap
 
     FakeRenderer.gate = asyncio.Event()
     provider = _provider(archive, fake="gate", timeout=0.05, render_limit=5)
-    with pytest.raises(MapRenderTimeoutError) as error:
-        await _map(provider)
-    assert error.value.http_status_code == HTTPStatus.GATEWAY_TIMEOUT
+    late = await _draw(provider)
+    assert isinstance(late, NotRenderedMap)
+    assert (late.status, late.retry_after) == (HTTPStatus.GATEWAY_TIMEOUT, None)
 
     # The render goes on, so the tiles it reads stay cached for the next maps.
     (renderer,) = FakeRenderer.instances
@@ -444,12 +452,9 @@ async def test_a_slow_render_answers_504_and_keeps_drawing_for_the_cache(archive
 
 @pytest.mark.asyncio
 async def test_a_render_past_its_limit_replaces_the_renderer(archive):
-    from app.provider.maps import MapRenderTimeoutError
-
     # Four times the timeout by default; the limit given here comes much sooner.
     provider = _provider(archive, fake="slow", timeout=1, render_limit=0.1)
-    with pytest.raises(MapRenderTimeoutError):
-        await _map(provider)
+    assert (await _draw(provider)).status == HTTPStatus.GATEWAY_TIMEOUT
 
     await _until(lambda: FakeRenderer.instances[0].closed, timeout=0.5)
     assert provider.renderer_is_built is False
@@ -457,17 +462,13 @@ async def test_a_render_past_its_limit_replaces_the_renderer(archive):
 
 @pytest.mark.asyncio
 async def test_a_map_waiting_behind_a_long_render_answers_504_in_time(archive):
-    from app.provider.maps import MapRenderTimeoutError
-
     FakeRenderer.gate = asyncio.Event()
     provider = _provider(archive, fake="gate", timeout=0.05, render_limit=5)
-    with pytest.raises(MapRenderTimeoutError):
-        await _map(provider)
+    assert (await _draw(provider)).status == HTTPStatus.GATEWAY_TIMEOUT
 
     loop = asyncio.get_running_loop()
     started = loop.time()
-    with pytest.raises(MapRenderTimeoutError):
-        await _map(provider)
+    assert (await _draw(provider)).status == HTTPStatus.GATEWAY_TIMEOUT
     assert loop.time() - started < 1
     FakeRenderer.gate.set()
 
@@ -539,6 +540,70 @@ async def test_the_sync_face_hands_the_map_to_the_loop(archive):
 
 
 @pytest.mark.asyncio
+async def test_the_sync_face_takes_the_arguments_pygeoapi_passes(archive):
+    provider = _provider(archive)
+    await _map(provider)
+    pygeoapi_arguments = {
+        "format_": "png",
+        "style": None,
+        "crs": WEB_MERCATOR,
+        "bbox-crs": WEB_MERCATOR,
+        "transparent": True,
+        "width": 32,
+        "height": 32,
+        "bbox": list(ROME),
+        "datetime_": None,
+        "select_properties": ["name"],
+    }
+
+    png = await asyncio.to_thread(provider.query, **pygeoapi_arguments)
+
+    assert png.startswith(b"\x89PNG")
+
+
+@pytest.mark.asyncio
+async def test_the_sync_face_answers_a_full_queue_with_its_error(archive):
+    from app.provider.maps import MapRendererBusyError
+
+    FakeRenderer.gate = asyncio.Event()
+    provider = _provider(archive, fake="gate", queue=1)
+    rendering = asyncio.create_task(_map(provider))
+    waiting = asyncio.create_task(_map(provider))
+    await _until(lambda: provider.waiting == 2)
+
+    with pytest.raises(MapRendererBusyError) as error:
+        await asyncio.to_thread(
+            provider.query, bbox=list(ROME), width=32, height=32, crs=WEB_MERCATOR
+        )
+    assert error.value.http_status_code == HTTPStatus.SERVICE_UNAVAILABLE
+
+    FakeRenderer.gate.set()
+    await asyncio.gather(rendering, waiting)
+
+
+def test_the_datetime_pygeoapi_passes_reaches_the_provider_parsed():
+    from datetime import UTC, datetime
+
+    from app.provider.maplibre import read_pygeoapi_arguments
+    from app.schemas.temporal import TimeInterval
+
+    parameters = read_pygeoapi_arguments({"datetime_": "2020-01-01/..", "bbox": list(ROME)})
+
+    assert parameters.datetime_ == TimeInterval(datetime(2020, 1, 1, tzinfo=UTC), None)
+    assert isinstance(parameters.datetime_, TimeInterval)
+
+
+def test_a_datetime_pygeoapi_passes_that_cannot_be_read_is_a_bad_parameter():
+    from app.provider.maplibre import read_pygeoapi_arguments
+    from app.provider.maps import MapParameterError
+
+    with pytest.raises(MapParameterError) as error:
+        read_pygeoapi_arguments({"datetime_": "yesterday", "bbox": list(ROME)})
+
+    assert error.value.http_status_code == 400
+
+
+@pytest.mark.asyncio
 async def test_close_leaves_no_renderer_behind_the_queued_maps(archive):
     """A reload closes the provider while maps are still queued on it."""
     FakeRenderer.gate = asyncio.Event()
@@ -605,16 +670,16 @@ def test_the_map_errors_name_their_problem_in_the_log():
 
 @pytest.mark.asyncio
 async def test_a_bbox_across_the_antimeridian_is_drawn(archive):
-    from app.maps.camera import HALF_WORLD
+    from app.maps.web_mercator import WEB_MERCATOR_EDGE
 
     # West edge in the east, east edge in the west: the bbox crosses 180°.
-    west, east = HALF_WORLD - 1_000_000.0, -HALF_WORLD + 1_000_000.0
+    west, east = WEB_MERCATOR_EDGE - 1_000_000.0, -WEB_MERCATOR_EDGE + 1_000_000.0
     provider = _provider(archive)
     await _map(provider, bbox=[west, 5_140_000.0, east, 5_160_000.0])
 
     (request,) = FakeRenderer.instances[0].requests
     assert request.bbox[0] == west
-    assert request.bbox[2] == pytest.approx(east + 2 * HALF_WORLD)
+    assert request.bbox[2] == pytest.approx(east + 2 * WEB_MERCATOR_EDGE)
 
 
 @pytest.mark.asyncio
@@ -880,7 +945,7 @@ async def test_an_elevation_archive_is_drawn_as_a_hillshade_by_default(tmp_path)
 
 async def _version(provider, **kwargs):
     args = {"bbox": list(ROME), "width": 64, "height": 64, "crs": WEB_MERCATOR}
-    return await provider.aversion(**{**args, **kwargs})
+    return await provider.aget_version(build_map_parameters(**{**args, **kwargs}))
 
 
 def _line_style(path, color):
@@ -899,6 +964,48 @@ async def test_the_version_of_a_map_is_known_without_drawing_it(archive):
     assert first is not None
     assert first == second
     assert FakeRenderer.instances == []
+
+
+@pytest.mark.asyncio
+async def test_a_drawn_map_carries_the_version_of_the_map(archive):
+    provider = _provider(archive)
+
+    drawn = await _draw(provider)
+
+    assert drawn.version is not None
+    assert drawn.version == await _version(provider)
+
+
+@pytest.mark.asyncio
+async def test_a_local_archive_replaced_during_the_draw_gives_a_map_without_version(archive):
+    FakeRenderer.gate = asyncio.Event()
+    provider = _provider(archive, fake="gate")
+    drawing = asyncio.create_task(_draw(provider))
+    await _until(lambda: provider.waiting == 1)
+
+    write_archive(
+        archive,
+        {(0, 0, 0): TILE_BYTES(0, 0, 0), (1, 0, 0): TILE_BYTES(1, 0, 0)},
+        metadata={"name": "roads", "vector_layers": [{"id": "roads"}]},
+    )
+    FakeRenderer.gate.set()
+    drawn = await drawing
+
+    assert drawn.content
+    assert drawn.version is None
+
+
+@pytest.mark.asyncio
+async def test_a_local_archive_left_alone_keeps_the_version_of_the_map(archive):
+    FakeRenderer.gate = asyncio.Event()
+    provider = _provider(archive, fake="gate")
+    drawing = asyncio.create_task(_draw(provider))
+    await _until(lambda: provider.waiting == 1)
+
+    FakeRenderer.gate.set()
+    drawn = await drawing
+
+    assert drawn.version == await _version(provider)
 
 
 @pytest.mark.asyncio
@@ -922,7 +1029,7 @@ async def test_a_new_renderer_gives_another_version(archive, monkeypatch):
     provider = _provider(archive)
     before = await _version(provider)
 
-    monkeypatch.setattr(maplibre, "renderer_version", lambda: "9.9.9")
+    monkeypatch.setattr(maplibre, "get_renderer_version", lambda: "9.9.9")
 
     assert await _version(provider) != before
 
@@ -943,13 +1050,13 @@ async def test_a_bucket_map_has_its_version_from_the_range_cache(tmp_path):
     try:
         version = await _version(provider)
         again = await _version(provider)
+        drawn = await _draw(provider)
     finally:
         await provider.aclose()
         await close_range_server()
 
     assert version is not None
-    assert version == again
-    assert FakeRenderer.instances == []
+    assert version == again == drawn.version
 
 
 def _digest_style(url, color="#000000", basemap="https://tiles.example/{z}/{x}/{y}.png"):
@@ -966,21 +1073,21 @@ def _digest_style(url, color="#000000", basemap="https://tiles.example/{z}/{x}/{
 
 
 def test_the_address_of_the_data_does_not_count_in_the_style_digest():
-    from app.provider.maplibre import style_digest
+    from app.provider.maplibre import digest_style
 
     one_process = _digest_style("pmtiles://http://127.0.0.1:50123/token-a/source/version")
     another = _digest_style("pmtiles://http://127.0.0.1:50999/token-b/source/version")
 
-    assert style_digest(one_process, "archive") == style_digest(another, "archive")
+    assert digest_style(one_process, "archive") == digest_style(another, "archive")
     assert one_process["sources"]["archive"]["url"].endswith("/token-a/source/version")
 
 
 def test_the_layers_and_the_other_sources_count_in_the_style_digest():
-    from app.provider.maplibre import style_digest
+    from app.provider.maplibre import digest_style
 
-    base = style_digest(_digest_style("pmtiles://x"), "archive")
+    base = digest_style(_digest_style("pmtiles://x"), "archive")
     recoloured = _digest_style("pmtiles://x", color="#ffffff")
     other_basemap = _digest_style("pmtiles://x", basemap="https://other/{z}/{x}/{y}.png")
 
-    assert style_digest(recoloured, "archive") != base
-    assert style_digest(other_basemap, "archive") != base
+    assert digest_style(recoloured, "archive") != base
+    assert digest_style(other_basemap, "archive") != base

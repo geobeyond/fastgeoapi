@@ -15,16 +15,17 @@ from __future__ import annotations
 import importlib
 import json
 import math
-from collections.abc import Callable, Iterator, Mapping
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from datetime import timedelta
 from http import HTTPStatus
 from pathlib import Path
-from typing import Any
+from typing import Any, NoReturn
 
 from pygeoapi.provider.base import ProviderGenericError, ProviderItemNotFoundError
 
 from app.config.logging import create_logger
-from app.maps.camera import HALF_WORLD
+from app.interfaces.ogc import OGC_CRS_WEB_MERCATOR
+from app.interfaces.providers import NotRenderedMap, RenderedMap
 from app.maps.contract import (
     MapRenderer,
     MapRequest,
@@ -35,26 +36,12 @@ from app.maps.contract import (
 )
 from app.maps.queue import DrawTimeoutError, QueueFullError, RenderQueue
 from app.maps.sources import ObjectUrl, SourceFormat, source_for
+from app.maps.web_mercator import WEB_MERCATOR_EDGE
 from app.provider.dem import check_dem
 from app.provider.storage import cache as range_caches
 from app.provider.storage import load_store, split_source
 
 logger = create_logger("app.provider.maps")
-
-WEB_MERCATOR = "http://www.opengis.net/def/crs/EPSG/0/3857"
-"""The only CRS maps are drawn in."""
-
-_MAPS = "http://www.opengis.net/spec/ogcapi-maps-1/1.0/conf"
-
-MAPS_CONFORMANCE: tuple[str, ...] = (
-    f"{_MAPS}/core",
-    f"{_MAPS}/collection-map",
-    f"{_MAPS}/png",
-    f"{_MAPS}/scaling",
-    f"{_MAPS}/spatial-subsetting",
-    f"{_MAPS}/background",
-)
-"""The OGC API Maps classes a provider built from these parts passes."""
 
 
 class _MapError(ProviderGenericError):
@@ -83,14 +70,39 @@ class MapTooLargeError(MapParameterError):
     default_msg = "the map is larger than this server draws"
 
 
+class MapNotAcceptableError(MapParameterError):
+    """An ``Accept`` that names no format the provider draws and no wildcard.
+
+    Content negotiation failed: OGC API - Common - Part 1 answers it with
+    406 (section 8.2, table 2), where a wrong ``f`` is a 400.
+    """
+
+    ogc_exception_code = "NoApplicableCode"
+    http_status_code = HTTPStatus.NOT_ACCEPTABLE
+    default_msg = "no format the map is drawn in is acceptable"
+
+
+class MapStyleNotFoundError(MapParameterError):
+    """A ``{styleId}`` the provider does not declare among its styles."""
+
+    ogc_exception_code = "NotFound"
+    http_status_code = HTTPStatus.NOT_FOUND
+    default_msg = "style not found"
+
+
+BUSY_RETRY_AFTER_SECONDS = 5
+"""When a client should ask again for a map refused by a full queue.
+
+A warm map takes well under a second, the first map of a small area from
+2 to 9 seconds.
+"""
+
+
 class MapRendererBusyError(_MapError):
     """Too many maps are already waiting for the renderer."""
 
     http_status_code = HTTPStatus.SERVICE_UNAVAILABLE
     default_msg = "the map renderer is busy, retry later"
-    # Seconds for the Retry-After header: a warm map takes well under one, the
-    # first map of a small area from 2 to 9.
-    retry_after = 5
 
 
 class MapRenderTimeoutError(_MapError):
@@ -119,10 +131,10 @@ def check_definition(provider_def: dict, options: dict[str, Any]) -> SourceForma
     MapLibre does not read, and for a public bucket without ``data_url``
     when the range cache is off.
     """
-    storage_crs = provider_def.get("storage_crs", WEB_MERCATOR)
-    if storage_crs != WEB_MERCATOR:
+    storage_crs = provider_def.get("storage_crs", OGC_CRS_WEB_MERCATOR)
+    if storage_crs != OGC_CRS_WEB_MERCATOR:
         raise ProviderGenericError(
-            user_msg=f"the map provider draws in {WEB_MERCATOR}, not in {storage_crs}"
+            user_msg=f"the map provider draws in {OGC_CRS_WEB_MERCATOR}, not in {storage_crs}"
         )
     try:
         source_format = source_for(provider_def["data"])
@@ -149,7 +161,7 @@ def check_definition(provider_def: dict, options: dict[str, Any]) -> SourceForma
     return source_format
 
 
-def object_url(
+def build_object_url(
     data: str, *, public_url: str | None, sign: Callable[[timedelta], str], ttl: timedelta
 ) -> ObjectUrl:
     """The URL of the data object for a renderer: public, local, or signed by ``sign``."""
@@ -160,14 +172,14 @@ def object_url(
     if not is_bucket(data):
         return ObjectUrl(local_path=Path(data.removeprefix("file://")))
 
-    def signer(expires_in: timedelta) -> str:
+    def sign_url(expires_in: timedelta) -> str:
         try:
             return sign(expires_in)
         except Exception as error:
             logger.warning(f"could not sign the data URL: {type(error).__name__}")
             raise ProviderGenericError(user_msg="the data URL could not be signed") from None
 
-    return ObjectUrl(signer=signer, ttl=ttl)
+    return ObjectUrl(signer=sign_url, ttl=ttl)
 
 
 def read_style(location: str, store_options: dict | None) -> dict:
@@ -263,7 +275,7 @@ def build_styles(
     return factory(source, documents, options)
 
 
-def _flag(value: Any) -> bool:
+def _parse_flag(value: Any) -> bool:
     if isinstance(value, str):
         return value.strip().lower() not in ("false", "0", "no")
     return bool(value)
@@ -272,15 +284,15 @@ def _flag(value: Any) -> bool:
 def _clamp(value: float) -> float:
     if math.isnan(value):
         return value
-    return max(-HALF_WORLD, min(HALF_WORLD, value))
+    return max(-WEB_MERCATOR_EDGE, min(WEB_MERCATOR_EDGE, value))
 
 
-def map_request(
+def build_map_request(
     style_for: Callable[[str | None, bool], Any],
     *,
     max_size: int,
     style: str | None = None,
-    bbox: list[float] | None = None,
+    bbox: Sequence[float] | None = None,
     width: int = 500,
     height: int = 300,
     crs: str | None = None,
@@ -294,8 +306,8 @@ def map_request(
     a style that is not configured.
     """
     # pygeoapi's get_uri lowercases a CRS URI on its way here.
-    if crs is not None and crs.lower() != WEB_MERCATOR.lower():
-        raise MapParameterError(user_msg=f"maps are drawn in {WEB_MERCATOR} only")
+    if crs is not None and crs.lower() != OGC_CRS_WEB_MERCATOR.lower():
+        raise MapParameterError(user_msg=f"maps are drawn in {OGC_CRS_WEB_MERCATOR} only")
     # pygeoapi's map route answers f=html with the image itself, as there is no
     # HTML map page: a PNG is drawn for it too.
     if format_ not in (None, "png", "html"):
@@ -304,7 +316,7 @@ def map_request(
         raise MapParameterError(user_msg="width and height must be at least 1")
     if int(width) > max_size or int(height) > max_size:
         raise MapTooLargeError(user_msg=f"width and height must be at most {max_size}")
-    transparent = _flag(transparent)
+    transparent = _parse_flag(transparent)
     try:
         chosen = style_for(style, transparent)
     except KeyError as error:
@@ -316,13 +328,13 @@ def map_request(
     except SourceNotDrawableError as error:
         raise ProviderGenericError(user_msg=f"map source not drawable: {error}") from error
     if bbox is None:
-        bbox = [-HALF_WORLD, -HALF_WORLD, HALF_WORLD, HALF_WORLD]
+        bbox = [-WEB_MERCATOR_EDGE, -WEB_MERCATOR_EDGE, WEB_MERCATOR_EDGE, WEB_MERCATOR_EDGE]
     try:
         xmin, ymin, xmax, ymax = (_clamp(float(value)) for value in bbox)
         if xmin > xmax:
             # The west edge lies east of the east edge: the bbox crosses the
             # antimeridian, and its east edge is one world further on.
-            xmax += 2 * HALF_WORLD
+            xmax += 2 * WEB_MERCATOR_EDGE
         return MapRequest(
             bbox=(xmin, ymin, xmax, ymax),
             width=int(width),
@@ -334,13 +346,68 @@ def map_request(
         raise MapParameterError(user_msg=str(error)) from error
 
 
-async def draw_map(queue: RenderQueue, request: MapRequest) -> bytes:
-    """The PNG of ``request`` from ``queue``, with its outcomes as pygeoapi errors."""
+async def draw_map(
+    queue: RenderQueue, request: MapRequest, *, version: str | None
+) -> RenderedMap | NotRenderedMap:
+    """Draw ``request`` in ``queue``, or tell why the queue cannot draw it now.
+
+    Parameters
+    ----------
+    queue
+        The queue of the provider's renderer.
+    request
+        The map to draw.
+    version
+        The version of the map ``request`` draws, or None when it is unknown.
+
+    Returns
+    -------
+    RenderedMap or NotRenderedMap
+        The image as the renderer encodes it, with ``version``; or a 503
+        when the queue is full, and a 504 when the render runs out of time.
+
+    Raises
+    ------
+    ProviderGenericError
+        When the renderer fails; the route answers 500.
+    """
     try:
-        return await queue.draw(request)
+        image = await queue.draw(request)
     except QueueFullError:
-        raise MapRendererBusyError() from None
+        return NotRenderedMap(
+            status=MapRendererBusyError.http_status_code,
+            message=MapRendererBusyError.default_msg,
+            retry_after=BUSY_RETRY_AFTER_SECONDS,
+        )
     except DrawTimeoutError:
-        raise MapRenderTimeoutError() from None
+        return NotRenderedMap(
+            status=MapRenderTimeoutError.http_status_code,
+            message=MapRenderTimeoutError.default_msg,
+            retry_after=None,
+        )
     except RenderError:
         raise ProviderGenericError(user_msg="the map renderer failed") from None
+    return RenderedMap(content=image, version=version)
+
+
+def raise_not_rendered_map(not_rendered: NotRenderedMap) -> NoReturn:
+    """Raise the error pygeoapi answers with the status of ``not_rendered``.
+
+    pygeoapi's synchronous route expects the provider to raise, and turns
+    the error into its answer.
+
+    Parameters
+    ----------
+    not_rendered
+        Why the map was not drawn.
+
+    Raises
+    ------
+    MapRendererBusyError
+        For a 503.
+    MapRenderTimeoutError
+        For any other status.
+    """
+    if not_rendered.status == HTTPStatus.SERVICE_UNAVAILABLE:
+        raise MapRendererBusyError(user_msg=not_rendered.message)
+    raise MapRenderTimeoutError(user_msg=not_rendered.message)
