@@ -172,6 +172,8 @@ def config(
     ]
     if not providers:
         raise typer.BadParameter(f"resource {resource!r} has no {MARTIN_PROVIDER}")
+    # The same config the provider loads, so standalone martin (case B)
+    # serves exactly the source the provider (case A) serves.
     martin_config = MartinTilesConfig.create_from_provider_def(providers[0]).build_martin_config()
     if martin_config.get("cache", {}).get("size_mb") != 0:
         typer.echo(
