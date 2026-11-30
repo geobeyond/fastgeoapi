@@ -18,9 +18,26 @@ jobs:
       - name: Set up Fly.io CLI
         uses: superfly/flyctl-actions/setup-flyctl@ed8efb33836e8b2096c7fd3ba1c8afe303ebbff1 # branch master, 2026-09-16
 
+      # Overture keeps only its last few releases in S3, each under a dated
+      # prefix with no `latest` alias. The pygeoapi config writes the date as
+      # ${OVERTURE_RELEASE:-<pinned>}; set it here to the latest release from
+      # Overture's STAC catalog. On failure the config's pinned date applies.
+      - name: Resolve the latest Overture release
+        id: overture
+        run: |
+          release=$(curl -fsS https://stac.overturemaps.org/catalog.json | jq -r '.latest // empty') || true
+          echo "Overture release: ${release:-<not resolved, using the config default>}"
+          echo "release=${release}" >> "$GITHUB_OUTPUT"
+
       - name: Deploy to Fly.io
-        run: flyctl deploy --remote-only
+        run: |
+          if [ -n "$OVERTURE_RELEASE" ]; then
+            flyctl deploy --remote-only --env "OVERTURE_RELEASE=$OVERTURE_RELEASE"
+          else
+            flyctl deploy --remote-only
+          fi
         env:
+          OVERTURE_RELEASE: ${{ steps.overture.outputs.release }}
           FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
 
       - name: Wait for deployment to be ready
