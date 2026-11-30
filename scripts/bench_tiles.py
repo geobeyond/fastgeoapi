@@ -172,7 +172,7 @@ def config(
     ]
     if not providers:
         raise typer.BadParameter(f"resource {resource!r} has no {MARTIN_PROVIDER}")
-    martin_config = MartinTilesConfig.from_provider_def(providers[0]).martin_config()
+    martin_config = MartinTilesConfig.create_from_provider_def(providers[0]).build_martin_config()
     if martin_config.get("cache", {}).get("size_mb") != 0:
         typer.echo(
             "warning: martin's tile cache is on (no `cache_size_mb: 0` option): "

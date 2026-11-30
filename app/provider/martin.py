@@ -98,7 +98,7 @@ DEFAULT_GEOMETRY_COLUMN = "geom"
 """The GeoParquet provider's own default (``app.provider.geoparquet``)."""
 
 
-def source_kind(data: str) -> MartinSourceKind | None:
+def detect_source_kind(data: str) -> MartinSourceKind | None:
     """The martin source kind that opens ``data``, recognised by its extension.
 
     A remote location naming no file (a bucket prefix, a glob) is read as
@@ -122,13 +122,13 @@ def source_kind(data: str) -> MartinSourceKind | None:
         return "pmtiles"
     if path.endswith((".parquet", ".geoparquet")) or "*" in path:
         return "duckdb"
-    if "://" in path and not names_one_object(data):
+    if "://" in path and not is_single_object(data):
         # a bucket prefix, with or without its trailing slash
         return "duckdb"
     return None
 
 
-def names_one_object(data: str) -> bool:
+def is_single_object(data: str) -> bool:
     """Whether ``data`` names a single object, not a glob or a directory.
 
     Only a single object has a version of its own (an ETag, a size and
@@ -141,7 +141,7 @@ def names_one_object(data: str) -> bool:
     return "." in data.rpartition("/")[2]
 
 
-def geoparquet_location(data: str) -> str:
+def build_geoparquet_location(data: str) -> str:
     """A remote directory as the glob martin's ``read_parquet`` needs.
 
     Martin hands a remote location straight to DuckDB's ``read_parquet``,
@@ -165,7 +165,7 @@ def geoparquet_location(data: str) -> str:
     return f"{data.rstrip('/')}/**/*.parquet"
 
 
-def layer_id_from_data(data: str, fallback: str) -> str:
+def derive_layer_id(data: str, fallback: str) -> str:
     """The data file's basename, without its extension, as layer id.
 
     ``s3://bucket/overture/transportation-lazio.parquet`` (or
@@ -192,7 +192,7 @@ def layer_id_from_data(data: str, fallback: str) -> str:
     return stem
 
 
-def martin_store_options(store_options: dict | None, data: str) -> dict[str, Any]:
+def translate_store_options(store_options: dict | None, data: str) -> dict[str, Any]:
     """A provider's ``store_options`` as martin's per-source object-store keys.
 
     ``store_options`` are written in DuckDB's secret vocabulary; martin, like
@@ -225,7 +225,7 @@ def martin_store_options(store_options: dict | None, data: str) -> dict[str, Any
     return options
 
 
-def duckdb_source(
+def build_duckdb_source(
     data: str,
     layer_id: str,
     *,
@@ -235,15 +235,15 @@ def duckdb_source(
 ) -> dict[str, Any]:
     """One entry of martin's ``duckdb.sources`` list, for a GeoParquet dataset."""
     return {
-        "geoparquet": geoparquet_location(data),
+        "geoparquet": build_geoparquet_location(data),
         "layer_id": layer_id,
         "geometry_column": geometry_column,
         "srid": srid,
-        **martin_store_options(store_options, data),
+        **translate_store_options(store_options, data),
     }
 
 
-def martin_config_for_source(
+def build_source_config(
     kind: MartinSourceKind,
     data: str,
     source_id: str,
@@ -258,7 +258,7 @@ def martin_config_for_source(
     Parameters
     ----------
     kind : MartinSourceKind
-        The martin source kind, see :func:`source_kind`.
+        The martin source kind, see :func:`detect_source_kind`.
     data : str
         The dataset location.
     source_id : str
@@ -281,7 +281,7 @@ def martin_config_for_source(
         case "pmtiles":
             config = {"pmtiles": {"sources": {source_id: data}}}
         case "duckdb":
-            source = duckdb_source(
+            source = build_duckdb_source(
                 data,
                 source_id,
                 geometry_column=geometry_column,
@@ -320,30 +320,30 @@ class MartinTilesConfig:
             raise ProviderGenericError(user_msg="option layer_id cannot be empty")
 
     @classmethod
-    def from_context(cls, context: TileSourceContext) -> MartinTilesConfig:
+    def create_from_context(cls, context: TileSourceContext) -> MartinTilesConfig:
         """Read the configuration from what the tile provider hands its source."""
-        return cls.from_parts(context.data, context.options, context.store_options)
+        return cls.create_from_parts(context.data, context.options, context.store_options)
 
     @classmethod
-    def from_provider_def(cls, provider_def: dict) -> MartinTilesConfig:
+    def create_from_provider_def(cls, provider_def: dict) -> MartinTilesConfig:
         """Read the configuration from a pygeoapi tile provider definition.
 
         The same reading the provider does, without building it: what
         ``scripts/bench_tiles.py`` uses to give a standalone martin server
         exactly the source the provider serves.
         """
-        return cls.from_parts(
+        return cls.create_from_parts(
             provider_def["data"],
             provider_def.get("options") or {},
             provider_def.get("store_options"),
         )
 
     @classmethod
-    def from_parts(
+    def create_from_parts(
         cls, data: str, options: Mapping[str, Any], store_options: Mapping[str, Any] | None
     ) -> MartinTilesConfig:
         """Read the configuration from a provider's ``data``, ``options`` and ``store_options``."""
-        kind = source_kind(data)
+        kind = detect_source_kind(data)
         if kind is None:
             raise ProviderGenericError(
                 user_msg=(
@@ -354,21 +354,19 @@ class MartinTilesConfig:
             return cls(
                 data=data,
                 kind=kind,
-                layer_id=str(
-                    options.get("layer_id") or layer_id_from_data(data, _DEFAULT_LAYER_ID)
-                ),
+                layer_id=str(options.get("layer_id") or derive_layer_id(data, _DEFAULT_LAYER_ID)),
                 geometry_column=str(options.get("geometry_column", DEFAULT_GEOMETRY_COLUMN)),
                 srid=int(options.get("srid", DEFAULT_SRID)),
-                worker_threads=_optional_int(options.get("worker_threads")),
-                cache_size_mb=_optional_int(options.get("cache_size_mb")),
+                worker_threads=_parse_optional_int(options.get("worker_threads")),
+                cache_size_mb=_parse_optional_int(options.get("cache_size_mb")),
                 store_options=dict(store_options) if store_options else None,
             )
         except (TypeError, ValueError) as error:
             raise ProviderGenericError(user_msg=f"invalid martin option: {error}") from None
 
-    def martin_config(self) -> dict[str, Any]:
+    def build_martin_config(self) -> dict[str, Any]:
         """The martin config of the one source; it may carry credentials."""
-        return martin_config_for_source(
+        return build_source_config(
             self.kind,
             self.data,
             self.layer_id,
@@ -379,7 +377,7 @@ class MartinTilesConfig:
         )
 
 
-def _optional_int(value: Any) -> int | None:
+def _parse_optional_int(value: Any) -> int | None:
     return None if value is None else int(value)
 
 
@@ -421,37 +419,37 @@ class MartinTiles:
                 "the martin tile provider needs the 'martin' extra: uv sync --extra martin"
             )
         self._context = context
-        self.config = MartinTilesConfig.from_context(context)
-        self._follows_version = names_one_object(context.data)
+        self.config = MartinTilesConfig.create_from_context(context)
+        self._follows_version = is_single_object(context.data)
         self._loaded: _LoadedServer | None = None
         self._loading = threading.Lock()
 
     # -- the data's version ------------------------------------------------------
 
-    def data_version(self) -> str | None:
+    def read_data_version(self) -> str | None:
         """The version of the data, the same in every process; None when unknown."""
         if not self._follows_version:
             return None
         if not is_remote(self.config.data):
-            return self._local_version()
+            return self._read_local_version()
         try:
             cached = self._context.cached()
-            return None if cached is None else _object_version(cached.meta())
+            return None if cached is None else _compute_object_version(cached.meta())
         except Exception as error:
             return self._stop_following_version(error)
 
-    async def adata_version(self) -> str | None:
-        """Async twin of :meth:`data_version`; the range cache answers without waiting."""
+    async def aread_data_version(self) -> str | None:
+        """Async twin of :meth:`read_data_version`; the range cache answers without waiting."""
         if not self._follows_version:
             return None
         if not is_remote(self.config.data):
             # one stat: cheaper than a trip to a worker thread
-            return self._local_version()
+            return self._read_local_version()
         try:
             cached = self._context.cached()
             if cached is None:
                 return None
-            return _object_version(await cached.ameta_without_waiting())
+            return _compute_object_version(await cached.ameta_without_waiting())
         except Exception as error:
             return self._stop_following_version(error)
 
@@ -470,7 +468,7 @@ class MartinTiles:
             "seen after a restart"
         )
 
-    def _local_version(self) -> str | None:
+    def _read_local_version(self) -> str | None:
         path = urlsplit(self.config.data).path if "://" in self.config.data else self.config.data
         try:
             stat = os.stat(path)
@@ -481,7 +479,7 @@ class MartinTiles:
 
     # -- the martin server ---------------------------------------------------------
 
-    def _server_for(self, data_version: str | None) -> _LoadedServer:
+    def _ensure_server(self, data_version: str | None) -> _LoadedServer:
         """The server loaded at ``data_version``, built again when the data has changed.
 
         Blocks while a server is built: call it from a worker thread on the
@@ -493,7 +491,7 @@ class MartinTiles:
         with self._loading:
             loaded = self._loaded
             if loaded is None or self._is_stale(loaded, data_version):
-                loaded = self._loaded = self._load(data_version)
+                loaded = self._loaded = self._load_server(data_version)
         return loaded
 
     @staticmethod
@@ -501,10 +499,10 @@ class MartinTiles:
         # an unknown version keeps the server there is
         return data_version is not None and loaded.data_version != data_version
 
-    def _load(self, data_version: str | None) -> _LoadedServer:
+    def _load_server(self, data_version: str | None) -> _LoadedServer:
         try:
             server = martin_py.TileServer.from_dict(
-                self.config.martin_config(), worker_threads=self.config.worker_threads
+                self.config.build_martin_config(), worker_threads=self.config.worker_threads
             )
         except martin_py.MartinError as error:
             # the detail may name storage or credentials: it goes to the log only
@@ -518,25 +516,25 @@ class MartinTiles:
         logger.info(f"martin loaded {self.config.data} as {sources[0]!r} (version {data_version})")
         return _LoadedServer(server, sources[0], data_version)
 
-    async def _aserver(self) -> _LoadedServer:
-        data_version = await self.adata_version()
+    async def _aensure_server(self) -> _LoadedServer:
+        data_version = await self.aread_data_version()
         loaded = self._loaded
         if loaded is not None and not self._is_stale(loaded, data_version):
             return loaded
-        return await self._context.offload(self._server_for, data_version)
+        return await self._context.offload(self._ensure_server, data_version)
 
     # -- the tile source -------------------------------------------------------------
 
     def content(self) -> TileContent:
         """What martin says the source holds, from its TileJSON."""
-        loaded = self._server_for(self.data_version())
+        loaded = self._ensure_server(self.read_data_version())
         try:
             tilejson = loaded.server.tilejson(loaded.source_id)
             content_type = loaded.server.catalog()[loaded.source_id].get("content_type")
         except martin_py.MartinError as error:
             logger.warning(f"martin could not describe {self.config.data}: {error}")
             raise TileSourceError(f"martin could not describe {self.config.data}") from None
-        return self._describe(tilejson, content_type)
+        return self._describe_content(tilejson, content_type)
 
     async def acontent(self) -> TileContent:
         """Async twin of :meth:`content`; the TileJSON is built in a worker thread."""
@@ -544,27 +542,27 @@ class MartinTiles:
 
     def tile(self, z: int, x: int, y: int) -> bytes | None:
         """The tile bytes, decompressed; None where the source has no data."""
-        loaded = self._server_for(self.data_version())
+        loaded = self._ensure_server(self.read_data_version())
         try:
             data, _, encoding = loaded.server.get_tile(loaded.source_id, z, x, y)
         except Exception as error:
-            raise self._tile_error(error, z, x, y) from None
-        return _inflate(data, encoding) if data else None
+            raise self._map_tile_error(error, z, x, y) from None
+        return _inflate_tile(data, encoding) if data else None
 
     async def atile(self, z: int, x: int, y: int) -> bytes | None:
         """The same tile, awaited: martin cuts it on its own runtime, off the event loop."""
-        loaded = await self._aserver()
+        loaded = await self._aensure_server()
         try:
             data, _, encoding = await loaded.server.aget_tile(loaded.source_id, z, x, y)
         except Exception as error:
-            raise self._tile_error(error, z, x, y) from None
+            raise self._map_tile_error(error, z, x, y) from None
         if not data:
             return None
         if encoding and len(data) > INLINE_INFLATE_LIMIT:
-            return await self._context.offload(_inflate, data, encoding)
-        return _inflate(data, encoding)
+            return await self._context.offload(_inflate_tile, data, encoding)
+        return _inflate_tile(data, encoding)
 
-    def _tile_error(self, error: Exception, z: int, x: int, y: int) -> Exception:
+    def _map_tile_error(self, error: Exception, z: int, x: int, y: int) -> Exception:
         """The contract's error for what martin raised while cutting z/x/y.
 
         Who is at fault decides, as in martin's own HTTP server: the request
@@ -582,7 +580,7 @@ class MartinTiles:
         )
         return TileSourceError(f"martin could not cut tile {z}/{x}/{y}")
 
-    def _describe(self, tilejson: dict[str, Any], content_type: str | None) -> TileContent:
+    def _describe_content(self, tilejson: dict[str, Any], content_type: str | None) -> TileContent:
         media_type = self._context.media_type or content_type or VECTOR_MEDIA_TYPES[0]
         low = int(tilejson.get("minzoom", _DEFAULT_MIN_ZOOM))
         high = int(tilejson.get("maxzoom", _DEFAULT_MAX_ZOOM))
@@ -615,7 +613,7 @@ class MartinTiles:
         )
 
 
-def _object_version(meta: Any) -> str:
+def _compute_object_version(meta: Any) -> str:
     """An object's ETag, or its size and modification time without one."""
     if meta.etag:
         return meta.etag
@@ -623,7 +621,7 @@ def _object_version(meta: Any) -> str:
     return f"{meta.size}:{modified}"
 
 
-def _inflate(data: bytes, encoding: str | None) -> bytes:
+def _inflate_tile(data: bytes, encoding: str | None) -> bytes:
     """Tile bytes as the contract wants them: decompressed."""
     if not encoding or encoding == "identity":
         return data
@@ -657,7 +655,7 @@ class MartinTilesProvider(TilesProvider):
             self._within_limits(z, x, y)
         except ProviderTileNotFoundError:
             return None
-        data = await self.source.adata_version()
+        data = await self.source.aread_data_version()
         if data is None:
             return None
         return f"{data}|{self.definition_digest()}|martin-{MARTIN_VERSION}"

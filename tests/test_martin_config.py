@@ -12,10 +12,10 @@ from pygeoapi.provider.base import ProviderGenericError
 
 from app.provider.martin import (
     MartinTilesConfig,
-    layer_id_from_data,
-    martin_config_for_source,
-    names_one_object,
-    source_kind,
+    build_source_config,
+    derive_layer_id,
+    detect_source_kind,
+    is_single_object,
 )
 from app.tiles.sources import TileSourceContext
 
@@ -38,7 +38,7 @@ def _martin_config(data: str, store_options: dict | None = None, **options) -> d
         offload=_unused,
         store_options=store_options,
     )
-    return MartinTilesConfig.from_context(context).martin_config()
+    return MartinTilesConfig.create_from_context(context).build_martin_config()
 
 
 # --- one provider, one source ----------------------------------------------
@@ -159,7 +159,7 @@ def test_credentials_stay_out_of_the_configs_repr():
         offload=_unused,
         store_options={"secret": "do-not-print"},
     )
-    assert "do-not-print" not in repr(MartinTilesConfig.from_context(context))
+    assert "do-not-print" not in repr(MartinTilesConfig.create_from_context(context))
 
 
 # --- the building blocks ------------------------------------------------------
@@ -181,7 +181,7 @@ def test_credentials_stay_out_of_the_configs_repr():
     ],
 )
 def test_source_kind_by_extension(data, kind):
-    assert source_kind(data) == kind
+    assert detect_source_kind(data) == kind
 
 
 @pytest.mark.parametrize(
@@ -195,7 +195,7 @@ def test_source_kind_by_extension(data, kind):
     ],
 )
 def test_layer_id_from_data(data, expected):
-    assert layer_id_from_data(data, "fallback") == expected
+    assert derive_layer_id(data, "fallback") == expected
 
 
 @pytest.mark.parametrize(
@@ -209,14 +209,14 @@ def test_layer_id_from_data(data, expected):
     ],
 )
 def test_only_a_single_object_has_a_version_to_follow(data, one):
-    assert names_one_object(data) is one
+    assert is_single_object(data) is one
 
 
 def test_one_source_config_per_kind():
-    assert martin_config_for_source("geojson", "a.geojson", "a") == {
+    assert build_source_config("geojson", "a.geojson", "a") == {
         "geojson": {"sources": {"a": "a.geojson"}}
     }
-    assert martin_config_for_source("pmtiles", "a.pmtiles", "a", cache_size_mb=0) == {
+    assert build_source_config("pmtiles", "a.pmtiles", "a", cache_size_mb=0) == {
         "pmtiles": {"sources": {"a": "a.pmtiles"}},
         "cache": {"size_mb": 0},
     }
@@ -234,7 +234,9 @@ def test_a_provider_definition_gives_the_config_the_provider_loads():
         "options": {"zoom": {"min": 0, "max": 14}, "layer_id": "places", "cache_size_mb": 0},
         "format": {"name": "pbf", "mimetype": MVT},
     }
-    assert MartinTilesConfig.from_provider_def(provider_def).martin_config() == _martin_config(
+    assert MartinTilesConfig.create_from_provider_def(
+        provider_def
+    ).build_martin_config() == _martin_config(
         "s3://bucket/places.parquet",
         store_options={"key_id": "k", "secret": "s"},
         layer_id="places",

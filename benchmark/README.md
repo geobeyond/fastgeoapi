@@ -53,7 +53,7 @@ uv run python scripts/bench_tiles.py config \
 
 (These are the defaults.) This writes the Martin config the martin tile provider of
 `lazio-roads-martin` loads in-process — read with the same code
-(`MartinTilesConfig.from_provider_def`), the Tigris `store_options` translated to Martin's
+(`MartinTilesConfig.create_from_provider_def`), the Tigris `store_options` translated to Martin's
 object-store keys — so standalone martin serves exactly the same source.
 
 > [!IMPORTANT] > **Keep martin's tile cache off on both sides.** martin's default tile cache answers every

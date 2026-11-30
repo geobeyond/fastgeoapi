@@ -105,7 +105,7 @@ def test_a_version_that_cannot_be_read_serves_tiles_without_one(geojson):
     with mock.patch("app.provider.martin.is_remote", return_value=True):
         object.__setattr__(provider.source._context, "cached", refused)
         assert asyncio.run(provider.aversion(z=0, x=0, y=0)) is None
-        assert provider.source.data_version() is None
+        assert provider.source.read_data_version() is None
     assert not provider.source._follows_version
 
 
@@ -124,11 +124,11 @@ def test_martin_errors_are_mapped_by_who_is_at_fault(geojson):
     import martin_py
 
     source = MartinTilesProvider(_provider_def(geojson)).source
-    assert isinstance(source._tile_error(ValueError("bad"), 0, 0, 0), TileOutsideError)
+    assert isinstance(source._map_tile_error(ValueError("bad"), 0, 0, 0), TileOutsideError)
     assert isinstance(
-        source._tile_error(martin_py.TileRequestError("zoom"), 0, 0, 0), TileOutsideError
+        source._map_tile_error(martin_py.TileRequestError("zoom"), 0, 0, 0), TileOutsideError
     )
-    failure = source._tile_error(martin_py.TileFetchError("s3://secret"), 0, 0, 0)
+    failure = source._map_tile_error(martin_py.TileFetchError("s3://secret"), 0, 0, 0)
     assert isinstance(failure, TileSourceError)
     assert "secret" not in str(failure)
 
