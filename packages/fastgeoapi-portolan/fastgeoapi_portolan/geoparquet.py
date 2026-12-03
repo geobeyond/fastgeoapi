@@ -91,7 +91,7 @@ def _read_https_alternate_options(asset: Mapping[str, Any], data: str) -> dict[s
     return None
 
 
-def _read_custom_s3_scheme(
+def read_custom_s3_scheme(
     document: Mapping[str, Any], data: str
 ) -> tuple[str, dict[str, Any]] | None:
     """The name and the store options of the ``custom-s3`` scheme of the bucket of ``data``.
@@ -346,7 +346,7 @@ async def geoparquet_provider(
             choices.append("data: s3 options from the https alternate")
 
     store_options = dict(derived)
-    scheme = _read_custom_s3_scheme(document, data)
+    scheme = read_custom_s3_scheme(document, data)
     if scheme is not None:
         store_options.update(scheme[1])
         choices.append(f"data: endpoint from storage:schemes {scheme[0]}")
