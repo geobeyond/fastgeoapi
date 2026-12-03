@@ -30,7 +30,7 @@ from pygeoapi.util import (
 from pyproj import CRS
 
 from app.config.logging import create_logger
-from app.interfaces.ogc import OGC_CRS_WEB_MERCATOR, OGC_REL_MAP
+from app.interfaces.ogc import OGC_CRS_WEB_MERCATOR, OGC_REL_MAP, OGC_UOM_UCUM
 from app.interfaces.providers import EdrCapabilities, EdrParameter, MapFormat
 from app.maps.web_mercator import (
     WEB_MERCATOR_MAX_LATITUDE,
@@ -192,10 +192,6 @@ def describe_native_map(api: API, dataset: str, collection: dict) -> dict:
     return collection
 
 
-UCUM_URI = "http://www.opengis.net/def/uom/UCUM/"
-"""The type of a unit symbol written in UCUM."""
-
-
 def describe_native_edr(
     api: API, dataset: str, collection: dict, *, crs_as_objects: bool = True
 ) -> dict:
@@ -305,7 +301,7 @@ def _describe_edr_parameter(parameter: EdrParameter) -> dict:
         "id": parameter.name,
         "label": parameter.label,
         "observedProperty": observed,
-        "unit": {"symbol": {"value": parameter.unit, "type": UCUM_URI}},
+        "unit": {"symbol": {"value": parameter.unit, "type": OGC_UOM_UCUM}},
     }
     return described
 
