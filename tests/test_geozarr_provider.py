@@ -5,6 +5,7 @@ import base64
 import json
 import struct
 import threading
+from datetime import UTC, datetime
 
 import numpy as np
 import pytest
@@ -18,7 +19,7 @@ from zarr.storage import MemoryStore
 
 from app.interfaces.providers import PositionQuery, RetrievedData
 from app.provider import geozarr
-from app.provider.geozarr import GeoZarrEdrProvider, LimitedStore
+from app.provider.geozarr import GeoZarrEdrProvider, GridAxes, LimitedStore
 from tests.zarr_fixtures import compute_value, find_cell_centre, write_grid
 
 CRS84 = "http://www.opengis.net/def/crs/OGC/1.3/CRS84"
@@ -323,3 +324,16 @@ def test_each_range_of_one_key_waits_for_the_semaphore():
 
     assert asyncio.run(read_ranges()) == 2
 
+
+def test_returned_times_keep_their_fractional_seconds():
+    axes = GridAxes(
+        version=None,
+        transform=(0.1, 0.0, 10.0, 0.0, -0.1, 40.4),
+        height=1,
+        width=1,
+        times=(datetime(2026, 1, 1, 0, 0, 0, 500000, tzinfo=UTC), datetime(2026, 1, 1, tzinfo=UTC)),
+        coordinates=("t", "y", "x"),
+        opened_at=0.0,
+    )
+
+    assert axes.encode_times([0, 1]) == ["2026-01-01T00:00:00.500000Z", "2026-01-01T00:00:00Z"]

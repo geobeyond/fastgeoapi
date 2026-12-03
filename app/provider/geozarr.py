@@ -267,9 +267,10 @@ class GridAxes:
         Returns
         -------
         list of str
-            The steps, ending with ``Z``.
+            The steps, ending with ``Z``, with their fraction of a second
+            when they have one.
         """
-        return [self.times[i].strftime("%Y-%m-%dT%H:%M:%SZ") for i in steps]
+        return [self.times[i].isoformat().replace("+00:00", "Z") for i in steps]
 
     def encode_window(self, window: AreaWindow) -> tuple[list[float], list[float]]:
         """Write the cell centres of a window as the x and y values of a CoverageJSON grid.
