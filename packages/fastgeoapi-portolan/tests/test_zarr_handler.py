@@ -201,6 +201,43 @@ async def test_the_proj_code_of_the_asset_is_read_too():
 
 
 @pytest.mark.asyncio
+async def test_spatial_dimensions_without_a_reference_system_are_epsg_4326():
+    document = _document()
+    del document["proj:code"]
+    document["cube:dimensions"] = {
+        name: {k: v for k, v in dimension.items() if k != "reference_system"}
+        for name, dimension in DIMENSIONS.items()
+    }
+
+    provided = await zarr_provider(_collection(document), IngestOptions())
+
+    assert isinstance(provided, ProviderMatch)
+
+
+@pytest.mark.parametrize("code", ["OGC:CRS84", "ogc:crs84"])
+@pytest.mark.asyncio
+async def test_a_grid_in_crs84_is_served_as_the_provider_reads_it(code):
+    provided = await zarr_provider(_collection(_document(**{"proj:code": code})), IngestOptions())
+
+    assert isinstance(provided, ProviderMatch)
+
+
+@pytest.mark.asyncio
+async def test_an_s3_href_takes_its_options_from_the_https_alternate():
+    document = _document()
+    document["assets"]["zarr"]["href"] = "s3://data-bucket/zarr/era5land"
+    document["assets"]["zarr"]["alternate"] = {
+        "https": {"href": "https://data-bucket.s3.eu-west-1.amazonaws.com/zarr/era5land"}
+    }
+
+    provided = await zarr_provider(_collection(document), IngestOptions())
+
+    assert provided.provider["data"] == "s3://data-bucket/zarr/era5land"
+    assert provided.provider["store_options"] == {"region": "eu-west-1", "skip_signature": True}
+    assert "data: s3 options from the https alternate" in provided.choices
+
+
+@pytest.mark.asyncio
 async def test_store_options_come_from_the_catalog():
     href = "https://data-bucket.s3.eu-west-1.amazonaws.com/zarr/era5land"
     document = _document()
