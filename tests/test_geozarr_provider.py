@@ -221,6 +221,48 @@ def test_a_versioned_grid_is_opened_again_after_its_ttl(grid, monkeypatch):
     assert len(opened) == 2
 
 
+def _read_version(provider: GeoZarrEdrProvider) -> str | None:
+    return asyncio.run(provider.aget_version(None))
+
+
+def test_a_changed_parameter_definition_changes_the_version(grid):
+    original = _read_version(_provider(grid))
+
+    changed = GeoZarrEdrProvider(
+        {
+            "type": "edr",
+            "name": "app.provider.geozarr.GeoZarrEdrProvider",
+            "data": str(grid),
+            "options": {"parameters": {"t2m": {"label": "Air temperature", "unit": "K"}}},
+        }
+    )
+
+    assert _read_version(changed) != original
+
+
+def test_a_changed_time_array_changes_the_version_once_the_group_is_open(grid):
+    provider = _provider(grid)
+    _retrieve(provider)
+    opened = _read_version(provider)
+
+    _change_attributes(grid, "t", units="hours since 2026-01-01")
+
+    assert _read_version(provider) != opened
+
+
+def test_the_version_is_stable_from_the_second_query(grid, monkeypatch):
+    provider = _provider(grid)
+    opened = _count_opens(provider, monkeypatch)
+    _retrieve(provider)
+
+    second = _retrieve(provider)
+    third = _retrieve(provider)
+
+    assert len(opened) == 1
+    assert second.version is not None
+    assert second.version == third.version
+
+
 @pytest.mark.parametrize("options", [{"max_concurrent_reads": 0}, {"metadata_ttl_seconds": -1}])
 def test_read_options_it_cannot_use_are_refused(grid, options):
     with pytest.raises(ValueError):
@@ -280,3 +322,4 @@ def test_each_range_of_one_key_waits_for_the_semaphore():
         return store.peak
 
     assert asyncio.run(read_ranges()) == 2
+

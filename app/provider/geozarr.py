@@ -18,7 +18,7 @@ import re
 import struct
 import weakref
 from collections.abc import AsyncIterator, Callable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 from functools import cached_property
 from pathlib import Path
@@ -110,6 +110,9 @@ class GridAxes:
         The number of columns.
     times
         The time steps, in UTC, in the order of the time axis.
+    coordinates
+        The names of the time, y and x dimensions, which are also the names
+        of their coordinate arrays.
     opened_at
         The ``time.monotonic`` of the opening.
     """
@@ -119,6 +122,7 @@ class GridAxes:
     height: int
     width: int
     times: tuple[datetime, ...]
+    coordinates: tuple[str, str, str]
     opened_at: float
 
     def find_cell(self, point: Point) -> tuple[int, int] | None:
@@ -310,10 +314,12 @@ class ZarrEdrMixin[GridT: GridAxes](AsyncProviderMixin, StorageBackedMixin):
     capabilities come from ``options`` alone, so the start-up checks never
     read the data. The group is opened on the first query, and opened again
     when its version changes or its time to live runs out. The version
-    follows the ``zarr.json`` of the group and of each configured
-    parameter, so an append rewrites it even without consolidated metadata.
-    A chunk rewritten in place changes no ``zarr.json``: a writer that does
-    so rewrites the group's ``zarr.json`` too. A provider pairs this mixin with
+    follows the provider's definition and the ``zarr.json`` of the group
+    and of each configured parameter, so an append rewrites it even without
+    consolidated metadata. Once the group is open, it also follows the
+    ``zarr.json`` of the time, y and x arrays. A chunk rewritten in place
+    changes no ``zarr.json``, so a writer that does so rewrites the group's
+    ``zarr.json`` too. A provider pairs this mixin with
     ``BaseEDRProvider`` and opens and reads the group its own way, in
     :meth:`_aread_grid` and :meth:`_aread_values`.
 
@@ -450,7 +456,10 @@ class ZarrEdrMixin[GridT: GridAxes](AsyncProviderMixin, StorageBackedMixin):
         """Get the version of the group's metadata, without reading any chunk.
 
         The ``zarr.json`` of the group and of each configured parameter are
-        read with one request each, all at once.
+        read with one request each, all at once. Once the group is open, so
+        are those of its time, y and x arrays. The digest also covers the
+        provider's definition, which sets the labels and units of the
+        answer.
 
         Parameters
         ----------
@@ -488,8 +497,9 @@ class ZarrEdrMixin[GridT: GridAxes](AsyncProviderMixin, StorageBackedMixin):
             centre. ``DataTooLarge`` with the count, when it is over
             ``query.max_values``.
         """
-        before = await self.aget_version(query)
-        grid = await self._aopen_grid(before)
+        grid = await self._aopen_grid(await self.aget_version(query))
+        # A group opened here has the version that covers its coordinate arrays.
+        before = grid.version
         names = query.parameter_names or tuple(p.name for p in self._parameters)
         steps = grid.select_steps(query.datetime_)
         read = await self._aread_values(grid, query, names, steps)
@@ -616,11 +626,14 @@ class ZarrEdrMixin[GridT: GridAxes](AsyncProviderMixin, StorageBackedMixin):
         """
         raise NotImplementedError
 
-    async def _aread_version(self) -> str | None:
-        keys = [METADATA_KEY, *(f"{p.name}/{METADATA_KEY}" for p in self._parameters)]
+    async def _aread_version(self, coordinates: Sequence[str] | None = None) -> str | None:
+        if coordinates is None:
+            coordinates = self._grid.coordinates if self._grid is not None else ()
+        names = [*(p.name for p in self._parameters), *coordinates]
+        keys = [METADATA_KEY, *(f"{name}/{METADATA_KEY}" for name in names)]
         metas = await asyncio.gather(*(self._ahead_or_none(key) for key in keys))
         remote = is_remote(self._captured_provider_def()["data"])
-        parts = []
+        parts = [f"definition:{self.definition_digest()}"]
         for key, meta in zip(keys, metas, strict=True):
             if meta is None:
                 # A missing parameter is refused when the group is opened.
@@ -647,6 +660,11 @@ class ZarrEdrMixin[GridT: GridAxes](AsyncProviderMixin, StorageBackedMixin):
         expired = grid is not None and monotonic() - grid.opened_at > self._metadata_ttl
         if grid is None or grid.version != version or expired:
             grid = await self._aread_grid(version)
+            if version is not None:
+                # The version read before the opening did not know the
+                # coordinate arrays, so the next query would open it again.
+                complete = await self._aread_version(grid.coordinates)
+                grid = replace(grid, version=complete)
             self._grid = grid
         return grid
 
@@ -746,6 +764,7 @@ class GeoZarrEdrProvider(ZarrEdrMixin[_Grid], BaseEDRProvider):
             height=shape[1],
             width=shape[2],
             times=times,
+            coordinates=(time_name, y_name, x_name),
             decodings={name: read_cf_decoding(array) for name, array in arrays.items()},
             opened_at=opened_at,
         )

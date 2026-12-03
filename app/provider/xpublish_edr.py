@@ -229,6 +229,7 @@ def open_dataset(
         height=dataset.sizes[y_name],
         width=dataset.sizes[x_name],
         times=tuple(datetime.fromisoformat(str(time)).replace(tzinfo=UTC) for time in times),
+        coordinates=(time_name, y_name, x_name),
         opened_at=opened_at,
         dataset=dataset,
         time_name=time_name,
