@@ -108,6 +108,62 @@ async def test_a_variable_off_the_time_and_space_axes_is_skipped():
     assert "parameters: land_mask skipped, not on the time, y and x axes" in provided.choices
 
 
+def _skip_choice(names: str) -> str:
+    return f"parameters: {names} skipped, not on the time, y and x axes"
+
+
+@pytest.mark.parametrize("dimensions", [["y", "x", "t"], ["t", "x", "y"]])
+@pytest.mark.asyncio
+async def test_a_variable_with_its_axes_out_of_order_is_skipped(dimensions):
+    swapped = {**T2M, "dimensions": dimensions}
+    document = _document(**{"cube:variables": {"swapped": swapped, "t2m": T2M}})
+
+    provided = await zarr_provider(_collection(document), IngestOptions())
+
+    assert isinstance(provided, ProviderMatch)
+    assert list(provided.provider["options"]["parameters"]) == ["t2m"]
+    assert _skip_choice("swapped") in provided.choices
+
+
+@pytest.mark.asyncio
+async def test_a_variable_on_other_axes_than_the_first_is_skipped():
+    dimensions = {**DIMENSIONS, "lat": {"type": "spatial", "axis": "y"}}
+    other = {**T2M, "dimensions": ["t", "lat", "x"]}
+    document = _document(
+        **{"cube:dimensions": dimensions, "cube:variables": {"t2m": T2M, "other": other}}
+    )
+
+    provided = await zarr_provider(_collection(document), IngestOptions())
+
+    assert list(provided.provider["options"]["parameters"]) == ["t2m"]
+    assert _skip_choice("other") in provided.choices
+
+
+@pytest.mark.asyncio
+async def test_a_variable_on_a_bands_axis_is_skipped():
+    dimensions = {**DIMENSIONS, "band": {"type": "bands", "values": ["red"]}}
+    banded = {**T2M, "dimensions": ["band", "y", "x"]}
+    document = _document(
+        **{"cube:dimensions": dimensions, "cube:variables": {"banded": banded, "t2m": T2M}}
+    )
+
+    provided = await zarr_provider(_collection(document), IngestOptions())
+
+    assert list(provided.provider["options"]["parameters"]) == ["t2m"]
+    assert _skip_choice("banded") in provided.choices
+
+
+@pytest.mark.asyncio
+async def test_a_collection_with_only_2d_variables_is_refused():
+    mask = {"type": "data", "unit": "1", "dimensions": ["y", "x"]}
+    document = _document(**{"cube:variables": {"land_mask": mask}})
+
+    refused = await zarr_provider(_collection(document), IngestOptions())
+
+    assert isinstance(refused, Refusal)
+    assert "no variable of type data on time, y and x" in refused.reason
+
+
 @pytest.mark.asyncio
 async def test_a_variable_without_a_unit_is_refused_by_name():
     variables = {"t2m": {k: v for k, v in T2M.items() if k != "unit"}}
@@ -181,13 +237,13 @@ async def test_a_zarr_version_other_than_3_is_refused_by_name():
     ],
 )
 @pytest.mark.asyncio
-async def test_a_grid_that_is_not_epsg_4326_is_refused(fields):
+async def test_a_grid_that_is_not_geographic_is_refused(fields):
     document = {k: v for k, v in _document(**fields).items() if v is not None}
 
     refused = await zarr_provider(_collection(document), IngestOptions())
 
     assert isinstance(refused, Refusal)
-    assert "only EPSG:4326 grids are served" in refused.reason
+    assert "only EPSG:4326 or CRS84 grids are served" in refused.reason
 
 
 @pytest.mark.asyncio
