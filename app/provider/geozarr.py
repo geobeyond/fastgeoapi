@@ -69,15 +69,33 @@ _REFERENCING = [
 
 
 @dataclass(frozen=True)
-class _Grid:
-    """The opened group: its arrays, the affine grid and the decoded time steps.
+class AreaWindow:
+    """The cells of the bounding box of an area, and those whose centre is inside it.
+
+    Attributes
+    ----------
+    rows
+        The rows of the bounding box, in grid order.
+    columns
+        The columns of the bounding box, in grid order.
+    inside
+        True for each cell, on ``[row, column]``, whose centre is inside
+        the area.
+    """
+
+    rows: np.ndarray
+    columns: np.ndarray
+    inside: np.ndarray
+
+
+@dataclass(frozen=True)
+class GridAxes:
+    """The axes of an opened group: the affine grid and the decoded time steps.
 
     Attributes
     ----------
     version
         The version of ``zarr.json`` the group was opened at.
-    arrays
-        The array of each parameter, by name.
     transform
         The affine coefficients ``a, b, c, d, e, f``, with
         ``x = a * column + c`` and ``y = e * row + f``.
@@ -87,19 +105,15 @@ class _Grid:
         The number of columns.
     times
         The time steps, in UTC, in the order of the time axis.
-    fills
-        The CF fill values of each parameter, read as missing.
     opened_at
         The ``time.monotonic`` of the opening.
     """
 
     version: str | None
-    arrays: Mapping[str, Any]
     transform: tuple[float, float, float, float, float, float]
     height: int
     width: int
     times: tuple[datetime, ...]
-    fills: Mapping[str, tuple[float, ...]]
     opened_at: float
 
     def find_cell(self, point: Point) -> tuple[int, int] | None:
@@ -160,14 +174,139 @@ class _Grid:
             if (start is None or time >= start) and (end is None or time <= end)
         ]
 
+    def locate_points(
+        self, query: PositionQuery, names: Sequence[str], steps: list[int]
+    ) -> list[tuple[Point, tuple[int, int]]] | NoDataFound | DataTooLarge:
+        """Find the cell of each point of a position query, counting the values before any read.
 
-class GeoZarrEdrProvider(AsyncProviderMixin, StorageBackedMixin, BaseEDRProvider):
-    """EDR position and area queries over a GeoZarr group.
+        Parameters
+        ----------
+        query
+            The checked query.
+        names
+            The parameters to read.
+        steps
+            The selected time steps.
+
+        Returns
+        -------
+        list of (Point, (int, int)) or NoDataFound or DataTooLarge
+            Each point inside the grid, with the row and the column of its
+            cell. ``NoDataFound`` when no point is inside or no step is
+            selected. ``DataTooLarge`` when the count is over
+            ``query.max_values``.
+        """
+        points = (
+            list(query.coords.geoms) if isinstance(query.coords, MultiPoint) else [query.coords]
+        )
+        located = [(point, cell) for point in points if (cell := self.find_cell(point)) is not None]
+        count = len(located) * len(steps) * len(names)
+        if count > query.max_values:
+            return DataTooLarge(values=count, limit=query.max_values)
+        if count == 0:
+            return NoDataFound()
+        return located
+
+    def locate_area(
+        self, query: AreaQuery, names: Sequence[str], steps: list[int]
+    ) -> AreaWindow | NoDataFound | DataTooLarge:
+        """Find the cells of an area query, counting the values before any read.
+
+        The count covers every cell whose centre is in the bounding box of
+        the area: that window is what gets read.
+
+        Parameters
+        ----------
+        query
+            The checked query.
+        names
+            The parameters to read.
+        steps
+            The selected time steps.
+
+        Returns
+        -------
+        AreaWindow or NoDataFound or DataTooLarge
+            The window and the cells whose centre is inside the area.
+            ``NoDataFound`` when no cell centre is inside or no step is
+            selected. ``DataTooLarge`` when the count is over
+            ``query.max_values``.
+        """
+        west, south, east, north = query.coords.bounds
+        x_centres, y_centres = self.compute_centres()
+        columns = np.flatnonzero((x_centres >= west) & (x_centres <= east))
+        rows = np.flatnonzero((y_centres >= south) & (y_centres <= north))
+        count = len(columns) * len(rows) * len(steps) * len(names)
+        if count > query.max_values:
+            return DataTooLarge(values=count, limit=query.max_values)
+        if count == 0:
+            return NoDataFound()
+        xs, ys = np.meshgrid(x_centres[columns], y_centres[rows])
+        inside = shapely.contains_xy(query.coords, xs, ys)
+        if not inside.any():
+            return NoDataFound()
+        return AreaWindow(rows=rows, columns=columns, inside=inside)
+
+    def encode_times(self, steps: Sequence[int]) -> list[str]:
+        """Write the selected time steps as ISO 8601 UTC text.
+
+        Parameters
+        ----------
+        steps
+            The indices of the steps.
+
+        Returns
+        -------
+        list of str
+            The steps, ending with ``Z``.
+        """
+        return [self.times[i].strftime("%Y-%m-%dT%H:%M:%SZ") for i in steps]
+
+    def encode_window(self, window: AreaWindow) -> tuple[list[float], list[float]]:
+        """Write the cell centres of a window as the x and y values of a CoverageJSON grid.
+
+        Parameters
+        ----------
+        window
+            The rows and the columns.
+
+        Returns
+        -------
+        tuple of (list of float, list of float)
+            The longitudes of the columns and the latitudes of the rows.
+        """
+        x_centres, y_centres = self.compute_centres()
+        return (
+            [round_coordinate(x) for x in x_centres[window.columns]],
+            [round_coordinate(y) for y in y_centres[window.rows]],
+        )
+
+
+@dataclass(frozen=True)
+class _Grid(GridAxes):
+    """The group opened with zarr-python: its axes, its arrays and their fill values.
+
+    Attributes
+    ----------
+    arrays
+        The array of each parameter, by name.
+    fills
+        The CF fill values of each parameter, read as missing.
+    """
+
+    arrays: Mapping[str, Any]
+    fills: Mapping[str, tuple[float, ...]]
+
+
+class ZarrEdrMixin[GridT: GridAxes](AsyncProviderMixin, StorageBackedMixin):
+    """What the EDR providers over a GeoZarr group share: options, capabilities and versions.
 
     ``data`` names the folder or the bucket prefix of the group. The
     capabilities come from ``options`` alone, so the start-up checks never
     read the data. The group is opened on the first query and opened again
-    when its ``zarr.json`` changes.
+    when its ``zarr.json`` changes. A provider pairs this mixin with
+    ``BaseEDRProvider`` and opens and reads the group its own way, in
+    :meth:`_aread_grid` and :meth:`_aread_values`.
 
     Attributes
     ----------
@@ -224,7 +363,7 @@ class GeoZarrEdrProvider(AsyncProviderMixin, StorageBackedMixin, BaseEDRProvider
             }
             for parameter in self._parameters
         }
-        self._grid: _Grid | None = None
+        self._grid: GridT | None = None
 
     def __repr__(self) -> str:
         """Name the data this provider serves.
@@ -260,6 +399,16 @@ class GeoZarrEdrProvider(AsyncProviderMixin, StorageBackedMixin, BaseEDRProvider
             The store the group is opened from.
         """
         return ZarrObjectStore(self.native_store, read_only=True)
+
+    def open_limited_store(self) -> LimitedStore:
+        """Open the Zarr store whose reads wait for ``options.max_concurrent_reads``.
+
+        Returns
+        -------
+        LimitedStore
+            :meth:`open_zarr_store`, with one semaphore per event loop.
+        """
+        return LimitedStore(self.open_zarr_store(), self._get_semaphore)
 
     @property
     def limits(self) -> EdrLimits:
@@ -330,14 +479,8 @@ class GeoZarrEdrProvider(AsyncProviderMixin, StorageBackedMixin, BaseEDRProvider
         grid = await self._aopen_grid(before)
         names = query.parameter_names or tuple(p.name for p in self._parameters)
         steps = grid.select_steps(query.datetime_)
-        match query:
-            case PositionQuery():
-                read = await self._aread_points(grid, query, names, steps)
-            case AreaQuery():
-                read = await self._aread_area(grid, query, names, steps)
-            case _:
-                assert_never(query)
-        if not isinstance(read, _Read):
+        read = await self._aread_values(grid, query, names, steps)
+        if not isinstance(read, CoverageValues):
             return read
         after = await self.aget_version(query)
         # Up to a million values: encoded away from the event loop.
@@ -392,6 +535,74 @@ class GeoZarrEdrProvider(AsyncProviderMixin, StorageBackedMixin, BaseEDRProvider
         """Forget the opened group, so that the next query opens it again."""
         self._grid = None
 
+    def describe_parameters(self, names: Sequence[str]) -> dict:
+        """Describe parameters as CoverageJSON parameters, from the configured options.
+
+        Parameters
+        ----------
+        names
+            The parameters, each one of the configured ones.
+
+        Returns
+        -------
+        dict
+            For each name, its ``Parameter`` object.
+        """
+        by_name = {parameter.name: parameter for parameter in self._parameters}
+        described = {}
+        for name in names:
+            parameter = by_name[name]
+            observed: dict[str, Any] = {"label": {"en": parameter.label}}
+            if parameter.standard_name:
+                observed["id"] = f"http://vocab.nerc.ac.uk/standard_name/{parameter.standard_name}/"
+            if parameter.description:
+                observed["description"] = {"en": parameter.description}
+            described[name] = {
+                "type": "Parameter",
+                "observedProperty": observed,
+                "unit": {"symbol": parameter.unit},
+            }
+        return described
+
+    async def _aread_grid(self, version: str | None) -> GridT:
+        """Open the group and read its axes.
+
+        Parameters
+        ----------
+        version
+            The version of ``zarr.json`` the group is opened at.
+
+        Returns
+        -------
+        GridAxes
+            The opened group.
+        """
+        raise NotImplementedError
+
+    async def _aread_values(
+        self, grid: GridT, query: EdrQuery, names: Sequence[str], steps: list[int]
+    ) -> CoverageValues | NoDataFound | DataTooLarge:
+        """Read the values of a query, after counting them on the grid.
+
+        Parameters
+        ----------
+        grid
+            The opened group.
+        query
+            The checked query.
+        names
+            The parameters to read.
+        steps
+            The selected time steps.
+
+        Returns
+        -------
+        CoverageValues or NoDataFound or DataTooLarge
+            The values read. ``NoDataFound`` when the query selects none.
+            ``DataTooLarge`` when the count is over ``query.max_values``.
+        """
+        raise NotImplementedError
+
     async def _aread_version(self) -> str | None:
         meta = await self.store.ahead(METADATA_KEY)
         if is_remote(self._captured_provider_def()["data"]):
@@ -401,7 +612,7 @@ class GeoZarrEdrProvider(AsyncProviderMixin, StorageBackedMixin, BaseEDRProvider
         modified = meta.last_modified.isoformat() if meta.last_modified is not None else ""
         return f"{meta.size}:{modified}"
 
-    async def _aopen_grid(self, version: str | None) -> _Grid:
+    async def _aopen_grid(self, version: str | None) -> GridT:
         grid = self._grid
         expired = (
             grid is not None
@@ -412,49 +623,6 @@ class GeoZarrEdrProvider(AsyncProviderMixin, StorageBackedMixin, BaseEDRProvider
             grid = await self._aread_grid(version)
             self._grid = grid
         return grid
-
-    async def _aread_grid(self, version: str | None) -> _Grid:
-        opened_at = monotonic()
-        store = _LimitedStore(self.open_zarr_store(), self._get_semaphore)
-        group = await open_group(store=store, mode="r", zarr_format=3)
-        attributes = dict(group.attrs)
-        code = attributes.get("proj:code")
-        if code not in GEOGRAPHIC_CODES:
-            raise ProviderGenericError(user_msg=f"the grid is in {code}, not in EPSG:4326")
-        arrays = {}
-        for parameter in self._parameters:
-            try:
-                arrays[parameter.name] = await group.getitem(parameter.name)
-            except KeyError:
-                raise ProviderGenericError(
-                    user_msg=f"the group has no array {parameter.name}"
-                ) from None
-        first = next(iter(arrays.values()))
-        dimensions = first.metadata.dimension_names
-        if first.ndim != 3 or dimensions is None:
-            raise ProviderGenericError(user_msg="the arrays are not on named [time, y, x] axes")
-        shape = first.shape
-        for name, array in arrays.items():
-            if array.shape != shape or array.metadata.dimension_names != dimensions:
-                raise ProviderGenericError(user_msg=f"the array {name} is not on the same grid")
-        time_name, y_name, x_name = dimensions
-        transform = attributes.get("spatial:transform")
-        if transform is None:
-            transform = await _aread_transform(group, x_name, y_name)
-        transform = _check_transform(transform)
-        times = await _aread_times(group, time_name)
-        if len(times) != shape[0]:
-            raise ProviderGenericError(user_msg=f"the array {time_name} does not match the arrays")
-        return _Grid(
-            version=version,
-            arrays=arrays,
-            transform=transform,
-            height=shape[1],
-            width=shape[2],
-            times=times,
-            fills={name: _read_fill_values(array) for name, array in arrays.items()},
-            opened_at=opened_at,
-        )
 
     def _get_semaphore(self) -> asyncio.Semaphore:
         """Get the semaphore of the running event loop, which caps the reads under way.
@@ -471,110 +639,6 @@ class GeoZarrEdrProvider(AsyncProviderMixin, StorageBackedMixin, BaseEDRProvider
             semaphore = asyncio.Semaphore(self._max_concurrent_reads)
             self._semaphores[loop] = semaphore
         return semaphore
-
-    async def _aread_points(
-        self, grid: _Grid, query: PositionQuery, names: Sequence[str], steps: list[int]
-    ) -> _Read | NoDataFound | DataTooLarge:
-        multiple = isinstance(query.coords, MultiPoint)
-        points = list(query.coords.geoms) if multiple else [query.coords]
-        cells = [cell for cell in map(grid.find_cell, points) if cell is not None]
-        count = len(cells) * len(steps) * len(names)
-        if count > query.max_values:
-            return DataTooLarge(values=count, limit=query.max_values)
-        if count == 0:
-            return NoDataFound()
-        # One selection per parameter over the rows and columns of every
-        # point: each chunk is read once, however many points fall in it.
-        rows = sorted({row for row, _ in cells})
-        columns = sorted({column for _, column in cells})
-        selection = (_select_contiguous(steps), rows, columns)
-        blocks = await asyncio.gather(
-            *(grid.arrays[name].get_orthogonal_selection(selection) for name in names)
-        )
-        x_centres, y_centres = grid.compute_centres()
-        places = []
-        for row, column in cells:
-            i, j = rows.index(row), columns.index(column)
-            places.append(
-                (
-                    [_round(x_centres[column])],
-                    [_round(y_centres[row])],
-                    {
-                        name: np.asarray(block)[:, i, j]
-                        for name, block in zip(names, blocks, strict=True)
-                    },
-                )
-            )
-        return _Read(
-            domain_type="PointSeries",
-            collection=multiple,
-            times=_encode_times(grid, steps),
-            parameters=self._describe_parameters(names),
-            fills={name: grid.fills[name] for name in names},
-            places=places,
-            keep=None,
-        )
-
-    async def _aread_area(
-        self, grid: _Grid, query: AreaQuery, names: Sequence[str], steps: list[int]
-    ) -> _Read | NoDataFound | DataTooLarge:
-        west, south, east, north = query.coords.bounds
-        x_centres, y_centres = grid.compute_centres()
-        columns = np.flatnonzero((x_centres >= west) & (x_centres <= east))
-        rows = np.flatnonzero((y_centres >= south) & (y_centres <= north))
-        count = len(columns) * len(rows) * len(steps) * len(names)
-        if count > query.max_values:
-            return DataTooLarge(values=count, limit=query.max_values)
-        if count == 0:
-            return NoDataFound()
-        xs, ys = np.meshgrid(x_centres[columns], y_centres[rows])
-        inside = shapely.contains_xy(query.coords, xs, ys)
-        if not inside.any():
-            return NoDataFound()
-        window = (
-            _select_contiguous(steps),
-            slice(int(rows[0]), int(rows[-1]) + 1),
-            slice(int(columns[0]), int(columns[-1]) + 1),
-        )
-        blocks = await asyncio.gather(
-            *(grid.arrays[name].get_orthogonal_selection(window) for name in names)
-        )
-        shape = (len(steps), len(rows), len(columns))
-        return _Read(
-            domain_type="Grid",
-            collection=False,
-            times=_encode_times(grid, steps),
-            parameters=self._describe_parameters(names),
-            fills={name: grid.fills[name] for name in names},
-            places=[
-                (
-                    [_round(x) for x in x_centres[columns]],
-                    [_round(y) for y in y_centres[rows]],
-                    {
-                        name: np.asarray(block).reshape(shape)
-                        for name, block in zip(names, blocks, strict=True)
-                    },
-                )
-            ],
-            keep=inside,
-        )
-
-    def _describe_parameters(self, names: Sequence[str]) -> dict:
-        by_name = {parameter.name: parameter for parameter in self._parameters}
-        described = {}
-        for name in names:
-            parameter = by_name[name]
-            observed: dict[str, Any] = {"label": {"en": parameter.label}}
-            if parameter.standard_name:
-                observed["id"] = f"http://vocab.nerc.ac.uk/standard_name/{parameter.standard_name}/"
-            if parameter.description:
-                observed["description"] = {"en": parameter.description}
-            described[name] = {
-                "type": "Parameter",
-                "observedProperty": observed,
-                "unit": {"symbol": parameter.unit},
-            }
-        return described
 
     def _query_for_pygeoapi(self, query_type: str, kwargs: Mapping[str, Any]) -> dict:
         known = {parameter.name for parameter in self._parameters}
@@ -610,6 +674,137 @@ class GeoZarrEdrProvider(AsyncProviderMixin, StorageBackedMixin, BaseEDRProvider
                     user_msg=f"the query returns {values} values, above the limit of {limit}"
                 )
         return json.loads(retrieved.content)
+
+
+class GeoZarrEdrProvider(ZarrEdrMixin[_Grid], BaseEDRProvider):
+    """EDR position and area queries over a GeoZarr group, read with zarr-python.
+
+    The options, the capabilities and the version are those of
+    :class:`ZarrEdrMixin`. The values are read with one orthogonal
+    selection per parameter, so each chunk is read once per query.
+    """
+
+    # pygeoapi registers the query types a class defines itself, not those
+    # it inherits.
+    position = ZarrEdrMixin.position
+    area = ZarrEdrMixin.area
+
+    async def _aread_grid(self, version: str | None) -> _Grid:
+        opened_at = monotonic()
+        group = await open_group(store=self.open_limited_store(), mode="r", zarr_format=3)
+        attributes = dict(group.attrs)
+        check_geographic(attributes)
+        arrays = {}
+        for parameter in self._parameters:
+            try:
+                arrays[parameter.name] = await group.getitem(parameter.name)
+            except KeyError:
+                raise ProviderGenericError(
+                    user_msg=f"the group has no array {parameter.name}"
+                ) from None
+        shape, (time_name, y_name, x_name) = check_arrays(
+            {name: (array.shape, array.metadata.dimension_names) for name, array in arrays.items()}
+        )
+        transform = attributes.get("spatial:transform")
+        if transform is None:
+            transform = await _aread_transform(group, x_name, y_name)
+        times = await _aread_times(group, time_name)
+        if len(times) != shape[0]:
+            raise ProviderGenericError(user_msg=f"the array {time_name} does not match the arrays")
+        return _Grid(
+            version=version,
+            arrays=arrays,
+            transform=check_transform(transform),
+            height=shape[1],
+            width=shape[2],
+            times=times,
+            fills={name: _read_fill_values(array) for name, array in arrays.items()},
+            opened_at=opened_at,
+        )
+
+    async def _aread_values(
+        self, grid: _Grid, query: EdrQuery, names: Sequence[str], steps: list[int]
+    ) -> CoverageValues | NoDataFound | DataTooLarge:
+        match query:
+            case PositionQuery():
+                return await self._aread_points(grid, query, names, steps)
+            case AreaQuery():
+                return await self._aread_area(grid, query, names, steps)
+            case _:
+                assert_never(query)
+
+    async def _aread_points(
+        self, grid: _Grid, query: PositionQuery, names: Sequence[str], steps: list[int]
+    ) -> CoverageValues | NoDataFound | DataTooLarge:
+        located = grid.locate_points(query, names, steps)
+        if not isinstance(located, list):
+            return located
+        cells = [cell for _, cell in located]
+        # One selection per parameter over the rows and columns of every
+        # point: each chunk is read once, however many points fall in it.
+        rows = sorted({row for row, _ in cells})
+        columns = sorted({column for _, column in cells})
+        selection = (_select_contiguous(steps), rows, columns)
+        blocks = await asyncio.gather(
+            *(grid.arrays[name].get_orthogonal_selection(selection) for name in names)
+        )
+        x_centres, y_centres = grid.compute_centres()
+        places = []
+        for row, column in cells:
+            i, j = rows.index(row), columns.index(column)
+            places.append(
+                (
+                    [round_coordinate(x_centres[column])],
+                    [round_coordinate(y_centres[row])],
+                    {
+                        name: np.asarray(block)[:, i, j]
+                        for name, block in zip(names, blocks, strict=True)
+                    },
+                )
+            )
+        return CoverageValues(
+            domain_type="PointSeries",
+            collection=isinstance(query.coords, MultiPoint),
+            times=grid.encode_times(steps),
+            parameters=self.describe_parameters(names),
+            fills={name: grid.fills[name] for name in names},
+            places=places,
+            keep=None,
+        )
+
+    async def _aread_area(
+        self, grid: _Grid, query: AreaQuery, names: Sequence[str], steps: list[int]
+    ) -> CoverageValues | NoDataFound | DataTooLarge:
+        window = grid.locate_area(query, names, steps)
+        if not isinstance(window, AreaWindow):
+            return window
+        rows, columns = window.rows, window.columns
+        selection = (
+            _select_contiguous(steps),
+            slice(int(rows[0]), int(rows[-1]) + 1),
+            slice(int(columns[0]), int(columns[-1]) + 1),
+        )
+        blocks = await asyncio.gather(
+            *(grid.arrays[name].get_orthogonal_selection(selection) for name in names)
+        )
+        shape = (len(steps), len(rows), len(columns))
+        return CoverageValues(
+            domain_type="Grid",
+            collection=False,
+            times=grid.encode_times(steps),
+            parameters=self.describe_parameters(names),
+            fills={name: grid.fills[name] for name in names},
+            places=[
+                (
+                    *grid.encode_window(window),
+                    {
+                        name: np.asarray(block).reshape(shape)
+                        for name, block in zip(names, blocks, strict=True)
+                    },
+                )
+            ],
+            keep=window.inside,
+        )
 
 
 def _read_parameters(value: Any) -> tuple[EdrParameter, ...]:
@@ -666,7 +861,7 @@ def _read_ttl(value: Any) -> float:
     return float(value)
 
 
-def _check_transform(value: Any) -> tuple[float, float, float, float, float, float]:
+def check_transform(value: Any) -> tuple[float, float, float, float, float, float]:
     """Check that an affine transform describes a regular grid without rotation.
 
     Parameters
@@ -697,8 +892,87 @@ def _check_transform(value: Any) -> tuple[float, float, float, float, float, flo
     return a, b, c, d, e, f
 
 
+def check_geographic(attributes: Mapping[str, Any]) -> None:
+    """Check that the attributes of a group put its grid in EPSG:4326.
+
+    Parameters
+    ----------
+    attributes
+        The attributes of the group, whose ``proj:code`` is read.
+
+    Raises
+    ------
+    ProviderGenericError
+        When ``proj:code`` names another CRS, or is missing.
+    """
+    code = attributes.get("proj:code")
+    if code not in GEOGRAPHIC_CODES:
+        raise ProviderGenericError(user_msg=f"the grid is in {code}, not in EPSG:4326")
+
+
+def check_arrays(
+    described: Mapping[str, tuple[Sequence[int], Sequence[str] | None]],
+) -> tuple[tuple[int, ...], tuple[str, str, str]]:
+    """Check that the parameters share one grid on named ``[time, y, x]`` axes.
+
+    Parameters
+    ----------
+    described
+        The shape and the dimension names of each parameter's array.
+
+    Returns
+    -------
+    tuple
+        The shape, and the names of the time, y and x dimensions.
+
+    Raises
+    ------
+    ProviderGenericError
+        When the first array is not on three named axes, or another one
+        has a different shape or different axes.
+    """
+    shape, dimensions = next(iter(described.values()))
+    if len(shape) != 3 or dimensions is None:
+        raise ProviderGenericError(user_msg="the arrays are not on named [time, y, x] axes")
+    for name, (other_shape, other_dimensions) in described.items():
+        if tuple(other_shape) != tuple(shape) or tuple(other_dimensions or ()) != tuple(dimensions):
+            raise ProviderGenericError(user_msg=f"the array {name} is not on the same grid")
+    time_name, y_name, x_name = (str(dimension) for dimension in dimensions)
+    return tuple(int(size) for size in shape), (time_name, y_name, x_name)
+
+
+def derive_transform(centres: Mapping[str, Any]) -> list[float]:
+    """Derive the affine transform from the cell centres of the x and y axes.
+
+    Parameters
+    ----------
+    centres
+        The centres of the x axis, then those of the y axis, by the name of
+        their array.
+
+    Returns
+    -------
+    list of float
+        The coefficients ``a, b, c, d, e, f``, without rotation.
+
+    Raises
+    ------
+    ProviderGenericError
+        When an axis holds fewer than two values, or is not evenly spaced.
+    """
+    spacings = []
+    for name, values in centres.items():
+        values = np.asarray(values, float)
+        steps = np.diff(values)
+        if len(values) < 2 or not np.allclose(steps, steps[0]):
+            raise ProviderGenericError(user_msg=f"the {name} coordinates are not evenly spaced")
+        spacings.append((float(steps[0]), float(values[0] - steps[0] / 2)))
+    (a, c), (e, f) = spacings
+    return [a, 0.0, c, 0.0, e, f]
+
+
 async def _aread_transform(group: Any, x_name: str, y_name: str) -> list[float]:
-    """Derive the affine transform from the cell centres of the ``x`` and ``y`` arrays.
+    """Derive the affine transform from the ``x`` and ``y`` arrays of the group.
 
     Parameters
     ----------
@@ -720,18 +994,13 @@ async def _aread_transform(group: Any, x_name: str, y_name: str) -> list[float]:
         When either array is missing, holds fewer than two values, or is
         not evenly spaced.
     """
-    spacings = []
+    centres = {}
     for name in (x_name, y_name):
         try:
-            centres = np.asarray(await (await group.getitem(name)).getitem(slice(None)), float)
+            centres[name] = await (await group.getitem(name)).getitem(slice(None))
         except KeyError:
             raise ProviderGenericError(user_msg=f"the grid has no {name} coordinates") from None
-        steps = np.diff(centres)
-        if len(centres) < 2 or not np.allclose(steps, steps[0]):
-            raise ProviderGenericError(user_msg=f"the {name} coordinates are not evenly spaced")
-        spacings.append((float(steps[0]), float(centres[0] - steps[0] / 2)))
-    (a, c), (e, f) = spacings
-    return [a, 0.0, c, 0.0, e, f]
+    return derive_transform(centres)
 
 
 async def _aread_times(group: Any, name: str) -> tuple[datetime, ...]:
@@ -785,10 +1054,6 @@ def _select_contiguous(steps: list[int]) -> slice | list[int]:
     return steps
 
 
-def _encode_times(grid: _Grid, steps: list[int]) -> list[str]:
-    return [grid.times[i].strftime("%Y-%m-%dT%H:%M:%SZ") for i in steps]
-
-
 def _read_fill_values(array: Any) -> tuple[float, ...]:
     """Read the CF fill values of an array.
 
@@ -817,7 +1082,7 @@ def _read_fill_values(array: Any) -> tuple[float, ...]:
 
 
 @dataclass(frozen=True)
-class _Read:
+class CoverageValues:
     """The values a query read, ready to encode as CoverageJSON.
 
     Attributes
@@ -849,7 +1114,7 @@ class _Read:
     keep: np.ndarray | None
 
 
-def encode_coverage(read: _Read) -> bytes:
+def encode_coverage(read: CoverageValues) -> bytes:
     """Encode the values of a query as a CoverageJSON document.
 
     Parameters
@@ -939,11 +1204,23 @@ def _encode_values(
     return [None if gone else value for value, gone in zip(encoded, missing.ravel(), strict=True)]
 
 
-def _round(value: float) -> float:
+def round_coordinate(value: float) -> float:
+    """Round a coordinate to ten decimals, below any grid's precision.
+
+    Parameters
+    ----------
+    value
+        The coordinate.
+
+    Returns
+    -------
+    float
+        The rounded coordinate.
+    """
     return round(float(value), 10)
 
 
-class _LimitedStore(WrapperStore):
+class LimitedStore(WrapperStore):
     """A Zarr store whose reads wait for a semaphore, so that few are under way at once."""
 
     def __init__(self, store: Any, get_semaphore: Callable[[], asyncio.Semaphore]) -> None:
