@@ -25,7 +25,7 @@ from pygeoapi.provider.base import ProviderGenericError, ProviderItemNotFoundErr
 
 from app.config.logging import create_logger
 from app.interfaces.ogc import OGC_CRS_WEB_MERCATOR
-from app.interfaces.providers import DecodedMapRequestParameters, NotRenderedMap, RenderedMap
+from app.interfaces.providers import NotRenderedMap, RenderedMap
 from app.maps.contract import (
     MapRenderer,
     MapRequest,
@@ -40,7 +40,6 @@ from app.maps.web_mercator import WEB_MERCATOR_EDGE
 from app.provider.dem import check_dem
 from app.provider.storage import cache as range_caches
 from app.provider.storage import load_store, split_source
-from app.schemas.temporal import parse_ogc_datetime
 
 logger = create_logger("app.provider.maps")
 
@@ -111,72 +110,6 @@ class MapRenderTimeoutError(_MapError):
 
     http_status_code = HTTPStatus.GATEWAY_TIMEOUT
     default_msg = "the map took too long to render"
-
-
-def decode_pygeoapi_map_arguments(arguments: Mapping[str, Any]) -> DecodedMapRequestParameters:
-    """Decode the keyword arguments that pygeoapi passes to a map provider's ``query``.
-
-    ``bbox`` must already be expressed in ``crs``. The CRS is not matched
-    against the CRSs the provider declares, and ``bbox`` is not clipped to the
-    bounds of ``crs``. The format ``html`` is decoded as None, because
-    pygeoapi responds to ``f=html`` with the map image itself. A
-    ``transparent`` given as text is decoded as a boolean from ``true`` or
-    ``false`` in any letter case, and ``datetime_`` is parsed into a
-    ``datetime`` or a ``TimeInterval``. ``bbox-crs`` and ``select_properties``
-    are ignored, and ``vendor_params`` is always empty.
-
-    Parameters
-    ----------
-    arguments
-        The keyword arguments of ``query``.
-
-    Returns
-    -------
-    DecodedMapRequestParameters
-        The decoded parameters.
-
-    Raises
-    ------
-    MapParameterError
-        When ``bbox`` or ``crs`` is absent, when ``bbox`` does not hold four
-        numbers, or when ``transparent`` or ``datetime_`` cannot be decoded.
-    """
-    bbox, crs = arguments.get("bbox"), arguments.get("crs")
-    if bbox is None or crs is None:
-        raise MapParameterError(user_msg="the map request has no bbox or no crs")
-    try:
-        xmin, ymin, xmax, ymax = (float(value) for value in bbox)
-    except (TypeError, ValueError):
-        raise MapParameterError(user_msg="bbox values should be minx,miny,maxx,maxy") from None
-
-    transparent = arguments.get("transparent")
-    if isinstance(transparent, str):
-        if transparent.lower() not in ("true", "false"):
-            raise MapParameterError(user_msg="transparent must be either true or false")
-        transparent = transparent.lower() == "true"
-
-    format_ = arguments.get("format_")
-    try:
-        datetime_ = (
-            None
-            if arguments.get("datetime_") is None
-            else parse_ogc_datetime(arguments["datetime_"])
-        )
-    except ValueError as error:
-        raise MapParameterError(user_msg=str(error)) from None
-    return DecodedMapRequestParameters(
-        style=arguments.get("style"),
-        bbox=(xmin, ymin, xmax, ymax),
-        vertical_extent=None,
-        width=arguments.get("width"),
-        height=arguments.get("height"),
-        crs=crs,
-        transparent=transparent,
-        format_=None if format_ == "html" else format_,
-        datetime_=datetime_,
-        subsets=arguments.get("subsets"),
-        vendor_params={},
-    )
 
 
 def is_bucket(data: str) -> bool:

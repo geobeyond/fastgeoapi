@@ -1,4 +1,4 @@
-"""The map parameters the route decodes before the provider checks them.
+"""The map parameters fastgeoapi decodes and checks before any provider sees them.
 
 ``app.*`` is imported at the top of this module, nowhere else.
 """
@@ -10,11 +10,18 @@ import pytest
 from pygeoapi.api import APIRequest
 from starlette.requests import Request
 
-from app.interfaces.providers import MapCapabilities
-from app.provider.maps import MapNotAcceptableError, MapParameterError
+from app.interfaces.providers import MapCapabilities, MapLimits
+from app.provider.maps import (
+    MapNotAcceptableError,
+    MapParameterError,
+    MapStyleNotFoundError,
+    MapTooLargeError,
+)
 from app.pygeoapi.api_async.map_parameters import (
     MapOutsideCrs,
+    check_map_parameters,
     decode_map_request,
+    decode_pygeoapi_map_arguments,
     format_content_datetime,
 )
 from app.schemas.temporal import TimeInterval
@@ -26,6 +33,8 @@ CAPABILITIES = MapCapabilities(
     crs=(WEB_MERCATOR,), default_crs=WEB_MERCATOR, formats=("png",), styles=("night",)
 )
 EXTENTS = {"spatial": {"bbox": [-180, -90, 180, 90], "crs": CRS84}}
+LIMITS = MapLimits(2048, 2048, None)
+ROME = (1379000.0, 5140000.0, 1403000.0, 5160000.0)
 
 
 def _parse(extents=EXTENTS, style=None, capabilities=CAPABILITIES, accept=None, **params):
@@ -40,7 +49,15 @@ def _parse(extents=EXTENTS, style=None, capabilities=CAPABILITIES, accept=None, 
     return decode_map_request(request, {"extents": extents}, capabilities, style)
 
 
-def test_the_style_reaches_the_provider_unchecked():
+def _check(limits=LIMITS, capabilities=CAPABILITIES, **params):
+    return check_map_parameters(_parse(capabilities=capabilities, **params), capabilities, limits)
+
+
+def _decode_pygeoapi(**arguments):
+    return decode_pygeoapi_map_arguments({"bbox": list(ROME), "crs": WEB_MERCATOR, **arguments})
+
+
+def test_the_style_is_decoded_unchecked():
     assert _parse(style="day").style == "day"
 
 
@@ -214,7 +231,7 @@ def test_a_bbox_crs_outside_the_published_ones_is_refused():
         _parse(bbox="12.4,41.8,12.6,42.0", **{"bbox-crs": "4326"})
 
 
-def test_the_format_named_by_f_reaches_the_provider_unchecked():
+def test_the_format_named_by_f_is_decoded_unchecked():
     assert _parse(f="jpeg").format_ == "jpeg"
 
 
@@ -234,7 +251,7 @@ def test_an_accept_without_a_drawn_format_or_a_wildcard_is_not_acceptable(accept
         "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8",
     ],
 )
-def test_a_request_without_a_format_preference_leaves_the_format_to_the_provider(accept):
+def test_a_request_without_a_format_preference_decodes_no_format(accept):
     assert _parse(accept=accept, width=16, height=16).format_ is None
 
 
@@ -317,3 +334,98 @@ def test_the_route_passes_the_datetime_parsed():
 
     assert parameters.datetime_ == TimeInterval(datetime(2020, 5, 1, 10, 30, tzinfo=UTC), None)
     assert isinstance(parameters.datetime_, TimeInterval)
+
+
+def test_a_style_the_provider_does_not_declare_is_not_found():
+    with pytest.raises(MapStyleNotFoundError) as error:
+        _check(style="day")
+
+    assert error.value.http_status_code == 404
+
+
+def test_a_style_the_provider_declares_reaches_it():
+    assert _check(style="night").style == "night"
+
+
+def test_a_request_without_size_transparency_or_format_takes_the_defaults():
+    parameters = _check()
+
+    assert (parameters.width, parameters.height) == (500, 300)
+    assert (parameters.transparent, parameters.format_) == (True, "png")
+
+
+def test_a_map_above_a_side_is_too_large():
+    with pytest.raises(MapTooLargeError) as error:
+        _check(width=2049)
+
+    assert error.value.http_status_code == 413
+    assert _check(width=2048).width == 2048
+
+
+def test_a_map_above_the_pixels_is_too_large():
+    with pytest.raises(MapTooLargeError):
+        _check(MapLimits(2048, 2048, 1_000_000), width=1001, height=1000)
+
+
+def test_without_max_pixels_only_the_sides_count():
+    parameters = _check(width=2048, height=2048)
+
+    assert (parameters.width, parameters.height) == (2048, 2048)
+
+
+def test_a_format_the_provider_does_not_declare_is_refused():
+    with pytest.raises(MapParameterError) as error:
+        _check(f="jpeg")
+
+    assert error.value.http_status_code == 400
+
+
+def test_f_html_is_refused_when_the_provider_draws_no_html():
+    with pytest.raises(MapParameterError):
+        _check(f="html")
+
+
+def test_an_accept_with_a_wildcard_gets_the_first_declared_format():
+    assert _check(accept="*/*").format_ == "png"
+
+
+def test_the_datetime_pygeoapi_passes_is_parsed():
+    parameters = _decode_pygeoapi(datetime_="2020-01-01/..")
+
+    assert parameters.datetime_ == TimeInterval(datetime(2020, 1, 1, tzinfo=UTC), None)
+
+
+def test_a_datetime_pygeoapi_passes_that_cannot_be_read_is_a_bad_parameter():
+    with pytest.raises(MapParameterError) as error:
+        _decode_pygeoapi(datetime_="yesterday")
+
+    assert error.value.http_status_code == 400
+
+
+@pytest.mark.parametrize(("text", "value"), [("TRUE", True), ("false", False), (False, False)])
+def test_the_transparent_pygeoapi_passes_is_decoded_as_a_boolean(text, value):
+    assert _decode_pygeoapi(transparent=text).transparent is value
+
+
+def test_the_html_format_pygeoapi_passes_decodes_no_format():
+    assert _decode_pygeoapi(format_="html").format_ is None
+
+
+def test_the_crs_pygeoapi_lowercases_takes_the_spelling_the_provider_declares():
+    decoded = _decode_pygeoapi(crs=WEB_MERCATOR.lower())
+
+    assert check_map_parameters(decoded, CAPABILITIES, LIMITS).crs == WEB_MERCATOR
+
+
+@pytest.mark.parametrize("crs", [CRS84, "4326"])
+def test_a_crs_pygeoapi_passes_that_the_provider_does_not_declare_is_refused(crs):
+    with pytest.raises(MapParameterError):
+        check_map_parameters(_decode_pygeoapi(crs=crs), CAPABILITIES, LIMITS)
+
+
+@pytest.mark.parametrize("size", [0, -3])
+def test_a_size_pygeoapi_passes_that_is_not_positive_is_refused(size):
+    with pytest.raises(MapParameterError) as error:
+        check_map_parameters(_decode_pygeoapi(width=size), CAPABILITIES, LIMITS)
+
+    assert not isinstance(error.value, MapTooLargeError)

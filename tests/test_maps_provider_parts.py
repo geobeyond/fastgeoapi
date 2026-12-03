@@ -55,13 +55,6 @@ class PlainMapProvider(AsyncProviderMixin, StorageBackedMixin, BaseProvider):
             crs=(WEB_MERCATOR,), default_crs=WEB_MERCATOR, formats=("png",), styles=()
         )
 
-    def check_map_parameters(self, parameters):
-        from dataclasses import asdict
-
-        # The defaults of build_map_parameters complete what the request does not include.
-        included = {name: value for name, value in asdict(parameters).items() if value is not None}
-        return build_map_parameters(**included)
-
     async def arender_map(self, parameters):
         from app.provider.maps import build_map_request, draw_map
 

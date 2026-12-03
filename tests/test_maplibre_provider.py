@@ -581,59 +581,6 @@ async def test_the_sync_face_answers_a_full_queue_with_its_error(archive):
     await asyncio.gather(rendering, waiting)
 
 
-def test_the_datetime_pygeoapi_passes_reaches_the_provider_parsed():
-    from datetime import UTC, datetime
-
-    from app.provider.maps import decode_pygeoapi_map_arguments
-    from app.schemas.temporal import TimeInterval
-
-    parameters = decode_pygeoapi_map_arguments(
-        {"datetime_": "2020-01-01/..", "bbox": list(ROME), "crs": WEB_MERCATOR}
-    )
-
-    assert parameters.datetime_ == TimeInterval(datetime(2020, 1, 1, tzinfo=UTC), None)
-    assert isinstance(parameters.datetime_, TimeInterval)
-
-
-def test_a_datetime_pygeoapi_passes_that_cannot_be_read_is_a_bad_parameter():
-    from app.provider.maps import MapParameterError, decode_pygeoapi_map_arguments
-
-    with pytest.raises(MapParameterError) as error:
-        decode_pygeoapi_map_arguments(
-            {"datetime_": "yesterday", "bbox": list(ROME), "crs": WEB_MERCATOR}
-        )
-
-    assert error.value.http_status_code == 400
-
-
-@pytest.mark.parametrize(("text", "value"), [("TRUE", True), ("false", False), (False, False)])
-def test_the_transparent_pygeoapi_passes_is_decoded_as_a_boolean(text, value):
-    from app.provider.maps import decode_pygeoapi_map_arguments
-
-    arguments = {"transparent": text, "bbox": list(ROME), "crs": WEB_MERCATOR}
-
-    assert decode_pygeoapi_map_arguments(arguments).transparent is value
-
-
-def test_the_html_format_pygeoapi_passes_leaves_the_format_to_the_provider():
-    from app.provider.maps import decode_pygeoapi_map_arguments
-
-    arguments = {"format_": "html", "bbox": list(ROME), "crs": WEB_MERCATOR}
-
-    assert decode_pygeoapi_map_arguments(arguments).format_ is None
-
-
-def test_the_check_completes_a_request_without_size_transparency_or_format(archive):
-    from app.provider.maps import decode_pygeoapi_map_arguments
-
-    decoded = decode_pygeoapi_map_arguments({"bbox": list(ROME), "crs": WEB_MERCATOR.upper()})
-    parameters = _provider(archive).check_map_parameters(decoded)
-
-    assert (parameters.width, parameters.height) == (500, 300)
-    assert (parameters.transparent, parameters.format_) == (True, "png")
-    assert parameters.crs == WEB_MERCATOR
-
-
 @pytest.mark.parametrize(
     ("arguments", "status"),
     [

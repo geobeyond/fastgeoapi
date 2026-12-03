@@ -8,29 +8,29 @@ Map providers respond to OGC API - Maps requests. fastgeoapi serves the generate
 `/collections/{collectionId}/map` and
 `/collections/{collectionId}/styles/{styleId}/map`.
 
-pygeoapi serves maps through a synchronous route, which calls the `query`
-method of the collection's map provider. When dealing with a native map provider,
-fastgeoapi uses an asynchronous route instead, implemented
-in `app/pygeoapi/api_async/maps.py`.
+Map providers can be of two types:
 
-Native map providers are those that:
+- fastgeoapi native map provider - fastgeoapi's map providers must implement the `AsyncMapProvider` protocol and are
+  called asynchronously. Additionally, their `native_async` propery must return `True`.
 
-1. Implement the `AsyncMapProvider` protocol.
-2. Set their `native_async` property to `True`.
+- pygeoapi provider - pygeoapi's generic provider interface only requires that providers have a `query()` method,
+  which is called synchronously. Read about them in [pygeoapi's documentation](https://docs.pygeoapi.io/en/stable/publishing/ogcapi-maps.html).
+
+The remainder of this page focuses on fastgeoapi's native map providers.
 
 The responsibilities are divided as follows:
 
-- The map route decodes the parameters of the request, enforces the
-  configuration of the collection and of the server, and sets the response
-  headers, including the cache headers.
-- The provider checks the decoded parameters against its own configuration
-  and renders the map.
+- The provider declares what it can render, through its `limits` and
+  `capabilities`, and renders the map.
+- The map route decodes the parameters of the request, checks them against
+  the provider's declarations, the configuration of the collection and the
+  limits of the server, and sets the response headers, including the cache
+  headers.
 
-This page describes the members a native map provider must implement, how
-the parameters of a request are checked, and how to test a provider with the
+This page describes the members a native map provider must implement, which
+parameters it receives, and how to test a provider with the
 contract test suite. The general structure of a fastgeoapi provider, and the
-mixins it is built from, are described in
-[Writing an async provider](writing-an-async-provider.md).
+mixins it is built from, are described in [Writing an async provider](writing-an-async-provider.md).
 
 ## The `AsyncMapProvider` protocol
 
@@ -49,7 +49,6 @@ The following class implements every member of the protocol:
 from pygeoapi.provider.base import BaseProvider
 
 from app.interfaces.providers import (
-    DecodedMapRequestParameters,
     MapCapabilities,
     MapFormat,
     MapLimits,
@@ -79,8 +78,6 @@ class MyMapProvider(AsyncProviderMixin, StorageBackedMixin, BaseProvider):
             styles=("night",),
         )
 
-    def check_map_parameters(self, parameters: DecodedMapRequestParameters) -> MapParameters: ...
-
     async def arender_map(self, parameters: MapParameters) -> RenderedMap | NotRenderedMap: ...
 
     async def aget_version(self, parameters: MapParameters) -> str | None: ...
@@ -90,8 +87,7 @@ class MyMapProvider(AsyncProviderMixin, StorageBackedMixin, BaseProvider):
 
 ### `limits`
 
-`limits` specifies the largest map the provider can render, as a `MapLimits`
-object:
+`limits` specifies the largest map the provider can render, as a `MapLimits` object:
 
 - `max_width` and `max_height` are the largest width and height of a map, in
   pixels.
@@ -99,26 +95,24 @@ object:
   and `max_height`. It is optional, and should be set only when the rendering engine has its own limit on the area
   of an image.
 
-The server also defines map limits, through the settings
-`FASTGEOAPI_MAPS_MAX_WIDTH`, `FASTGEOAPI_MAPS_MAX_HEIGHT` and
-`FASTGEOAPI_MAPS_MAX_PIXELS`. These take precedence over the provider limits: if a server limit is
-lower than the corresponding provider limit, the server limit applies. The lower of the two limits
-is published in the OpenAPI document as the `maximum` of the `width` and
-`height` parameters.
+The server also defines map limits, through the settings `FASTGEOAPI_MAPS_MAX_WIDTH`,
+`FASTGEOAPI_MAPS_MAX_HEIGHT` and `FASTGEOAPI_MAPS_MAX_PIXELS`. These take precedence over the
+provider limits: if a server limit is lower than the corresponding provider limit, the
+server limit applies. The lower of the two limits is published in the OpenAPI document as
+the `maximum` of the `width` and `height` parameters.
 
 ### `capabilities`
 
 `capabilities` specifies the rendering capabilities of the provider:
 
-- `crs`: coordinate reference systems (CRSs) the provider can render maps in. Each CRS is an OGC CRS URI (as recognized by pyproj), such as
-  `http://www.opengis.net/def/crs/EPSG/0/3857`. The order of the CRSs has no
-  effect.
-- `default_crs`: CRS used when the request does not include the `crs`
-  parameter. It must be one of the CRSs in `crs`. The provider chooses it when it is instantiated, typically from the `storage_crs` of its
-  definition.
-- `formats`: output formats the provider can encode maps in. Each
-  format is a member of `MapFormat`, which has one member for each encoding requirement
-  class of OGC API - Maps: PNG, JPEG, JPEG XL, TIFF, SVG and HTML.
+- `crs`: coordinate reference systems (CRSs) the provider can render maps in. Each CRS is
+  an OGC CRS URI (as recognized by pyproj), such as `http://www.opengis.net/def/crs/EPSG/0/3857`.
+- `default_crs`: CRS used when an incoming request does not include the `crs`
+  parameter. It must be one of the CRSs in `crs`. The provider chooses it when it is
+  instantiated, typically from the `storage_crs` of its definition.
+- `formats`: output formats the provider can encode maps in. Each format is a member of `MapFormat`,
+  which has one member for each encoding requirement class of OGC API - Maps: PNG, JPEG, JPEG XL,
+  TIFF, SVG and HTML.
 - `styles`: names of the styles of the collection.
 
 The declared capabilities determine the published API:
@@ -134,21 +128,17 @@ The declared capabilities determine the published API:
   capabilities: `core`, `collection-map`, `crs`, and the class of each
   format. A provider does not declare conformance classes itself.
 
-### `check_map_parameters()`
-
-The `check_map_parameters()` method validates the already decoded parameters
-of a request against the provider's own configuration. The [How the parameters are checked](#how-the-parameters-are-checked)
-section describes this method in detail.
-
 ### `arender_map()`
 
 The `arender_map()` method renders a map image. It returns a `RenderedMap`,
 which holds the encoded image and the version of the data used to render it
 (see
-[Versions and HTTP caching](#versions-and-http-caching)). When the map cannot
-be rendered at the time of the request, it returns a `NotRenderedMap`
-instead, as described in [Load and errors](#load-and-errors).
+[Versions and HTTP caching](#versions-and-http-caching)). If the map cannot
+be rendered, it returns a `NotRenderedMap` instead, as described in [Load and errors](#load-and-errors).
 
+The `parameters` have already been checked against the provider's `limits`
+and `capabilities`, as described in
+[The parameters a provider receives](#the-parameters-a-provider-receives).
 The rendered map must cover exactly `parameters.bbox`, expressed in
 `parameters.crs`. The map route returns these values in the `Content-Bbox`
 and `Content-Crs` response headers.
@@ -163,8 +153,8 @@ build the `ETag` of the map, as described in the next section.
 
 #### Map version requirements
 
-A version is a string chosen by the provider. It identifies the state of the
-resources used to render the map image:
+A map version is a string generated by the provider. It identifies the state of the
+resources used to render a map image. It should be derived from:
 
 - Data
 - Provider definition
@@ -176,9 +166,8 @@ The version must change whenever any of these changes. Its format is free:
 it may be, for example, the `ETag` of the data object in a bucket, a
 modification time, or a digest of several such values.
 
-The version does not need to include the request parameters (bbox,
-size, style name, format, vendor parameters and so on) or the
-version of fastgeoapi: fastgeoapi adds both when it builds the `ETag`.
+The map version does not need to include the request parameters (bbox,
+size, etc.) or the version of fastgeoapi: fastgeoapi adds both when it builds the `ETag`.
 
 Map providers return a version in two places:
 
@@ -211,8 +200,8 @@ a SHA-256 digest of the following values:
 2. Collection name
 3. Resource kind, `map`
 4. The map version returned by the provider
-5. Every field of the `MapParameters` object returned by
-   `check_map_parameters()`, including `vendor_params`
+5. Every field of the `MapParameters` object passed to `arender_map()`,
+   including `vendor_params`
 6. Response `Content-Encoding`, if any
 
 As a result, requests with different parameters receive different `ETag`s.
@@ -238,7 +227,7 @@ A response with an `ETag` also includes the `Cache-Control` header, with a
 A `RenderedMap` may carry `extra_headers`: response headers specific to the
 provider, such as `X-Render-Time`.
 
-However, note that the following headers are reserved for the map route itself
+However, note that the following headers are reserved for fastgeoapi core itself
 and cannot be set by the provider:
 
 - `Content-Type`,
@@ -254,7 +243,7 @@ and cannot be set by the provider:
 - `Vary`,
 - `Retry-After`.
 
-If the provider sets any of these headers, the map route ignores it and logs
+If the provider sets any of these headers, the map route ignores them and logs
 a warning.
 
 ### `close()`
@@ -268,66 +257,49 @@ still be rendering maps for the previous configuration. A
 provider that must release resources asynchronously must schedule that work from
 `close()`.
 
-## How the parameters are checked
+## The parameters a provider receives
 
-Parameters of a request are checked in three stages.
+The map route decodes the query parameters according to the syntax of
+OGC API - Maps, and checks them against the provider's `limits` and
+`capabilities`, the extents of the collection and the limits of the server.
+Only then does it call the provider, with a `MapParameters` object. The
+provider does not need to check these values again.
 
-1. The core fastgeoapi map route first decodes them and checks them against
-   its own configuration and that of the collection.
-1. The provider then checks the decoded parameters against its own configuration.
-1. Finally, the map route checks the size of the map against the server's limits.
+A request is rejected before the provider is called:
 
-### Decoding by the map route
+- with the status 400, when a parameter cannot be decoded, or names a CRS or
+  a format that the provider does not declare;
+- with the status 404, when it names a style that the provider does not
+  declare;
+- with the status 406, when its `Accept` header names no declared format and
+  no wildcard;
+- with the status 413, when the map exceeds the smaller of the provider's
+  `limits` and the server's.
 
-The map route decodes query parameters according to the syntax of
-OGC API - Maps, and passes the result to the provider's `check_map_parameters()` method as a
-`DecodedMapRequestParameters` object. If a parameter cannot be decoded, fastgeoapi responds
-with the status 400, and the provider is not called. The table below shows the fields of
-the object and their corresponding values:
+When the bbox lies entirely outside the bounds of `crs`, the response status
+is 204, and the provider is not called either.
 
-| Field             | Value                                                                                                                                                                                                                                                                                                                                                                                                                |
-| ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `style`           | The `{styleId}` of the path, or `None` for the default style. It is not checked against `capabilities.styles`.                                                                                                                                                                                                                                                                                                       |
-| `bbox`            | Four finite numbers: the horizontal part of the request's `bbox`, which can have four or six numbers, transformed from `bbox-crs` into `crs` and clipped to the bounds of `crs`. When the request includes no `bbox`, it is set to the spatial extent of the collection. When the box lies entirely outside the bounds of `crs`, the response status is 204 and the provider is not called.                          |
-| `vertical_extent` | The minimum and maximum heights of a `bbox` of six numbers, in metres above the WGS 84 ellipsoid; otherwise `None`.                                                                                                                                                                                                                                                                                                  |
-| `width`, `height` | Positive integers, or `None`. They are not checked against any limit.                                                                                                                                                                                                                                                                                                                                                |
-| `crs`             | One of the URIs in `capabilities.crs`, spelled as declared. When the request includes no `crs`, it is set to `default_crs`. A CRS that the provider does not declare is rejected with the response status 400.                                                                                                                                                                                                       |
-| `transparent`     | A boolean, or `None`.                                                                                                                                                                                                                                                                                                                                                                                                |
-| `format_`         | The value of `f`, not checked against `capabilities.formats`. When the request does not include `f`, the format is selected by matching the `Accept` header against `capabilities.formats`. `None` when the request includes neither `f` nor `Accept`, or when the first media type of `Accept` is `*/*`. An `Accept` header that names no declared format and no wildcard is rejected with the response status 406. |
-| `datetime_`       | A time instant, as a `datetime`, or a `TimeInterval` whose open end is None, in UTC and checked against the temporal extent of the collection. `None` when the request includes no `datetime`.                                                                                                                                                                                                                       |
-| `subsets`         | The values of `subset`, by dimension name, checked against the extents of the collection. `None` when the request includes no `subset`.                                                                                                                                                                                                                                                                              |
-| `vendor_params`   | The query parameters not defined by OGC API - Maps, as a mapping of names to values. Empty when the request includes none.                                                                                                                                                                                                                                                                                           |
+The table below shows the fields of `MapParameters` and their values:
+
+| Field             | Value                                                                                                                                                                                                                                                                                                                      |
+| ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `style`           | The `{styleId}` of the path, one of `capabilities.styles`, or `None` for the default style.                                                                                                                                                                                                                                |
+| `bbox`            | Four finite numbers: the horizontal part of the request's `bbox`, which can have four or six numbers, transformed from `bbox-crs` into `crs` and clipped to the bounds of `crs`. When the request includes no `bbox`, it is set to the spatial extent of the collection.                                                   |
+| `vertical_extent` | The minimum and maximum heights of a `bbox` of six numbers, in metres above the WGS 84 ellipsoid; otherwise `None`. A provider that renders in two dimensions ignores it.                                                                                                                                                  |
+| `width`, `height` | Size of the map image that should be rendered, in pixels: positive integers within the limits. When the request includes neither, the map is 500 by 300 pixels.                                                                                                                                                            |
+| `crs`             | One of the URIs in `capabilities.crs`, spelled as declared. When the request includes no `crs`, it is set to `default_crs`.                                                                                                                                                                                                |
+| `transparent`     | A boolean; `True` when the request does not include `transparent`.                                                                                                                                                                                                                                                         |
+| `format_`         | One of `capabilities.formats`: the value of `f` or, without `f`, the format selected by matching the `Accept` header against `capabilities.formats`. When the request expresses no preference, because it includes neither `f` nor `Accept` or the first media type of `Accept` is `*/*`, it is the first declared format. |
+| `datetime_`       | A time instant, as a `datetime`, or a `TimeInterval` whose open end is None, in UTC and checked against the temporal extent of the collection. `None` when the request includes no `datetime`.                                                                                                                             |
+| `subsets`         | The values of `subset`, by dimension name, checked against the extents of the collection. `None` when the request includes no `subset`.                                                                                                                                                                                    |
+| `vendor_params`   | The query parameters not defined by OGC API - Maps, as a mapping of names to values. Empty when the request includes none. They are not checked.                                                                                                                                                                           |
 
 Note that the `bbox-crs` parameter is not passed to the provider, because `bbox` is already expressed in `crs`.
 
-### Checks that must be performed by the map provider
-
-The `check_map_parameters()` method must check the decoded parameters against the provider's
-configuration and return a `MapParameters` instance, which fastgeoapi passes to
-`arender_map()` and `aget_version()`.
-
-It must:
-
-- reject a style that is not one of `capabilities.styles` with `MapStyleNotFoundError`;
-- reject a format that is not one of `capabilities.formats`, and a CRS that is not one
-  of `capabilities.crs`, with `MapParameterError`;
-- reject a map that exceeds `limits` with `MapTooLargeError`;
-- replace each None in `width`, `height`, `transparent` and `format_` with
-  the provider's default value.
-
-The method may also reject vendor parameters that the provider does not
-support, and any other value that the provider cannot render, with
-`MapParameterError`. These exception classes are defined in
-`app/provider/maps.py`.
-
-`check_map_parameters()` must not perform I/O, because it is called both on the
-event loop and from the synchronous `query` method.
-
-### Checks against the server's limits
-
-After `check_map_parameters` returns, the map route checks the width, the
-height and the area of the map against the server's limits, and rejects a
-map that exceeds them with the response status 413.
+A provider that cannot render some combination of values that it has no way
+to declare, such as an unsupported vendor parameter, raises
+`MapParameterError` from `arender_map()`, and the response status is 400.
+This exception class is defined in `app/provider/maps.py`.
 
 ### Compatibility with pygeoapi
 
@@ -336,22 +308,21 @@ example when it is used with pygeoapi without fastgeoapi. To do so, it only need
 to implement the `query(**kwargs)` method.
 
 ```python
+from app.pygeoapi.api_async.map_parameters import check_pygeoapi_map_arguments
+
+
 def query(self, **kwargs: Any) -> bytes:
-    decoded_parameters = decode_pygeoapi_map_arguments(kwargs)
-    valid_parameters = self.check_map_parameters(decoded_parameters)
+    parameters = check_pygeoapi_map_arguments(kwargs, self)
     # render the map
     ...
 ```
 
-The `decode_pygeoapi_map_arguments()` function, defined in `app/provider/maps.py`,
-builds a `DecodedMapRequestParameters` object from the keyword arguments that
-pygeoapi passes to `query()`. pygeoapi transforms the bbox into `crs` and
-checks `datetime` and `subset` before it calls `query`. It does not, however,
-match `crs` against the CRSs that the provider declares, and it does not clip
-the bbox to the bounds of `crs`. A provider that implements `query` must therefore:
-
-- compare the CRS with its declared CRSs without regard to letter case;
-- either accept or reject a bbox that extends beyond the bounds of its CRS.
+The `check_pygeoapi_map_arguments()` function decodes the keyword arguments
+that pygeoapi passes to `query()`, and checks them exactly as the map route
+does, so `query()` receives the same `MapParameters` as `arender_map()`.
+pygeoapi transforms the bbox into `crs` before it calls `query()`, but does
+not clip it to the bounds of `crs`: a provider that implements `query()` must
+either accept or reject such a bbox.
 
 ## Load and errors
 
@@ -413,8 +384,8 @@ uv run --no-sync pytest tests/maps_contract -q
 
 The suite verifies:
 
-- Acceptance by `check_map_parameters()` of every declared style, CRS and
-  format within the limits, and rejection of undeclared values
+- Acceptance of every declared style, CRS and format within the limits, and
+  rejection of undeclared values
 - Response status of map requests: 200, 400, 404 or 413, as required
 - Agreement between the maximum sizes and CRSs published in the OpenAPI
   document and those enforced by the map route
