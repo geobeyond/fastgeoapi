@@ -43,7 +43,9 @@ class FakeEdrProvider(BaseProvider):
     ``fail`` is ``"busy"`` or ``"timeout"`` for a ``NotRetrievedData`` with
     status 503 or 504, and ``"no_data"`` for ``NoDataFound``.
     ``retry_after`` goes with ``busy``. ``extra_headers`` are returned with
-    the data, and ``max_values`` is the provider's own limit. A value
+    the data, and ``max_values`` is the provider's own limit, ``standard_name`` is
+    the CF name of ``t2m``, and ``radius`` makes pygeoapi list a radius query
+    the capabilities do not offer. A value
     counts once per parameter and per place, or per cell of the grid for an
     area.
     """
@@ -66,7 +68,14 @@ class FakeEdrProvider(BaseProvider):
             crs=(CRS84,),
             default_crs=CRS84,
             formats=(EdrFormat.COVERAGEJSON,),
-            parameters=(EdrParameter("t2m", "Temperature", "K"),),
+            parameters=(
+                EdrParameter(
+                    "t2m",
+                    "Temperature",
+                    "K",
+                    standard_name=self.options.get("standard_name"),
+                ),
+            ),
         )
 
     async def aretrieve_data(self, query):
@@ -99,7 +108,11 @@ class FakeEdrProvider(BaseProvider):
         """Nothing to release."""
 
     def get_query_types(self) -> list[str]:
-        return ["position", "area"]
+        # ``radius`` is a query pygeoapi writes a path for and the capabilities do not offer.
+        return ["position", "area", *(["radius"] if self.options.get("radius") else [])]
+
+    def get_parameters(self) -> dict[str, Any]:
+        return {}
 
     def get_fields(self) -> dict[str, Any]:
         return {"t2m": {"type": "number", "title": "Temperature", "x-ogc-unit": "K"}}
@@ -133,7 +146,7 @@ def edr_provider(**options: Any) -> dict:
     ----------
     **options
         The options of the provider: ``version``, ``fail``, ``retry_after``,
-        ``extra_headers`` and ``max_values``.
+        ``extra_headers``, ``max_values``, ``standard_name`` and ``radius``.
 
     Returns
     -------
