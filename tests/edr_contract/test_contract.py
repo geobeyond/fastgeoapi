@@ -253,6 +253,8 @@ def test_the_area_limit_counts_the_cells_of_the_bounding_box(contract):
 
 def test_the_version_follows_the_metadata_of_the_group_and_its_parameters(contract):
     query = contract.build_query("position", POINT)
+    # The first query learns the coordinate arrays the version covers.
+    contract.retrieve(query)
 
     retrieved = contract.retrieve(query)
     response = contract.client.get(POSITION, params={"coords": POINT})

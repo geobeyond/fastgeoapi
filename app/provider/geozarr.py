@@ -18,7 +18,7 @@ import re
 import struct
 import weakref
 from collections.abc import AsyncIterator, Callable, Mapping, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from functools import cached_property
 from pathlib import Path
@@ -498,9 +498,8 @@ class ZarrEdrMixin[GridT: GridAxes](AsyncProviderMixin, StorageBackedMixin):
             centre. ``DataTooLarge`` with the count, when it is over
             ``query.max_values``.
         """
-        grid = await self._aopen_grid(await self.aget_version(query))
-        # A group opened here has the version that covers its coordinate arrays.
-        before = grid.version
+        before = await self.aget_version(query)
+        grid = await self._aopen_grid(before)
         names = query.parameter_names or tuple(p.name for p in self._parameters)
         steps = grid.select_steps(query.datetime_)
         read = await self._aread_values(grid, query, names, steps)
@@ -660,12 +659,10 @@ class ZarrEdrMixin[GridT: GridAxes](AsyncProviderMixin, StorageBackedMixin):
         grid = self._grid
         expired = grid is not None and monotonic() - grid.opened_at > self._metadata_ttl
         if grid is None or grid.version != version or expired:
+            # The grid keeps the version read before the opening. The first
+            # one does not cover the coordinate arrays, whose names the group
+            # gives only once open, so the next query opens it again.
             grid = await self._aread_grid(version)
-            if version is not None:
-                # The version read before the opening did not know the
-                # coordinate arrays, so the next query would open it again.
-                complete = await self._aread_version(grid.coordinates)
-                grid = replace(grid, version=complete)
             self._grid = grid
         return grid
 

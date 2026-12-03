@@ -211,6 +211,8 @@ def test_a_versioned_grid_is_opened_again_after_its_ttl(grid, monkeypatch):
     clock = [1000.0]
     monkeypatch.setattr(geozarr, "monotonic", lambda: clock[0])
     provider = _provider(grid, metadata_ttl_seconds=300)
+    # The first query learns the coordinate arrays the version covers.
+    _retrieve(provider)
     opened = _count_opens(provider, monkeypatch)
 
     _retrieve(provider)
@@ -251,17 +253,38 @@ def test_a_changed_time_array_changes_the_version_once_the_group_is_open(grid):
     assert _read_version(provider) != opened
 
 
-def test_the_version_is_stable_from_the_second_query(grid, monkeypatch):
+def test_the_version_covers_the_coordinate_arrays_from_the_second_query(grid, monkeypatch):
     provider = _provider(grid)
     opened = _count_opens(provider, monkeypatch)
-    _retrieve(provider)
 
+    first = _retrieve(provider)
     second = _retrieve(provider)
     third = _retrieve(provider)
 
-    assert len(opened) == 1
+    assert first.version is None
+    assert len(opened) == 2
     assert second.version is not None
     assert second.version == third.version
+
+
+def test_a_group_rewritten_while_it_opens_has_no_version(grid, monkeypatch):
+    provider = _provider(grid)
+    original = provider._aread_grid
+
+    async def rewrite_after_reading(version):
+        opened = await original(version)
+        _change_attributes(grid, "t", units="hours since 2026-01-01")
+        return opened
+
+    monkeypatch.setattr(provider, "_aread_grid", rewrite_after_reading)
+    first = _retrieve(provider)
+    monkeypatch.setattr(provider, "_aread_grid", original)
+    opened = _count_opens(provider, monkeypatch)
+    second = _retrieve(provider)
+
+    assert first.version is None
+    assert len(opened) == 1
+    assert second.version is not None
 
 
 @pytest.mark.parametrize("options", [{"max_concurrent_reads": 0}, {"metadata_ttl_seconds": -1}])
