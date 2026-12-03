@@ -290,7 +290,8 @@ def ty(session: Session) -> None:
         "ogcapi-registry==0.6.1",
         # The generator that tests/test_generate_api_reference.py imports.
         "mkdocs-openapi>=0.3.3",
-        "ty",
+        # ty as locked in uv.lock: some of its rules changed name after the 1.0.0 release
+        "ty==0.0.94",
         "pytest",
         "schemathesis>=4.26",
         "pytest-asyncio",
