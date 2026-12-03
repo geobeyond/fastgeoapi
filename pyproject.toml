@@ -89,6 +89,11 @@ portolan = [
     "fastgeoapi-portolan==0.4.0",
     "fastgeoapi[geoparquet,pmtiles]",
 ]
+# EDR queries answered by xpublish-edr over xarray.
+edr-xpublish = [
+    "xpublish-edr==0.12.1",
+    "xarray>=2025.8",
+]
 
 [dependency-groups]
 dev = [

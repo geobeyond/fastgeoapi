@@ -15,7 +15,7 @@ from typing import Any, ClassVar, Protocol, runtime_checkable
 from shapely.geometry import MultiPoint, MultiPolygon, Point, Polygon
 
 from app.interfaces.ogc import EDR_CONFORMANCE_PREFIXES, MAPS_CONFORMANCE_PREFIX
-from app.schemas.temporal import TimeInterval
+from app.schemas.temporal import OgcDatetime, TimeInterval
 
 
 @runtime_checkable
@@ -484,7 +484,8 @@ class PositionQuery:
     parameter_names
         The parameters asked for; every one is in ``capabilities.parameters``.
     datetime_
-        The instant or interval asked for; None for the whole time axis.
+        The instant or interval asked for, as an OGC ``datetime``, or None
+        for the whole time axis.
     crs
         One of ``capabilities.crs``.
     format_
@@ -499,7 +500,7 @@ class PositionQuery:
 
     coords: Point | MultiPoint
     parameter_names: tuple[str, ...]
-    datetime_: datetime | TimeInterval | None
+    datetime_: OgcDatetime | None
     crs: str
     format_: str
     max_values: int
@@ -517,7 +518,8 @@ class AreaQuery:
     parameter_names
         The parameters asked for; every one is in ``capabilities.parameters``.
     datetime_
-        The instant or interval asked for; None for the whole time axis.
+        The instant or interval asked for, as an OGC ``datetime``, or None
+        for the whole time axis.
     crs
         One of ``capabilities.crs``.
     format_
@@ -536,7 +538,7 @@ class AreaQuery:
 
     coords: Polygon | MultiPolygon
     parameter_names: tuple[str, ...]
-    datetime_: datetime | TimeInterval | None
+    datetime_: OgcDatetime | None
     crs: str
     format_: str
     max_values: int

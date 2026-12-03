@@ -38,9 +38,17 @@ def _geozarr(grid: Path, **options: Any) -> dict:
     }
 
 
+def _xpublish(grid: Path, **options: Any) -> dict:
+    # The provider needs the edr-xpublish extra; without it its cases skip.
+    pytest.importorskip("xpublish_edr")
+    return {**_geozarr(grid, **options), "name": "app.provider.xpublish_edr.XpublishEdrProvider"}
+
+
 PROVIDERS: dict[str, Callable[..., dict]] = {
     # zarr-python reading the grid through obstore.
     "geozarr": _geozarr,
+    # xpublish-edr selecting from the grid opened with xarray.
+    "xpublish": _xpublish,
 }
 
 
