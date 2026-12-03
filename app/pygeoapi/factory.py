@@ -55,6 +55,11 @@ from app.pygeoapi.edr_contract import (
     validate_edr_contract_or_problem,
     validate_edr_provider_or_problem,
 )
+from app.pygeoapi.edr_limits import (
+    collect_native_edr_capabilities,
+    collect_native_edr_limits,
+    get_server_edr_limit,
+)
 from app.pygeoapi.map_contract import validate_map_contract_or_problem
 from app.pygeoapi.map_limits import (
     collect_native_map_capabilities,
@@ -69,6 +74,7 @@ from app.pygeoapi.openapi import (
     drop_unused_tags,
     dump_openapi,
     fix_conformance_and_collections_responses,
+    fix_edr_operations,
     fix_map_operations,
     fix_queryables_response_schema,
     fix_tileset_list_response,
@@ -242,6 +248,13 @@ def build_openapi(config: dict, *, settings: DevConfig | ProdConfig | None = Non
     server_limits = get_server_map_limits(settings)
     limits = collect_native_map_limits(config, *server_limits)
     fix_map_operations(openapi, config, limits, collect_native_map_capabilities(config))
+    server_edr_limit = get_server_edr_limit(settings)
+    fix_edr_operations(
+        openapi,
+        config,
+        collect_native_edr_capabilities(config),
+        collect_native_edr_limits(config, server_edr_limit),
+    )
     if limits:
         publish_server_map_limits(openapi, *server_limits)
     drop_unused_tags(openapi)

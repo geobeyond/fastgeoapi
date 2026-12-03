@@ -6,12 +6,19 @@ lower it, never raise it.
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
-from app.interfaces.providers import EdrLimits
+from pygeoapi import plugin as pygeoapi_plugin
+from pygeoapi.provider.base import ProviderGenericError, ProviderTypeError
+
+from app.config.logging import create_logger
+from app.interfaces.providers import EdrCapabilities, EdrLimits
+from app.pygeoapi.edr_contract import iter_native_edr_definitions
 
 if TYPE_CHECKING:
     from app.config.app import DevConfig, ProdConfig
+
+logger = create_logger("app.pygeoapi.edr_limits")
 
 # The default of FASTGEOAPI_EDR_MAX_VALUES, for when fastgeoapi's settings
 # cannot be built.
@@ -63,3 +70,64 @@ def clamp_edr_limit(provider_limits: EdrLimits, max_values: int) -> int:
     if provider_limits.max_values is None:
         return max_values
     return min(provider_limits.max_values, max_values)
+
+
+def collect_native_edr_capabilities(config: dict[str, Any]) -> dict[str, EdrCapabilities]:
+    """Collect the capabilities of every native EDR provider.
+
+    Parameters
+    ----------
+    config
+        The pygeoapi configuration.
+
+    Returns
+    -------
+    dict of str to EdrCapabilities
+        The capabilities by collection name. A provider that does not load,
+        or does not declare capabilities, is left out.
+    """
+    found: dict[str, EdrCapabilities] = {}
+    for name, _, definition, _ in iter_native_edr_definitions(config):
+        try:
+            provider = pygeoapi_plugin.load_plugin("provider", definition)
+        except (KeyError, ProviderTypeError, ProviderGenericError):
+            continue
+        capabilities = getattr(provider, "capabilities", None)
+        if isinstance(capabilities, EdrCapabilities):
+            found[name] = capabilities
+    return found
+
+
+def collect_native_edr_limits(config: dict[str, Any], max_values: int) -> dict[str, int]:
+    """Collect the limit of every native EDR provider, clamped to the server's.
+
+    A collection whose provider asks for more than the server allows is
+    logged once, with what it asked and what it gets.
+
+    Parameters
+    ----------
+    config
+        The pygeoapi configuration.
+    max_values
+        The server's limit on the values of an answer.
+
+    Returns
+    -------
+    dict of str to int
+        The most values one query may return, by collection name. A provider
+        that does not load is left out.
+    """
+    limits: dict[str, int] = {}
+    for name, _, definition, _ in iter_native_edr_definitions(config):
+        try:
+            provider = pygeoapi_plugin.load_plugin("provider", definition)
+        except (KeyError, ProviderTypeError, ProviderGenericError):
+            continue
+        own = getattr(provider, "limits", None)
+        if not isinstance(own, EdrLimits):
+            continue
+        cut = clamp_edr_limit(own, max_values)
+        if own.max_values is not None and cut != own.max_values:
+            logger.warning(f"{name}: answers up to {own.max_values} values asked, {cut} served")
+        limits[name] = cut
+    return limits

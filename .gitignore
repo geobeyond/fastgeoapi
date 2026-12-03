@@ -171,3 +171,5 @@ packages/fastgeoapi-html/fastgeoapi_html/static/
 .clarc/
 # cogit
 /.cogit/
+# roborev snapshots
+/.roborev/
