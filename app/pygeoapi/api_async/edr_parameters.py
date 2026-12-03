@@ -134,6 +134,11 @@ def parse_edr_query(
     parameter_names = _parse_parameter_names(params.get("parameter-name"), capabilities)
     if params.get("z") is not None:
         raise EdrParameterError(user_msg="the collection has no vertical axis, z is not accepted")
+    for name in ("resolution-x", "resolution-y"):
+        if params.get(name) is not None:
+            raise EdrParameterError(
+                user_msg=f"{name} is not supported: an area answers on the grid's own cells"
+            )
 
     try:
         processed = maps_api.validate_datetime(extents, params.get("datetime"))
@@ -165,8 +170,8 @@ def parse_edr_query(
         format_=format_,
         max_values=max_values,
         vendor_params=vendor_params,
-        resolution_x=_parse_resolution(params.get("resolution-x"), "resolution-x"),
-        resolution_y=_parse_resolution(params.get("resolution-y"), "resolution-y"),
+        resolution_x=None,
+        resolution_y=None,
     )
 
 
@@ -317,18 +322,6 @@ def _parse_parameter_names(value: str | None, capabilities: EdrCapabilities) -> 
             f"{', '.join(offered)}"
         )
     return names
-
-
-def _parse_resolution(value: str | None, name: str) -> int | None:
-    if value is None:
-        return None
-    try:
-        number = int(value)
-    except ValueError:
-        number = 0
-    if number < 1:
-        raise EdrParameterError(user_msg=f"{name} must be a positive integer")
-    return number
 
 
 def _is_outside_extent(coords: Any, extents: dict[str, Any]) -> bool:
