@@ -6,9 +6,10 @@ icon: material/compass-outline
 
 A [Portolan](https://github.com/portolan-sdi) catalog describes data that
 already sits in a bucket: STAC documents for the catalog and its
-collections, GeoParquet tables and PMTiles archives next to them. The
-ingest command reads such a catalog and writes the pygeoapi resources that
-serve its collections, using the GeoParquet and PMTiles providers. It can
+collections, GeoParquet tables, PMTiles archives and Zarr stores next to
+them. The ingest command reads such a catalog and writes the pygeoapi
+resources that serve its collections, using the GeoParquet and PMTiles
+providers and, for a Zarr store, the GeoZarr EDR provider. It can
 print them, or merge them into the configuration you already keep, and it
 runs again whenever the catalog changes.
 
