@@ -21,14 +21,14 @@ from ruamel.yaml.comments import CommentedMap
 from ruamel.yaml.representer import RoundTripRepresenter
 from ruamel.yaml.util import load_yaml_guess_indent
 
-from fastgeoapi_portolan import geoparquet, tiles
+from fastgeoapi_portolan import geoparquet, tiles, zarr
 from fastgeoapi_portolan.catalog.locations import root_document
 from fastgeoapi_portolan.reader import SkippedDocument
 from fastgeoapi_portolan.resources import IngestedResource
 
 # The keys of a resource the ingest owns; any other key is kept as written.
 GENERATED = ("type", "title", "description", "keywords", "links", "extents", "providers", "ingest")
-OUR_PROVIDERS = (geoparquet.PROVIDER, tiles.PROVIDER)
+OUR_PROVIDERS = (geoparquet.PROVIDER, tiles.PROVIDER, zarr.PROVIDER)
 # The keys of each of our providers the ingest owns; any other key is kept as written.
 GENERATED_PROVIDER_KEYS = {
     geoparquet.PROVIDER: (
@@ -42,6 +42,7 @@ GENERATED_PROVIDER_KEYS = {
         "file_index_asset",
     ),
     tiles.PROVIDER: ("type", "name", "data", "options", "format", "store_options"),
+    zarr.PROVIDER: ("type", "name", "data", "options", "store_options"),
 }
 
 
