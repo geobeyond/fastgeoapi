@@ -156,57 +156,102 @@ class MapCapabilities:
 
 
 @dataclass(frozen=True)
-class MapParameters:
-    """The checked parameters of one map.
+class DecodedMapRequestParameters:
+    """Contains the decoded parameters of a map request.
+
+    Fastgeoapi core produces instances of this class by decoding the raw
+    request parameters and later passes them to a map provider for further
+    validation.
+
+    A value of None means that the parameter is not part of the
+    request.
 
     Attributes
     ----------
     style
-        The name of a configured style, from the ``{styleId}`` of
-        ``/collections/{collectionId}/styles/{styleId}/map``, or None for the
-        default one (/req/styled-map/map-operation).
+        Name of the style of the map (/req/styled-map/map-operation).
     bbox
-        ``(xmin, ymin, xmax, ymax)`` in ``crs``, within its extent;
-        ``xmin > xmax`` means that the box crosses the antimeridian
-        (/req/spatial-subsetting/bbox-definition).
-    heights
-        ``(minimum, maximum)`` of the third axis of a bbox of six numbers,
-        in metres above the WGS 84 ellipsoid; None for a bbox of four
-        numbers or none (/req/spatial-subsetting/bbox-definition). A
-        provider that draws in two dimensions ignores them.
+        Bounding box of the map, as ``(xmin, ymin, xmax, ymax)``;
+        ``xmin > xmax`` denotes a box that crosses the antimeridian.
+    vertical_extent
+        Minimum and maximum heights of the map, in metres above the
+        WGS 84 ellipsoid.
     width
-        The width of the image in pixels, a positive integer
-        (/req/scaling/width-definition).
+        Width of the map in pixels.
     height
-        The height of the image in pixels, a positive integer
-        (/req/scaling/height-definition).
+        Height of the map in pixels.
     crs
-        The URI of the CRS the map is drawn in, written as the provider
-        declares it (/req/crs/crs-definition).
+        URI of the CRS of the map.
     transparent
-        Whether the background is transparent
-        (/req/background/transparent-definition).
+        Whether the background of the map is transparent.
     format_
-        The format to encode the map in, one the provider declares
-        (/req/core/map-response).
+        Name of the format to encode the map in.
     datetime_
-        The ``datetime`` of the request, checked against the collection's
-        temporal extent: an instant, or an interval with None for its open
-        end, in UTC; None without ``datetime``
-        (/req/datetime/datetime-definition).
+        Instant, or interval of the map; an open end of the interval
+        is None.
     subsets
-        The values asked with ``subset``, parsed by additional dimension,
-        as in ``{"h": [1, 5]}``; None without ``subset``
-        (/req/general-subsetting/subset-definition).
+        The values of ``subset``, by name of the additional dimension, as in
+        ``{"h": [1, 5]}``.
     vendor_params
-        The query parameters that OGC API - Maps does not define, by name,
-        as the client sent them; empty when there are none. The route does
-        not check them, and the ``ETag`` of the map depends on them.
+        Additional query parameters not defined by OGC API - Maps.
     """
 
     style: str | None
     bbox: tuple[float, float, float, float]
-    heights: tuple[float, float] | None
+    vertical_extent: tuple[float, float] | None
+    width: int | None
+    height: int | None
+    crs: str
+    transparent: bool | None
+    format_: str | None
+    datetime_: datetime | TimeInterval | None
+    subsets: dict[str, list[Any]] | None
+    vendor_params: Mapping[str, str]
+
+
+@dataclass(frozen=True)
+class MapParameters:
+    """Validated parameters of a request, ready to be consumed by a map provider.
+
+    A value of None means that the parameter is not part of the request.
+
+    Attributes
+    ----------
+    style
+        The name of the style of the map, or None for the default style
+        (/req/styled-map/map-operation).
+    bbox
+        The bounding box of the map, as ``(xmin, ymin, xmax, ymax)``;
+        ``xmin > xmax`` denotes a box that crosses the antimeridian
+        (/req/spatial-subsetting/bbox-definition).
+    vertical_extent
+        The minimum and maximum heights of the map, in metres above the
+        WGS 84 ellipsoid.
+    width
+        The width of the map in pixels (/req/scaling/width-definition).
+    height
+        The height of the map in pixels (/req/scaling/height-definition).
+    crs
+        The URI of the CRS of the map (/req/crs/crs-definition).
+    transparent
+        Whether the background of the map is transparent
+        (/req/background/transparent-definition).
+    format_
+        The name of the format to encode the map in
+        (/req/core/map-response).
+    datetime_
+        The instant, or the interval, of the map; an open end of the interval
+        is None (/req/datetime/datetime-definition).
+    subsets
+        The values of ``subset``, by name of the additional dimension, as in
+        ``{"h": [1, 5]}`` (/req/general-subsetting/subset-definition).
+    vendor_params
+        The query parameters that OGC API - Maps does not define, by name.
+    """
+
+    style: str | None
+    bbox: tuple[float, float, float, float]
+    vertical_extent: tuple[float, float] | None
     width: int
     height: int
     crs: str
@@ -299,17 +344,45 @@ class AsyncMapProvider(Protocol):
         """The CRSs, the encodings and the styles used to draw the maps."""
         ...
 
+    def check_map_parameters(self, parameters: DecodedMapRequestParameters) -> MapParameters:
+        """Validate map request parameters according with the provider's own config.
+
+        This method must not perform I/O, as it is called both on the event loop and
+        from synchronous code.
+
+        Parameters
+        ----------
+        parameters
+            The decoded parameters of the map request.
+
+        Returns
+        -------
+        MapParameters
+            The parameters that ``arender_map`` and ``aget_version`` receive.
+
+        Raises
+        ------
+        MapStyleNotFoundError
+            When the style is not one of the declared styles; the response
+            status is 404.
+        MapTooLargeError
+            When the map is larger than the provider's limits; the response
+            status is 413.
+        MapParameterError
+            When any other parameter cannot be honoured; the response status
+            is 400.
+        """
+
     async def arender_map(self, parameters: MapParameters) -> RenderedMap | NotRenderedMap:
         """Draw the map, or tell why the server cannot draw it now.
 
         The map covers exactly ``parameters.bbox`` in ``parameters.crs``:
         the route declares both in ``Content-Bbox`` and ``Content-Crs``.
-        ``parameters.style`` is None or one of ``capabilities.styles``.
 
         Parameters
         ----------
         parameters
-            The checked parameters of the map.
+            The parameters of the map, as returned by ``check_map_parameters``.
 
         Returns
         -------
@@ -339,7 +412,7 @@ class AsyncMapProvider(Protocol):
         Parameters
         ----------
         parameters
-            The checked parameters of the map, as ``arender_map`` gets them.
+            The parameters of the map, as returned by ``check_map_parameters``.
 
         Returns
         -------

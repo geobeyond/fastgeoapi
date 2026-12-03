@@ -1,9 +1,9 @@
-"""Check and normalise the parameters of one map request, the same way for every provider.
+"""Decode the parameters of one map request, the same way for every provider.
 
-A parameter that cannot be read is refused with 400, and a map above the
-collection's limits with 413, before any provider is called. The bbox is
-moved into the CRS of the map and clipped to it; when nothing is left to
-draw, the answer is 204.
+A parameter that cannot be decoded is refused with 400 before any provider
+is called. The bbox is moved into the CRS of the map and clipped to the
+bounds of that CRS; when nothing is left to draw, the response status is
+204.
 """
 
 from __future__ import annotations
@@ -21,14 +21,9 @@ from pygeoapi.util import get_choice_from_headers
 from pyproj.exceptions import CRSError
 
 from app.interfaces.ogc import OGC_CRS_CRS84H, OGC_CRS_WEB_MERCATOR
-from app.interfaces.providers import MapCapabilities, MapFormat, MapLimits, MapParameters
+from app.interfaces.providers import DecodedMapRequestParameters, MapCapabilities, MapFormat
 from app.maps.web_mercator import clip_web_mercator_bbox, is_outside_web_mercator
-from app.provider.maps import (
-    MapNotAcceptableError,
-    MapParameterError,
-    MapStyleNotFoundError,
-    MapTooLargeError,
-)
+from app.provider.maps import MapNotAcceptableError, MapParameterError
 from app.schemas.temporal import parse_ogc_datetime
 
 OGC_MAP_PARAMETERS = frozenset(
@@ -68,19 +63,16 @@ vendor parameters.
 
 @dataclass(frozen=True)
 class MapOutsideCrs:
-    """A map whose bbox lies entirely outside the bounds of its CRS.
+    """Describes a map whose bbox lies entirely outside the bounds of its CRS.
 
-    ``parse_map_parameters`` returns it instead of ``MapParameters``, as
-    the second variant of a typed result: the caller matches on the type,
-    and the type checker makes it handle both. The route answers 204
-    without calling the provider; /req/spatial-subsetting asks for 204 or
-    404 when the values fall entirely outside the valid range of an axis.
+    Such a map has nothing to draw. /req/spatial-subsetting requires the
+    response status 204 or 404 when the values fall entirely outside the
+    valid range of an axis.
 
     Attributes
     ----------
     bbox
-        ``(xmin, ymin, xmax, ymax)`` the client asked for, moved into
-        ``crs`` and not clipped.
+        The bounding box of the map, as ``(xmin, ymin, xmax, ymax)``.
     crs
         The URI of the CRS of the map.
     """
@@ -89,76 +81,85 @@ class MapOutsideCrs:
     crs: str
 
 
-def parse_map_parameters(
+def decode_map_request(
     request: APIRequest,
     collection: dict[str, Any],
-    limits: MapLimits,
     capabilities: MapCapabilities,
     style: str | None,
-) -> MapParameters | MapOutsideCrs:
-    """Check the parameters of a map request against what the collection draws.
+) -> DecodedMapRequestParameters | MapOutsideCrs:
+    """Decode the parameters of a map request.
+
+    Bbox is projected from ``bbox-crs`` into ``crs`` and clipped to the
+    bounds of ``crs``; when the request includes no bbox, the spatial extent
+    of the collection is used. A bbox of six numbers supplies the vertical
+    extent, in metres above the WGS 84 ellipsoid.
+    Without ``f``, the format is negotiated from the ``Accept`` header
+    according to the formats supported by the provder.
+    ``width`` and ``height`` are positive integers, and ``datetime`` is
+    expressed in UTC. The extents of the collection bound ``datetime``
+    and ``subset``. The style, the value of ``f``, the size of the map and
+    the vendor parameters are decoded but not checked against the
+    configuration of the provider.
 
     Parameters
     ----------
     request
-        The request.
+        The input request.
     collection
-        The collection's configuration, whose ``extents`` bound the map.
-    limits
-        The collection's limits, clamped to the server's.
+        collection configuration.
     capabilities
-        The CRSs, the default CRS, the formats and the styles the provider
-        draws.
+        Capabilities declared by the map provider
     style
-        The style named in the path, or None for the default one.
+        The style to be used for rendering the map, or None when the
+        request includes no style.
 
     Returns
     -------
-    MapParameters or MapOutsideCrs
-        The parameters of the map, or ``MapOutsideCrs`` when the bbox lies
+    MapRequestParameters or MapOutsideCrs
+        The decoded parameters, or ``MapOutsideCrs`` when the bbox lies
         entirely outside the bounds of the CRS of the map.
 
     Raises
     ------
-    MapStyleNotFoundError
-        For a style the provider does not declare; the route answers 404.
     MapParameterError
-        For a parameter the route cannot read or the provider does not
-        draw; the route answers 400.
-    MapTooLargeError
-        For a map above the collection's limits; the route answers 413.
+        For a parameter that cannot be decoded, a CRS the provider does not
+        declare, or a ``datetime`` or ``subset`` outside the extents of the
+        collection; the response status is 400.
+    MapNotAcceptableError
+        For an ``Accept`` header that names no declared format and no
+        wildcard; the response status is 406.
     """
-    if style is not None and style not in capabilities.styles:
-        raise MapStyleNotFoundError(user_msg=f"style {style} not found")
     params = request.params
     extents = collection["extents"]
-    width = _parse_positive_integer(params.get("width", 500), "width")
-    height = _parse_positive_integer(params.get("height", 300), "height")
-    if width > limits.max_width or height > limits.max_height:
-        largest = f"width must be at most {limits.max_width}"
-        raise MapTooLargeError(user_msg=f"{largest} and height at most {limits.max_height}")
-    if limits.max_pixels is not None and width * height > limits.max_pixels:
-        raise MapTooLargeError(user_msg=f"width * height must be at most {limits.max_pixels}")
+    width = None if "width" not in params else _parse_positive_integer(params["width"], "width")
+    height = None if "height" not in params else _parse_positive_integer(params["height"], "height")
 
     crs = _match_declared_crs(params.get("crs"), capabilities.crs, capabilities.default_crs, "crs")
-    bbox, heights = (None, None) if params.get("bbox") is None else _parse_bbox(params["bbox"])
+    bbox, vertical_extent = (
+        (None, None) if params.get("bbox") is None else _parse_bbox(params["bbox"])
+    )
     # Without bbox-crs, a bbox of six numbers is in CRS84h and one of four in CRS84.
     bbox_crs = _match_declared_crs(
         params.get("bbox-crs"),
         (DEFAULT_CRS, OGC_CRS_CRS84H, *capabilities.crs),
-        DEFAULT_CRS if heights is None else OGC_CRS_CRS84H,
+        DEFAULT_CRS if vertical_extent is None else OGC_CRS_CRS84H,
         "bbox-crs",
     )
-    if bbox is not None and (heights is None) == (bbox_crs == OGC_CRS_CRS84H):
+    if bbox is not None and (vertical_extent is None) == (bbox_crs == OGC_CRS_CRS84H):
         raise MapParameterError(
             user_msg="a bbox of six numbers needs bbox-crs CRS84h, one of four a 2D bbox-crs"
         )
 
-    transparent = str(params.get("transparent", "true")).lower()
-    if transparent not in ("true", "false"):
-        raise MapParameterError(user_msg="transparent must be either true or false")
+    transparent = None
+    if "transparent" in params:
+        transparent_text = str(params["transparent"]).lower()
+        if transparent_text not in ("true", "false"):
+            raise MapParameterError(user_msg="transparent must be either true or false")
+        transparent = transparent_text == "true"
 
-    format_ = _choose_map_format(params.get("f"), request.headers, capabilities.formats)
+    format_ = params.get("f")
+    if format_ is None:
+        format_ = _negotiate_map_format(request.headers, capabilities.formats)
 
     if bbox is None:
         # Without a bbox the map covers the collection, in the CRS of its extent.
@@ -186,18 +187,18 @@ def parse_map_parameters(
         raise MapParameterError(user_msg=str(error)) from None
 
     subsets = _parse_subsets(params, extents)
-    if heights is not None and any(axis.lower() in ("h", "z") for axis in subsets or {}):
+    if vertical_extent is not None and any(axis.lower() in ("h", "z") for axis in subsets or {}):
         # /req/spatial-subsetting/bbox-definition, B: one axis is subset once.
         raise MapParameterError(user_msg="a bbox of six numbers cannot be used with a subset of h")
 
-    return MapParameters(
+    return DecodedMapRequestParameters(
         style=style,
         bbox=bbox,
-        heights=heights,
+        vertical_extent=vertical_extent,
         width=width,
         height=height,
         crs=crs,
-        transparent=transparent == "true",
+        transparent=transparent,
         format_=format_,
         datetime_=datetime_,
         subsets=subsets,
@@ -242,56 +243,48 @@ def _format_instant(value: Any) -> str | None:
     return str(value)
 
 
-def _choose_map_format(f: str | None, headers: Any, formats: tuple[str, ...]) -> str:
-    """Choose the format of a map from ``f``, else from the ``Accept`` header.
+def _negotiate_map_format(headers: Any, formats: tuple[str, ...]) -> str | None:
+    """Negotiate the format of a map from the ``Accept`` header of a request without ``f``.
 
-    ``f`` names one format: one the provider does not draw is a parameter
-    with a wrong value. Without ``f`` the format is negotiated
-    (/req/core/map-op, NOTE 1): the first media type of ``Accept``, in
-    order of ``q``, that the provider draws wins; ``*/*``, and ``image/*``
-    for an image format, take the provider's first format, and so does a
-    request without ``Accept``. A browser always sends ``*/*``.
+    The negotiation follows /req/core/map-op, NOTE 1: the first media type of
+    ``Accept``, in order of ``q``, that the provider declares selects its
+    format, and ``image/*`` selects the first declared image format. A
+    request without ``Accept``, or whose ``Accept`` reaches ``*/*`` first,
+    expresses no preference.
 
     Parameters
     ----------
-    f
-        The ``f`` parameter, or None.
     headers
         The headers of the request.
     formats
-        The formats the provider draws, its default first.
+        The formats the provider declares.
 
     Returns
     -------
-    str
-        The format to draw the map in.
+    str or None
+        The selected format, or None when the request expresses no
+        preference.
 
     Raises
     ------
-    MapParameterError
-        For an ``f`` the provider does not draw; the route answers 400.
     MapNotAcceptableError
-        For an ``Accept`` that names no drawn format and no wildcard; the
-        route answers 406.
+        For an ``Accept`` header that names no declared format and no
+        wildcard; the response status is 406.
     """
-    if f is not None:
-        if f not in formats:
-            raise MapParameterError(user_msg=f"maps are drawn as {', '.join(formats)}")
-        return f
     accepted = get_choice_from_headers(headers, "accept", all=True)
     if not accepted:
-        return formats[0]
+        return None
     by_media_type = {MapFormat(format_).media_type: format_ for format_ in formats}
     images = [format_ for format_ in formats if MapFormat(format_).media_type.startswith("image/")]
     for media_type in (value.strip().lower() for value in accepted):
         if media_type in by_media_type:
             return by_media_type[media_type]
         if media_type == "*/*":
-            return formats[0]
+            return None
         if media_type == "image/*" and images:
             return images[0]
-    drawn = ", ".join(by_media_type)
-    raise MapNotAcceptableError(user_msg=f"maps are drawn as {drawn}")
+    declared = ", ".join(by_media_type)
+    raise MapNotAcceptableError(user_msg=f"maps are drawn as {declared}")
 
 
 def _parse_positive_integer(value: Any, name: str) -> int:
@@ -333,7 +326,7 @@ def _match_declared_crs(
     Raises
     ------
     MapParameterError
-        When ``value`` names no declared CRS; the route answers 400.
+        When ``value`` names no declared CRS; the response status is 400.
     """
     if value is None:
         return default
@@ -370,7 +363,7 @@ def _parse_bbox(
     ------
     MapParameterError
         For a count other than four or six, a value that is not a finite
-        number, or heights upside down; the route answers 400.
+        number, or heights upside down; the response status is 400.
     """
     parts = value.split(",")
     if len(parts) not in (4, 6):

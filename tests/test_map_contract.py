@@ -41,6 +41,21 @@ class Explicit(BaseProvider):
     native_async = True
     received: ClassVar[list[dict]] = []
 
+    def check_map_parameters(self, parameters):
+        from dataclasses import asdict
+
+        from app.interfaces.providers import MapParameters
+        from app.provider.maps import MapParameterError, MapTooLargeError
+
+        format_ = parameters.format_ or self.capabilities.formats[0]
+        if format_ not in self.capabilities.formats:
+            raise MapParameterError(user_msg=f"maps are drawn as {self.capabilities.formats}")
+        width, height = parameters.width or 500, parameters.height or 300
+        if width > self.limits.max_width or height > self.limits.max_height:
+            raise MapTooLargeError(user_msg="the map is too large")
+        values = {**asdict(parameters), "width": width, "height": height, "format_": format_}
+        return MapParameters(**{**values, "transparent": parameters.transparent is not False})
+
     async def arender_map(self, parameters):
         from app.interfaces.providers import RenderedMap
 
@@ -198,7 +213,8 @@ def test_a_native_map_provider_without_aget_version_is_refused():
 
 
 @pytest.mark.parametrize(
-    "member", ["arender_map", "aget_version", "limits", "capabilities", "close"]
+    "member",
+    ["arender_map", "aget_version", "check_map_parameters", "limits", "capabilities", "close"],
 )
 def test_a_native_map_provider_without_a_member_of_the_contract_is_refused(member, monkeypatch):
     import sys

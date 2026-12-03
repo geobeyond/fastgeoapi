@@ -25,6 +25,7 @@ from pygeoapi.provider.base import BaseProvider, ProviderGenericError
 from app.config.logging import create_logger
 from app.interfaces.ogc import OGC_CRS_WEB_MERCATOR
 from app.interfaces.providers import (
+    DecodedMapRequestParameters,
     MapCapabilities,
     MapFormat,
     MapLimits,
@@ -38,12 +39,15 @@ from app.maps.sources import ObjectUrl, SourceContext
 from app.provider.base import AsyncProviderMixin, StorageBackedMixin
 from app.provider.maps import (
     MapParameterError,
+    MapStyleNotFoundError,
+    MapTooLargeError,
     StyleDocuments,
     build_map_request,
     build_object_url,
     build_renderer,
     build_styles,
     check_definition,
+    decode_pygeoapi_map_arguments,
     draw_map,
     raise_not_rendered_map,
     render_limit,
@@ -54,7 +58,6 @@ from app.provider.storage.loopback import (
     RangeServer,
     ensure_range_server,
 )
-from app.schemas.temporal import parse_ogc_datetime
 
 logger = create_logger("app.provider.maplibre")
 
@@ -166,6 +169,67 @@ class MapLibreMapProvider(AsyncProviderMixin, StorageBackedMixin, BaseProvider):
     def list_style_names(self) -> list[str]:
         """The configured style names."""
         return sorted(self.options["styles"])
+
+    def check_map_parameters(self, parameters: DecodedMapRequestParameters) -> MapParameters:
+        """Check the parameters of a map request against this provider's configuration.
+
+        Maps are drawn in Web Mercator, as PNG, in one of the configured
+        styles, and neither side may exceed ``max_size``. A map whose request
+        includes no size is 500 by 300 pixels, and its background is
+        transparent unless the request includes ``transparent=false``. The
+        bbox is accepted as decoded: drawing clamps it to the bounds of Web
+        Mercator. Vendor parameters are accepted and do not change the map.
+
+        Parameters
+        ----------
+        parameters
+            The decoded parameters of the map request.
+
+        Returns
+        -------
+        MapParameters
+            The parameters that :meth:`arender_map` and :meth:`aget_version`
+            receive.
+
+        Raises
+        ------
+        MapStyleNotFoundError
+            When the style is not one of the configured styles.
+        MapTooLargeError
+            When the width or the height exceeds ``max_size``.
+        MapParameterError
+            When the CRS is not Web Mercator, the format is not PNG, or the
+            width or the height is not a positive integer.
+        """
+        capabilities = self.capabilities
+        if parameters.style is not None and parameters.style not in capabilities.styles:
+            raise MapStyleNotFoundError(user_msg=f"style {parameters.style} not found")
+        # pygeoapi's get_uri lowercases a CRS URI before it calls query.
+        if parameters.crs.lower() != OGC_CRS_WEB_MERCATOR.lower():
+            raise MapParameterError(user_msg=f"maps are drawn in {OGC_CRS_WEB_MERCATOR} only")
+        format_ = parameters.format_ or capabilities.formats[0]
+        if format_ not in capabilities.formats:
+            raise MapParameterError(user_msg="maps are drawn as png only")
+        width = 500 if parameters.width is None else parameters.width
+        height = 300 if parameters.height is None else parameters.height
+        if width < 1 or height < 1:
+            raise MapParameterError(user_msg="width and height must be at least 1")
+        max_size = int(self.options["max_size"])
+        if width > max_size or height > max_size:
+            raise MapTooLargeError(user_msg=f"width and height must be at most {max_size}")
+        return MapParameters(
+            style=parameters.style,
+            bbox=parameters.bbox,
+            vertical_extent=parameters.vertical_extent,
+            width=width,
+            height=height,
+            crs=OGC_CRS_WEB_MERCATOR,
+            transparent=True if parameters.transparent is None else parameters.transparent,
+            format_=format_,
+            datetime_=parameters.datetime_,
+            subsets=parameters.subsets,
+            vendor_params=parameters.vendor_params,
+        )
 
     def _locate_object(self) -> ObjectUrl:
         cached, server = self.cached_ranges, self._range_server
@@ -323,15 +387,18 @@ class MapLibreMapProvider(AsyncProviderMixin, StorageBackedMixin, BaseProvider):
     def query(self, **kwargs: Any) -> bytes:
         """Draw the map for pygeoapi's synchronous route.
 
-        The map is drawn on the event loop that owns the renderer. Outside
-        fastgeoapi no loop owns it, and the call fails.
+        The keyword arguments are decoded with
+        ``decode_pygeoapi_map_arguments`` and checked with
+        :meth:`check_map_parameters`. The map is drawn on the event loop that
+        owns the renderer. Outside fastgeoapi no loop owns it, and the call
+        fails.
         """
         loop = self._queue.loop
         if loop is None or not loop.is_running():
             raise ProviderGenericError(
                 user_msg="maps are drawn on the async route; no event loop owns the renderer"
             )
-        parameters = read_pygeoapi_arguments(kwargs)
+        parameters = self.check_map_parameters(decode_pygeoapi_map_arguments(kwargs))
         drawn = asyncio.run_coroutine_threadsafe(self.arender_map(parameters), loop).result()
         if isinstance(drawn, NotRenderedMap):
             raise_not_rendered_map(drawn)
@@ -360,44 +427,3 @@ class MapLibreMapProvider(AsyncProviderMixin, StorageBackedMixin, BaseProvider):
         cached = self.__dict__.get("cached_ranges")
         if cached is not None:
             SOURCES.unregister(cached)
-
-
-def read_pygeoapi_arguments(arguments: dict[str, Any]) -> MapParameters:
-    """Read the keyword arguments pygeoapi passes to ``query`` as map parameters.
-
-    pygeoapi also passes ``bbox-crs``, once the bbox is already in ``crs``,
-    and ``select_properties``; neither changes the map. A missing value
-    takes the default of a map pygeoapi asks for without it. The
-    ``datetime_`` pygeoapi passes as text is parsed as the map route
-    parses it, and raises ``MapParameterError`` when it cannot be read.
-    pygeoapi passes no vendor parameters, so ``vendor_params`` is empty.
-
-    Parameters
-    ----------
-    arguments
-        The keyword arguments of ``query``.
-
-    Returns
-    -------
-    MapParameters
-        The parameters ``arender_map`` takes.
-    """
-    bbox = arguments.get("bbox")
-    processed_datetime = arguments.get("datetime_")
-    try:
-        datetime_ = None if processed_datetime is None else parse_ogc_datetime(processed_datetime)
-    except ValueError as error:
-        raise MapParameterError(user_msg=str(error)) from None
-    return MapParameters(
-        style=arguments.get("style"),
-        bbox=tuple(bbox) if bbox is not None else None,
-        heights=None,
-        width=arguments.get("width", 500),
-        height=arguments.get("height", 300),
-        crs=arguments.get("crs"),
-        transparent=arguments.get("transparent", True),
-        format_=arguments.get("format_", "png"),
-        datetime_=datetime_,
-        subsets=arguments.get("subsets"),
-        vendor_params={},
-    )
