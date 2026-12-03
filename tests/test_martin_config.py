@@ -79,6 +79,12 @@ def test_geometry_column_and_srid_default_as_in_the_geoparquet_provider():
         ("s3://bucket/theme=places", "s3://bucket/theme=places/**/*.parquet"),
         ("s3://bucket/places.parquet", "s3://bucket/places.parquet"),
         ("s3://bucket/part-*.parquet", "s3://bucket/part-*.parquet"),
+        ("s3://bucket/roads.PARQUET", "s3://bucket/roads.PARQUET"),
+        ("s3://bucket/roads.GeoParquet", "s3://bucket/roads.GeoParquet"),
+        (
+            "https://host/roads.parquet?token=abc",
+            "https://host/roads.parquet?token=abc",
+        ),
     ],
 )
 def test_a_remote_geoparquet_directory_becomes_a_glob(data, expected):
@@ -206,6 +212,9 @@ def test_layer_id_from_data(data, expected):
         ("s3://b/*.parquet", False),
         ("s3://b/prefix/", False),
         ("s3://b/theme=places", False),
+        ("https://host/roads.parquet?token=abc", False),
+        ("https://host/prefix/?token=abc", False),
+        ("s3://b/part-[0-9].parquet", False),
     ],
 )
 def test_only_a_single_object_has_a_version_to_follow(data, one):

@@ -94,6 +94,22 @@ DEFAULT_GEOMETRY_COLUMN = "geom"
 """Same default as the GeoParquet feature provider (``app.provider.geoparquet``)."""
 
 
+def _normalize_path(data: str) -> str:
+    """Normalize a location for extension and glob checks.
+
+    Parameters
+    ----------
+    data : str
+        Path, URL, glob or prefix.
+
+    Returns
+    -------
+    str
+        ``data`` without its query string, in lower case.
+    """
+    return data.split("?", 1)[0].lower()
+
+
 def detect_source_kind(data: str) -> MartinSourceKind | None:
     """Detect the martin source kind for ``data`` from its extension.
 
@@ -119,7 +135,7 @@ def detect_source_kind(data: str) -> MartinSourceKind | None:
         ``.pmtiles``, ``"duckdb"`` for ``.parquet``/``.geoparquet``, a glob
         or a remote prefix; None for any other location.
     """
-    path = data.split("?", 1)[0].lower()
+    path = _normalize_path(data)
     if path.endswith((".geojson", ".json")):
         return "geojson"
     if path.endswith(".pmtiles"):
@@ -141,6 +157,14 @@ def is_single_object(data: str) -> bool:
     A prefix with a dot in its last segment (``s3://b/2026-09-23.1``) is
     therefore classified as an object; only a trailing slash marks it as a
     prefix.
+
+    Not supported: a URL with a query string, such as
+    ``https://host/roads.parquet?token=abc``. Its ``?`` counts as a glob
+    character, so it is not a single object and its version is not
+    followed: tiles are served without a version, and a replaced object is
+    picked up only after a restart. The storage layer reading the version
+    keeps the query string in the object key (``roads.parquet%3Ftoken=abc``)
+    and would request a different object.
 
     Parameters
     ----------
@@ -166,6 +190,17 @@ def build_geoparquet_location(data: str) -> str:
     ``<prefix>/**/*.parquet``, as ``duckdb_.scan_expression`` does. Local
     paths, files and globs are returned unchanged.
 
+    Files and globs are recognised as in :func:`detect_source_kind`: on the
+    path without its query string, ignoring letter case. A file URL is
+    returned exactly as given, query string included
+    (``https://host/roads.parquet?token=abc``, ``s3://b/roads.PARQUET``).
+
+    Not supported: a remote prefix with a query string, such as
+    ``https://host/prefix/?token=abc``. The glob is appended after the
+    query string, producing an invalid location. Moving it before the
+    query would not help either, since a plain HTTP server offers no
+    directory listing for DuckDB to expand the glob against.
+
     Parameters
     ----------
     data : str
@@ -176,7 +211,8 @@ def build_geoparquet_location(data: str) -> str:
     str
         Value for the ``geoparquet`` key of a martin DuckDB source.
     """
-    if "://" not in data or data.endswith((".parquet", ".geoparquet")) or "*" in data:
+    path = _normalize_path(data)
+    if "://" not in data or path.endswith((".parquet", ".geoparquet")) or "*" in path:
         return data
     return f"{data.rstrip('/')}/**/*.parquet"
 
