@@ -14,7 +14,12 @@ from pygeoapi import plugin
 from shapely import wkt
 
 from app.interfaces.providers import DataTooLarge, NoDataFound, RetrievedData
-from tests.zarr_fixtures import compute_value, find_cell_centre
+from tests.zarr_fixtures import (
+    compute_packed_value,
+    compute_value,
+    find_cell_centre,
+    write_grid,
+)
 
 POSITION = "/collections/under_test/position"
 AREA = "/collections/under_test/area"
@@ -282,3 +287,53 @@ def test_pygeoapi_can_load_it_and_query_position(contract):
 
     assert served == json.loads(native.content)
     assert set(provider.get_parameters()) == {"t2m"}
+
+
+def test_the_observed_property_is_the_same_in_the_collection_and_the_coverage(contract):
+    described = contract.client.get("/collections/under_test", params={"f": "json"})
+    coverage = _coverage(contract.client.get(POSITION, params={"coords": POINT}))
+
+    assert described.status_code == 200
+    published = described.json()["parameter_names"]["t2m"]["observedProperty"]["id"]
+    assert published == coverage["parameters"]["t2m"]["observedProperty"]["id"]
+    assert published.startswith("http")
+
+
+def test_packed_values_are_unpacked_and_the_fill_value_is_null(contract):
+    contract.grid = write_grid(contract.folder / "packed.zarr", packed=True)
+    packed = {"label": "Packed temperature", "unit": "K"}
+    client = contract.open_client(contract.build_definition(parameters={"t2m_packed": packed}))
+
+    point = _coverage(client.get(POSITION, params={"coords": POINT}))
+    area = _coverage(client.get(AREA, params={"coords": TRIANGLE}))
+
+    assert point["ranges"]["t2m_packed"]["values"] == [
+        compute_packed_value(t, 2, 2) for t in range(3)
+    ]
+    assert point["ranges"]["t2m_packed"]["values"][1] is None
+    assert area["ranges"]["t2m_packed"]["values"] == [
+        compute_packed_value(t, row, column) if (row, column) in INSIDE else None
+        for t in range(3)
+        for row in (1, 2, 3)
+        for column in range(3)
+    ]
+
+
+def test_scattered_points_read_only_the_chunks_of_their_cells(contract):
+    contract.grid = write_grid(contract.folder / "cells.zarr", cell_chunks=(1, 1))
+    contract.open_client(contract.build_definition())
+    counting = contract.count_reads()
+
+    # The cells of row 0 and column 0, and of row 3 and column 4.
+    response = contract.client.get(
+        POSITION, params={"coords": "MULTIPOINT((10.07 40.38),(10.41 40.02))"}
+    )
+
+    collection = _coverage(response)
+    assert [c["ranges"]["t2m"]["values"] for c in collection["coverages"]] == [
+        _series(0, 0),
+        _series(3, 4),
+    ]
+    assert sorted(_chunk_reads(counting)) == sorted(
+        f"t2m/c/{t}/{row}/{column}" for t in range(3) for row, column in ((0, 0), (3, 4))
+    )

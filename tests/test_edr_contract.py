@@ -106,6 +106,18 @@ class PlainFormat(Complete):
     capabilities = _build_capabilities_property(formats=("CoverageJSON",))
 
 
+class NoFormats(Complete):
+    """A native EDR provider that declares no format."""
+
+    capabilities = _build_capabilities_property(formats=())
+
+
+class NoQueryTypes(Complete):
+    """A native EDR provider that declares no query type."""
+
+    capabilities = _build_capabilities_property(query_types=())
+
+
 def _definition(name: str, **extra) -> dict:
     return {"type": "edr", "name": name, "data": "unused", **extra}
 
@@ -161,6 +173,16 @@ def test_formats_must_be_edr_formats():
         _normalize("tests.test_edr_contract.PlainFormat")
 
     assert "CoverageJSON" in str(error.value)
+
+
+@pytest.mark.parametrize(
+    ("name", "field"), [("NoFormats", "formats"), ("NoQueryTypes", "query_types")]
+)
+def test_capabilities_must_declare_formats_and_query_types(name, field):
+    with _refusal() as error:
+        _normalize(f"tests.test_edr_contract.{name}")
+
+    assert f"declares no {field}" in str(error.value)
 
 
 def test_a_non_native_edr_provider_is_not_checked():

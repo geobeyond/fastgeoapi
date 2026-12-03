@@ -432,6 +432,13 @@ class EdrParameter:
     description: str | None = None
     standard_name: str | None = None
 
+    @property
+    def observed_property_id(self) -> str | None:
+        """The URI of the CF standard name in the NERC vocabulary, None without a standard name."""
+        if not self.standard_name:
+            return None
+        return f"http://vocab.nerc.ac.uk/standard_name/{self.standard_name}/"
+
 
 @dataclass(frozen=True)
 class EdrLimits:

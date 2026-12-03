@@ -64,7 +64,9 @@ def test_parameter_names_come_from_the_capabilities(collection):
 
     assert entry["type"] == "Parameter"
     assert entry["id"] == "t2m"
-    assert entry["observedProperty"]["id"] == "air_temperature"
+    assert entry["observedProperty"]["id"] == (
+        "http://vocab.nerc.ac.uk/standard_name/air_temperature/"
+    )
     assert entry["observedProperty"]["label"] == {"en": "Temperature"}
     assert entry["unit"]["symbol"]["value"] == "K"
 

@@ -284,18 +284,18 @@ class GridAxes:
 
 @dataclass(frozen=True)
 class _Grid(GridAxes):
-    """The group opened with zarr-python: its axes, its arrays and their fill values.
+    """The group opened with zarr-python: its axes, its arrays and how to decode them.
 
     Attributes
     ----------
     arrays
         The array of each parameter, by name.
-    fills
-        The CF fill values of each parameter, read as missing.
+    decodings
+        The CF fill values and packing of each parameter, by name.
     """
 
     arrays: Mapping[str, Any]
-    fills: Mapping[str, tuple[float, ...]]
+    decodings: Mapping[str, CfDecoding]
 
 
 class ZarrEdrMixin[GridT: GridAxes](AsyncProviderMixin, StorageBackedMixin):
@@ -553,8 +553,8 @@ class ZarrEdrMixin[GridT: GridAxes](AsyncProviderMixin, StorageBackedMixin):
         for name in names:
             parameter = by_name[name]
             observed: dict[str, Any] = {"label": {"en": parameter.label}}
-            if parameter.standard_name:
-                observed["id"] = f"http://vocab.nerc.ac.uk/standard_name/{parameter.standard_name}/"
+            if parameter.observed_property_id:
+                observed["id"] = parameter.observed_property_id
             if parameter.description:
                 observed["description"] = {"en": parameter.description}
             described[name] = {
@@ -680,8 +680,10 @@ class GeoZarrEdrProvider(ZarrEdrMixin[_Grid], BaseEDRProvider):
     """EDR position and area queries over a GeoZarr group, read with zarr-python.
 
     The options, the capabilities and the version are those of
-    :class:`ZarrEdrMixin`. The values are read with one orthogonal
-    selection per parameter, so each chunk is read once per query.
+    :class:`ZarrEdrMixin`. Each parameter is read with one selection, so
+    each chunk is read once per query. The values are decoded as xarray
+    decodes them: the CF fill values are missing, and packed values are
+    unpacked with ``scale_factor`` and ``add_offset``.
     """
 
     # pygeoapi registers the query types a class defines itself, not those
@@ -718,7 +720,7 @@ class GeoZarrEdrProvider(ZarrEdrMixin[_Grid], BaseEDRProvider):
             height=shape[1],
             width=shape[2],
             times=times,
-            fills={name: _read_fill_values(array) for name, array in arrays.items()},
+            decodings={name: read_cf_decoding(array) for name, array in arrays.items()},
             opened_at=opened_at,
         )
 
@@ -739,35 +741,35 @@ class GeoZarrEdrProvider(ZarrEdrMixin[_Grid], BaseEDRProvider):
         located = grid.locate_points(query, names, steps)
         if not isinstance(located, list):
             return located
-        cells = [cell for _, cell in located]
-        # One selection per parameter over the rows and columns of every
-        # point: each chunk is read once, however many points fall in it.
-        rows = sorted({row for row, _ in cells})
-        columns = sorted({column for _, column in cells})
-        selection = (_select_contiguous(steps), rows, columns)
+        # Each cell once, in the order of its first point.
+        cells = {cell: k for k, cell in enumerate(dict.fromkeys(cell for _, cell in located))}
+        rows = np.fromiter((row for row, _ in cells), dtype=np.intp, count=len(cells))
+        columns = np.fromiter((column for _, column in cells), dtype=np.intp, count=len(cells))
+        # One coordinate selection per parameter, on [step, cell]: it holds
+        # the steps of each cell and no more, and zarr reads each chunk
+        # once, however many points fall in it.
+        selection = (np.asarray(steps, dtype=np.intp)[:, None], rows[None, :], columns[None, :])
         blocks = await asyncio.gather(
-            *(grid.arrays[name].get_orthogonal_selection(selection) for name in names)
+            *(grid.arrays[name].get_coordinate_selection(selection) for name in names)
         )
+        decoded = {
+            name: grid.decodings[name].decode(block)
+            for name, block in zip(names, blocks, strict=True)
+        }
         x_centres, y_centres = grid.compute_centres()
-        places = []
-        for row, column in cells:
-            i, j = rows.index(row), columns.index(column)
-            places.append(
-                (
-                    [round_coordinate(x_centres[column])],
-                    [round_coordinate(y_centres[row])],
-                    {
-                        name: np.asarray(block)[:, i, j]
-                        for name, block in zip(names, blocks, strict=True)
-                    },
-                )
+        places = [
+            (
+                [round_coordinate(x_centres[column])],
+                [round_coordinate(y_centres[row])],
+                {name: block[:, cells[row, column]] for name, block in decoded.items()},
             )
+            for _, (row, column) in located
+        ]
         return CoverageValues(
             domain_type="PointSeries",
             collection=isinstance(query.coords, MultiPoint),
             times=grid.encode_times(steps),
             parameters=self.describe_parameters(names),
-            fills={name: grid.fills[name] for name in names},
             places=places,
             keep=None,
         )
@@ -793,12 +795,11 @@ class GeoZarrEdrProvider(ZarrEdrMixin[_Grid], BaseEDRProvider):
             collection=False,
             times=grid.encode_times(steps),
             parameters=self.describe_parameters(names),
-            fills={name: grid.fills[name] for name in names},
             places=[
                 (
                     *grid.encode_window(window),
                     {
-                        name: np.asarray(block).reshape(shape)
+                        name: grid.decodings[name].decode(block).reshape(shape)
                         for name, block in zip(names, blocks, strict=True)
                     },
                 )
@@ -1054,8 +1055,61 @@ def _select_contiguous(steps: list[int]) -> slice | list[int]:
     return steps
 
 
-def _read_fill_values(array: Any) -> tuple[float, ...]:
-    """Read the CF fill values of an array.
+@dataclass(frozen=True)
+class CfDecoding:
+    """The CF attributes that turn the stored values of an array into the values it means.
+
+    Attributes
+    ----------
+    fills
+        The numeric ``_FillValue`` and ``missing_value``, read as missing.
+    scale_factor
+        The ``scale_factor`` of packed values, or None when there is none.
+    add_offset
+        The ``add_offset`` of packed values, or None when there is none.
+    """
+
+    fills: tuple[float, ...] = ()
+    scale_factor: float | None = None
+    add_offset: float | None = None
+
+    def decode(self, stored: Any) -> np.ndarray:
+        """Decode stored values: the fill values become NaN, packed values are unpacked.
+
+        The fill values are compared with the stored values, before any
+        unpacking. Packed values are computed in float64, as xarray does
+        with the float attributes of a Zarr array. Values that are not
+        packed keep a float type, so float32 values keep their own digits.
+        Other types become float64.
+
+        Parameters
+        ----------
+        stored
+            The values as the array stores them.
+
+        Returns
+        -------
+        numpy.ndarray
+            The values, with NaN where missing.
+        """
+        stored = np.asarray(stored)
+        if self.scale_factor is not None or self.add_offset is not None:
+            values = stored.astype("float64")
+            if self.scale_factor is not None:
+                values *= self.scale_factor
+            if self.add_offset is not None:
+                values += self.add_offset
+        elif stored.dtype.kind == "f":
+            values = stored
+        else:
+            values = stored.astype("float64")
+        if self.fills:
+            values = np.where(np.isin(stored, self.fills), np.nan, values)
+        return values
+
+
+def read_cf_decoding(array: Any) -> CfDecoding:
+    """Read the CF fill values and packing of an array.
 
     A fill value that is not a number is left out: xarray writes the NaN
     fill of a float array as base64 text, and NaN is missing already.
@@ -1063,22 +1117,37 @@ def _read_fill_values(array: Any) -> tuple[float, ...]:
     Parameters
     ----------
     array
-        The array, whose ``_FillValue`` and ``missing_value`` attributes
-        are read.
+        The array, whose ``_FillValue``, ``missing_value``,
+        ``scale_factor`` and ``add_offset`` attributes are read.
 
     Returns
     -------
-    tuple of float
-        The numeric fill values.
+    CfDecoding
+        The numeric fill values and the packing.
+
+    Raises
+    ------
+    ProviderGenericError
+        When ``scale_factor`` or ``add_offset`` is not a number.
     """
     attributes = dict(array.attrs)
     fills: list[float] = []
     for name in ("_FillValue", "missing_value"):
         value = attributes.get(name)
         for item in value if isinstance(value, list) else [value]:
-            if isinstance(item, int | float) and not isinstance(item, bool):
+            if _is_number(item):
                 fills.append(float(item))
-    return tuple(fills)
+    packing = {}
+    for name in ("scale_factor", "add_offset"):
+        value = attributes.get(name)
+        if value is not None and not _is_number(value):
+            raise ProviderGenericError(user_msg=f"the {name} of {array.basename} is {value!r}")
+        packing[name] = None if value is None else float(value)
+    return CfDecoding(fills=tuple(fills), **packing)
+
+
+def _is_number(value: Any) -> bool:
+    return isinstance(value, int | float) and not isinstance(value, bool)
 
 
 @dataclass(frozen=True)
@@ -1095,8 +1164,6 @@ class CoverageValues:
         The selected time steps, as ISO 8601 UTC text.
     parameters
         The CoverageJSON parameters, by name.
-    fills
-        The fill values of each parameter.
     places
         For each coverage: the x values, the y values and the values of
         each parameter on ``[t]`` or ``[t, y, x]``.
@@ -1109,7 +1176,6 @@ class CoverageValues:
     collection: bool
     times: list[str]
     parameters: dict[str, Any]
-    fills: Mapping[str, tuple[float, ...]]
     places: list[tuple[list[float], list[float], dict[str, np.ndarray]]]
     keep: np.ndarray | None
 
@@ -1120,7 +1186,7 @@ def encode_coverage(read: CoverageValues) -> bytes:
     Parameters
     ----------
     read
-        The values and their domain.
+        The decoded values and their domain.
 
     Returns
     -------
@@ -1139,7 +1205,7 @@ def encode_coverage(read: CoverageValues) -> bytes:
                 "dataType": "float",
                 "axisNames": axis_names,
                 "shape": list(block.shape),
-                "values": _encode_values(block, read.fills[name], keep),
+                "values": _encode_values(block, keep),
             }
         coverages.append(
             {
@@ -1167,10 +1233,8 @@ def encode_coverage(read: CoverageValues) -> bytes:
     return json.dumps(body, separators=(",", ":")).encode()
 
 
-def _encode_values(
-    values: np.ndarray, fills: tuple[float, ...], keep: np.ndarray | None
-) -> list[float | None]:
-    """Flatten values in row-major order, with null for NaN, the fill values and cells not kept.
+def _encode_values(values: np.ndarray, keep: np.ndarray | None) -> list[float | None]:
+    """Flatten values in row-major order, with null for NaN and for cells not kept.
 
     Values of a float32 or float16 array keep the digits of their own
     precision, so 8.081421 is not written as 8.0814208984375.
@@ -1178,9 +1242,7 @@ def _encode_values(
     Parameters
     ----------
     values
-        The values read.
-    fills
-        The fill values of their parameter.
+        The decoded values, NaN where missing.
     keep
         True for each value to keep, of the shape of ``values``, or None
         to keep them all.
@@ -1192,8 +1254,6 @@ def _encode_values(
     """
     numbers = np.asarray(values, dtype="float64")
     missing = np.isnan(numbers)
-    if fills:
-        missing |= np.isin(numbers, np.asarray(fills, dtype="float64"))
     if keep is not None:
         missing |= ~keep
     if np.asarray(values).dtype in (np.float32, np.float16):
