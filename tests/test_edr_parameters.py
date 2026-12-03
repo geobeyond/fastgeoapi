@@ -184,15 +184,19 @@ def test_z_is_rejected_without_a_vertical_axis():
     assert "no vertical axis" in str(error.value.user_msg)
 
 
-def test_resolution_must_be_a_positive_integer():
-    for value in ("0", "-1", "a"):
-        with pytest.raises(EdrParameterError):
-            _parse("area", coords=POLYGON, **{"resolution-x": value})
-        with pytest.raises(EdrParameterError):
-            _parse("area", coords=POLYGON, **{"resolution-y": value})
-    query = _parse("area", coords=POLYGON, **{"resolution-x": "5", "resolution-y": "7"})
-    assert (query.resolution_x, query.resolution_y) == (5, 7)
-    assert _parse("area", coords=POLYGON).resolution_x is None
+@pytest.mark.parametrize("name", ["resolution-x", "resolution-y"])
+def test_resolution_is_not_supported(name):
+    with pytest.raises(EdrParameterError) as error:
+        _parse("area", coords=POLYGON, **{name: "5"})
+
+    assert error.value.http_status_code == 400
+    assert f"{name} is not supported" in str(error.value.user_msg)
+
+
+def test_an_area_has_no_resolution():
+    query = _parse("area", coords=POLYGON)
+
+    assert (query.resolution_x, query.resolution_y) == (None, None)
 
 
 def test_crs_must_be_declared():

@@ -119,6 +119,15 @@ def test_z_is_not_published_without_a_vertical_axis(document, path):
 
 
 @pytest.mark.parametrize("path", [POSITION, AREA])
+def test_resolution_is_not_published(document, path):
+    operation = document["paths"][path]["get"]
+    refs = [p.get("$ref", "") for p in operation["parameters"]]
+
+    assert not {"resolution-x", "resolution-y"} & set(_parameters(document, path))
+    assert not any("resolution" in ref for ref in refs)
+
+
+@pytest.mark.parametrize("path", [POSITION, AREA])
 def test_the_limit_is_in_the_description_of_each_query(path):
     settings = ProdConfig.model_construct(FASTGEOAPI_EDR_MAX_VALUES=5000)
     _, document = _build(edr_provider(max_values=1200), settings)
