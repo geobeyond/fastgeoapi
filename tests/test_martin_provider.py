@@ -88,11 +88,11 @@ def test_tilejson_comes_from_martin(geojson):
 def test_a_changed_file_is_loaded_again_with_a_new_version(geojson):
     provider = MartinTilesProvider(_provider_def(geojson))
     provider.get_tiles(z=0, x=0, y=0)
-    first, version = provider.source._loaded, asyncio.run(provider.aversion(z=0, x=0, y=0))
+    first, version = provider.source._loaded, asyncio.run(provider.aget_version(z=0, x=0, y=0))
     os.utime(geojson, ns=(1, 1))
     provider.get_tiles(z=0, x=0, y=0)
     assert provider.source._loaded is not first
-    assert asyncio.run(provider.aversion(z=0, x=0, y=0)) not in (None, version)
+    assert asyncio.run(provider.aget_version(z=0, x=0, y=0)) not in (None, version)
 
 
 def test_a_version_that_cannot_be_read_serves_tiles_without_one(geojson):
@@ -104,14 +104,30 @@ def test_a_version_that_cannot_be_read_serves_tiles_without_one(geojson):
 
     with mock.patch("app.provider.martin.is_remote", return_value=True):
         object.__setattr__(provider.source._context, "cached", refused)
-        assert asyncio.run(provider.aversion(z=0, x=0, y=0)) is None
+        assert asyncio.run(provider.aget_version(z=0, x=0, y=0)) is None
         assert provider.source.read_data_version() is None
     assert not provider.source._follows_version
 
 
+def test_the_version_includes_the_martin_release(geojson):
+    from app.provider.martin import MARTIN_VERSION
+
+    provider = MartinTilesProvider(_provider_def(geojson))
+    stat = geojson.stat()
+    version = asyncio.run(provider.aget_version(z=0, x=0, y=0))
+    assert version == (
+        f"{stat.st_size}:{stat.st_mtime_ns}|{provider.definition_digest()}|martin-{MARTIN_VERSION}"
+    )
+
+
+def test_a_tile_outside_the_limits_has_no_version(geojson):
+    provider = MartinTilesProvider(_provider_def(geojson))
+    assert asyncio.run(provider.aget_version(z=20, x=0, y=0)) is None
+
+
 def test_a_glob_has_no_version():
     provider = MartinTilesProvider(_provider_def("s3://bucket/prefix/*.parquet"))
-    assert asyncio.run(provider.aversion(z=0, x=0, y=0)) is None
+    assert asyncio.run(provider.aget_version(z=0, x=0, y=0)) is None
 
 
 def test_a_percent_encoded_file_url_has_a_version(tmp_path):
@@ -163,6 +179,29 @@ def test_the_route_serves_martin_tiles(client):
     assert r.content
     assert _get(client, "/collections/rome/tiles/WebMercatorQuad/14/0/0").status_code == 204
     assert _get(client, "/collections/rome/tiles/WebMercatorQuad/20/0/0").status_code == 404
+
+
+def test_the_tile_etag_follows_the_martin_release(geojson, monkeypatch):
+    """The cache layer asks the provider's aget_version, so martin's release is in the ETag."""
+    from app.pygeoapi.api_async.caching import HttpCache
+    from app.pygeoapi.factory import build_openapi, build_pygeoapi_subapp
+    from tests.test_tiles_async_route import _collection, _config, _get
+
+    config = _config({"rome": _collection("Rome", [_provider_def(geojson)])})
+    app = build_pygeoapi_subapp(
+        config,
+        build_openapi(config),
+        http_cache=HttpCache(max_age=300, protected=False, code="test"),
+    )
+    client = TestClient(app, raise_server_exceptions=False)
+    tile = "/collections/rome/tiles/WebMercatorQuad/0/0/0"
+
+    first = _get(client, tile)
+    monkeypatch.setattr("app.provider.martin.MARTIN_VERSION", "another-release")
+    second = _get(client, tile)
+
+    assert (first.status_code, second.status_code) == (200, 200)
+    assert first.headers["etag"] != second.headers["etag"]
 
 
 def test_the_route_serves_the_tilejson(client):

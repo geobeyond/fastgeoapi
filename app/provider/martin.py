@@ -1052,7 +1052,7 @@ class MartinTilesProvider(TilesProvider):
         """
         return self.source.config.layer_id
 
-    async def aversion(self, layer=None, tileset=None, z=None, y=None, x=None, format_=None):
+    async def aget_version(self, layer=None, tileset=None, z=None, y=None, x=None, format_=None):
         """Compute the version of tile ``z/x/y``.
 
         The version joins the data version, a digest of the provider
@@ -1075,7 +1075,7 @@ class MartinTilesProvider(TilesProvider):
             tile is outside the configured limits.
         """
         try:
-            self._within_limits(z, x, y)
+            self._check_limits(z, x, y)
         except ProviderTileNotFoundError:
             return None
         data = await self.source.aread_data_version()
