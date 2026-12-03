@@ -11,6 +11,7 @@ from fastgeoapi_portolan.geoparquet import PROVIDER as GEOPARQUET
 from fastgeoapi_portolan.merge import merge, render
 from fastgeoapi_portolan.reader import SkippedDocument
 from fastgeoapi_portolan.resources import IngestedResource
+from fastgeoapi_portolan.zarr import PROVIDER as GEOZARR
 
 CATALOG = "https://example.org/cat/catalog.json"
 PORTOLAN = "https://schemas.portolan-sdi.org/portolan/v0.3.0/schema.json"
@@ -165,6 +166,30 @@ def test_provider_keys_added_by_hand_survive_a_second_ingest():
     assert provider["data"] == "s3://bucket/roads-2.parquet"
     assert provider["union_by_name"] is False
     assert provider["engine_options"] == {"threads": 16}
+
+
+def _built_grid():
+    built = _built("era5land")
+    built.resource["providers"] = [
+        {
+            "type": "edr",
+            "name": GEOZARR,
+            "data": "s3://bucket/era5land.zarr",
+            "options": {"parameters": {"t2m": {"label": "Temperature", "unit": "K"}}},
+        }
+    ]
+    return built
+
+
+def test_a_second_ingest_updates_the_zarr_provider_in_place():
+    first = merge(DOCUMENT, [_built_grid()], catalog=CATALOG, selected=None, prune=False)
+    rebuilt = _built_grid()
+    rebuilt.resource["providers"][0]["data"] = "s3://bucket/era5land-2.zarr"
+
+    second = merge(first.text, [rebuilt], catalog=CATALOG, selected=None, prune=False)
+
+    (provider,) = _resources(second.text)["era5land"]["providers"]
+    assert provider["data"] == "s3://bucket/era5land-2.zarr"
 
 
 def test_a_provider_key_the_ingest_no_longer_writes_is_removed():
