@@ -40,15 +40,6 @@ from app.provider.geozarr import (
     derive_transform,
 )
 
-DATASET_CRS = "EPSG:4326"
-"""The CRS of the query handed to xpublish-edr.
-
-The grid is in EPSG:4326, and xpublish-edr transforms with longitude
-first, so a CRS84 place needs no change. Naming CRS84 itself would make
-xpublish-edr reproject the selection to coordinates it names
-``longitude`` and ``latitude``.
-"""
-
 
 @dataclass(frozen=True)
 class XarrayGrid(GridAxes):
@@ -279,7 +270,10 @@ def run_query(
         {
             "coords": geometry.wkt,
             "parameter-name": ",".join(names),
-            "crs": DATASET_CRS,
+            # pyproj tells EPSG:4326 from CRS84 by axis order, and xpublish-edr
+            # reprojects when the two differ. Both put longitude first in these
+            # grids, so the group's own code leaves the selection as it is.
+            "crs": grid.dataset.attrs["proj:code"],
             "method": "nearest",
         }
     )
@@ -329,10 +323,12 @@ def convert_area(
 ) -> CoverageValues:
     """Convert xpublish-edr's CoverageJSON of an area query into a grid.
 
-    xpublish-edr answers an area with the cells it keeps as points on
-    ``[t, pts]``. They are put back in the bounding box of the area, on
-    ``[t, y, x]``. A cell is kept when its centre is inside the area, as
-    the count decided: xpublish-edr also keeps a centre on the edge.
+    xpublish-edr answers an area as points on ``[t, pts]``, one per cell.
+    They go back on ``[t, y, x]`` in the bounding box of the area. The
+    window decides which cells count: those with their centre inside the
+    area. xpublish-edr also keeps centres on the edge, and it compares the
+    stored coordinates, which may be an ulp off the transform's centres.
+    Cells it returns outside the window are dropped.
 
     Parameters
     ----------
@@ -351,28 +347,21 @@ def convert_area(
     -------
     CoverageValues
         ``values`` with the grid of the bounding box.
-
-    Raises
-    ------
-    ProviderGenericError
-        When xpublish-edr answers a cell outside the bounding box.
     """
     axes = coverage["domain"]["axes"]
     rows = {int(row): i for i, row in enumerate(window.rows)}
     columns = {int(column): j for j, column in enumerate(window.columns)}
     cells = []
-    for x, y in zip(axes["x"]["values"], axes["y"]["values"], strict=True):
+    for k, (x, y) in enumerate(zip(axes["x"]["values"], axes["y"]["values"], strict=True)):
         cell = grid.find_cell(Point(x, y))
-        if cell is None or cell[0] not in rows or cell[1] not in columns:
-            raise ProviderGenericError(user_msg=f"xpublish-edr answered a cell at {x} {y}")
-        i, j = rows[cell[0]], columns[cell[1]]
-        cells.append((i, j))
+        if cell is not None and cell[0] in rows and cell[1] in columns:
+            cells.append((k, rows[cell[0]], columns[cell[1]]))
     shape = (len(values.times), len(rows), len(columns))
     blocks = {}
     for name, dtype in dtypes.items():
         points = _read_series(coverage["ranges"][name], dtype)
         block = np.full(shape, np.nan, dtype=points.dtype)
-        for k, (i, j) in enumerate(cells):
+        for k, i, j in cells:
             block[:, i, j] = points[:, k]
         blocks[name] = block
     return replace(values, places=[(*grid.encode_window(window), blocks)], keep=window.inside)

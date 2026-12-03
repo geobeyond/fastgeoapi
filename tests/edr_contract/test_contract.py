@@ -65,6 +65,20 @@ def test_a_point_returns_its_nearest_cell_series(contract):
     assert coverage["domain"]["axes"]["t"]["values"] == STEPS
 
 
+def test_a_group_declared_in_crs84_answers_a_point_as_in_epsg_4326(contract):
+    metadata = contract.grid / "zarr.json"
+    document = json.loads(metadata.read_text())
+    document["attributes"]["proj:code"] = "OGC:CRS84"
+    metadata.write_text(json.dumps(document))
+
+    coverage = _coverage(contract.client.get(POSITION, params={"coords": POINT}))
+
+    assert coverage["ranges"]["t2m"]["values"] == _series(2, 2)
+    x, y = find_cell_centre(2, 2)
+    assert coverage["domain"]["axes"]["x"]["values"] == [pytest.approx(x)]
+    assert coverage["domain"]["axes"]["y"]["values"] == [pytest.approx(y)]
+
+
 def test_a_multipoint_returns_one_series_per_point(contract):
     response = contract.client.get(
         POSITION, params={"coords": "MULTIPOINT((10.07 40.38),(10.41 40.02))"}
@@ -94,6 +108,27 @@ def test_an_area_returns_the_cells_whose_centre_is_inside(contract):
     ]
     assert coverage["ranges"]["t2m"]["values"] == expected
     assert coverage["ranges"]["t2m"]["shape"] == [3, 3, 3]
+
+
+def test_an_area_edge_on_a_stored_coordinate_keeps_the_counted_cells(contract):
+    # With arange, a stored coordinate may be an ulp off the centre the
+    # transform computes. Here the stored x of column 2 is just west of it.
+    metadata = contract.grid / "zarr.json"
+    document = json.loads(metadata.read_text())
+    document["attributes"].pop("spatial:transform")
+    metadata.write_text(json.dumps(document))
+    x = zarr.open_array(contract.grid / "x", mode="r+")
+    east = find_cell_centre(0, 2)[0] - 1e-9
+    x[2] = east
+    _, y = find_cell_centre(2, 0)
+    south, north = y - 0.04, y + 0.04
+    box = f"POLYGON((10 {south}, {east} {south}, {east} {north}, 10 {north}, 10 {south}))"
+
+    response = contract.client.get(AREA, params={"coords": box})
+
+    assert response.status_code == 200
+    axes = _coverage(response)["domain"]["axes"]
+    assert axes["x"]["values"] == pytest.approx([find_cell_centre(0, c)[0] for c in range(2)])
 
 
 @pytest.mark.parametrize(
