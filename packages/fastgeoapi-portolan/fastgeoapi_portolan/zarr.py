@@ -1,14 +1,16 @@
 """A Zarr store as a native EDR provider of fastgeoapi.
 
-The data is the collection's ``data`` asset of type
-``application/vnd.zarr`` and ``version=3``. Its ``cube:variables`` of type
-``data`` become the parameters, each with its label, unit and CF standard
-name. The grid has to be EPSG:4326, named by ``proj:code`` on the
-collection or the asset, or by the ``reference_system`` of the spatial
-dimensions. A sibling Icechunk asset is left aside. The store options
-follow the GeoParquet handler: an https URL of an S3 bucket becomes an
-``s3://`` URL with its region, and a ``custom-s3`` entry of
-``storage:schemes`` gives the endpoint.
+The handler takes the collection's ``data`` asset of type
+``application/vnd.zarr`` with ``version=3``, and turns each ``data``
+variable of ``cube:variables`` into a parameter with its label, unit and CF
+standard name. It serves grids in EPSG:4326 or CRS84. ``proj:code`` says
+which, on the collection or on the asset. Without it, the spatial
+dimensions do, and a dimension with no ``reference_system`` counts as 4326.
+An Icechunk asset next to the Zarr one is ignored. Store options work as
+for GeoParquet. An https URL of an S3 bucket becomes an ``s3://`` URL with
+its region. An ``s3://`` URL gets its region from an https alternate in the
+same bucket, and a ``custom-s3`` entry of ``storage:schemes`` gives the
+endpoint.
 """
 
 from __future__ import annotations
@@ -21,13 +23,18 @@ from fastgeoapi_portolan.catalog.locations import (
     is_local_from_remote,
     resolve,
 )
-from fastgeoapi_portolan.geoparquet import read_custom_s3_scheme, s3_from_https
+from fastgeoapi_portolan.geoparquet import (
+    read_custom_s3_scheme,
+    read_https_alternate_options,
+    s3_from_https,
+)
 from fastgeoapi_portolan.handlers import IngestOptions, ProviderMatch, Refusal
 from fastgeoapi_portolan.reader import Collection
 
 PROVIDER = "app.provider.geozarr.GeoZarrEdrProvider"
 ZARR = "application/vnd.zarr"
-EPSG_4326 = "EPSG:4326"
+GEOGRAPHIC_CODES = frozenset({"4326", "EPSG:4326", "OGC:CRS84"})
+"""Upper-case codes of the grids the provider can read, EPSG:4326 and CRS84."""
 _ICECHUNK = "icechunk"
 
 
@@ -62,7 +69,7 @@ def _is_data(asset: Any) -> bool:
 
 
 def _is_epsg_4326(code: Any) -> bool:
-    return str(code).strip().upper() in {"4326", EPSG_4326}
+    return str(code).strip().upper() in GEOGRAPHIC_CODES
 
 
 def _names_epsg_4326(collection: Collection, asset: Mapping[str, Any]) -> bool:
@@ -72,12 +79,12 @@ def _names_epsg_4326(collection: Collection, asset: Mapping[str, Any]) -> bool:
         if code is not None:
             return _is_epsg_4326(code)
     dimensions = document.get("cube:dimensions")
+    # In the datacube extension, a spatial dimension without a
+    # reference_system is in 4326.
     systems = [
-        dimension["reference_system"]
+        dimension.get("reference_system", 4326)
         for dimension in (dimensions.values() if isinstance(dimensions, Mapping) else ())
-        if isinstance(dimension, Mapping)
-        and dimension.get("type") == "spatial"
-        and dimension.get("reference_system") is not None
+        if isinstance(dimension, Mapping) and dimension.get("type") == "spatial"
     ]
     return bool(systems) and all(_is_epsg_4326(system) for system in systems)
 
@@ -201,6 +208,10 @@ async def zarr_provider(
     if icechunk is not None:
         choices[0] += f" (Icechunk asset {icechunk} left aside)"
     store_options: dict[str, Any] = {}
+    alternate = read_https_alternate_options(asset, data)
+    if alternate is not None:
+        store_options.update(alternate)
+        choices.append("data: s3 options from the https alternate")
     scheme = read_custom_s3_scheme(collection.document, data)
     if scheme is not None:
         store_options.update(scheme[1])
