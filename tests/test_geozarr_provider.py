@@ -37,8 +37,8 @@ def _provider(grid, **options) -> GeoZarrEdrProvider:
     )
 
 
-def _retrieve(provider: GeoZarrEdrProvider, point: str = POINT):
-    query = PositionQuery(
+def _build_query(point: str = POINT) -> PositionQuery:
+    return PositionQuery(
         coords=wkt.loads(point),
         parameter_names=(),
         datetime_=None,
@@ -47,7 +47,10 @@ def _retrieve(provider: GeoZarrEdrProvider, point: str = POINT):
         max_values=1_000,
         vendor_params={},
     )
-    return asyncio.run(provider.aretrieve_data(query))
+
+
+def _retrieve(provider: GeoZarrEdrProvider, point: str = POINT):
+    return asyncio.run(provider.aretrieve_data(_build_query(point)))
 
 
 def _change_attributes(grid, name: str = "", **attributes) -> None:
@@ -225,7 +228,7 @@ def test_a_versioned_grid_is_opened_again_after_its_ttl(grid, monkeypatch):
 
 
 def _read_version(provider: GeoZarrEdrProvider) -> str | None:
-    return asyncio.run(provider.aget_version(None))
+    return asyncio.run(provider.aget_version(_build_query()))
 
 
 def test_a_changed_parameter_definition_changes_the_version(grid):
