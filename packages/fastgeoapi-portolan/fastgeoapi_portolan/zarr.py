@@ -68,16 +68,16 @@ def _is_data(asset: Any) -> bool:
     return isinstance(roles, list) and "data" in roles
 
 
-def _is_epsg_4326(code: Any) -> bool:
+def _is_geographic(code: Any) -> bool:
     return str(code).strip().upper() in GEOGRAPHIC_CODES
 
 
-def _names_epsg_4326(collection: Collection, asset: Mapping[str, Any]) -> bool:
+def _names_geographic_grid(collection: Collection, asset: Mapping[str, Any]) -> bool:
     document: Mapping[str, Any] = collection.document
     for holder in (document, asset):
         code = holder.get("proj:code")
         if code is not None:
-            return _is_epsg_4326(code)
+            return _is_geographic(code)
     dimensions = document.get("cube:dimensions")
     # In the datacube extension, a spatial dimension without a
     # reference_system is in 4326.
@@ -86,7 +86,7 @@ def _names_epsg_4326(collection: Collection, asset: Mapping[str, Any]) -> bool:
         for dimension in (dimensions.values() if isinstance(dimensions, Mapping) else ())
         if isinstance(dimension, Mapping) and dimension.get("type") == "spatial"
     ]
-    return bool(systems) and all(_is_epsg_4326(system) for system in systems)
+    return bool(systems) and all(_is_geographic(system) for system in systems)
 
 
 def _text(value: Any) -> str | None:
@@ -98,10 +98,11 @@ def _read_parameters(
 ) -> tuple[dict[str, dict[str, str]], list[str]] | Refusal:
     """Read the EDR parameters from the ``data`` variables of ``cube:variables``.
 
-    The provider reads all parameters on the same time, y and x axes, so a
-    variable becomes a parameter only if it has three dimensions. Of those,
-    the ones ``cube:dimensions`` describes must be a temporal one and two
-    spatial ones. The first such variable fixes the axes. Any other ``data``
+    The provider reads all parameters on the same axes, taken in the order
+    time, y, x, so a variable becomes a parameter only if it has three
+    dimensions in that order. ``cube:dimensions`` may describe each of them:
+    the first must then be temporal, the other two spatial, with ``axis``
+    y before x. The first such variable fixes the axes. Any other ``data``
     variable, a 2D mask for instance, is skipped. The label is the
     variable's ``description``, or its name. The ``unit`` comes along, and
     so does ``cf:standard_name`` when set.
@@ -120,8 +121,8 @@ def _read_parameters(
     """
     variables = document.get("cube:variables")
     dimensions = document.get("cube:dimensions")
-    kinds = {
-        str(name): dimension.get("type")
+    described = {
+        str(name): dimension
         for name, dimension in (dimensions.items() if isinstance(dimensions, Mapping) else ())
         if isinstance(dimension, Mapping)
     }
@@ -133,7 +134,7 @@ def _read_parameters(
             continue
         named = variable.get("dimensions")
         on = [str(axis) for axis in named] if isinstance(named, list) else []
-        if not _is_on_time_and_space(on, kinds) or (axes is not None and on != axes):
+        if not _is_on_time_y_x(on, described) or (axes is not None and on != axes):
             left_aside.append(str(name))
             continue
         axes = on
@@ -150,14 +151,19 @@ def _read_parameters(
     return parameters, left_aside
 
 
-def _is_on_time_and_space(axes: list[str], kinds: Mapping[str, Any]) -> bool:
-    described = [kinds[axis] for axis in axes if kinds.get(axis)]
-    return (
-        len(axes) == 3
-        and set(described) <= {"temporal", "spatial"}
-        and described.count("temporal") <= 1
-        and described.count("spatial") <= 2
-    )
+def _is_on_time_y_x(axes: list[str], described: Mapping[str, Mapping[str, Any]]) -> bool:
+    if len(axes) != 3:
+        return False
+    # Each position wants a dimension type and an ``axis``. A dimension
+    # that cube:dimensions leaves out, or a field it leaves out, passes.
+    expected = (("temporal", None), ("spatial", "y"), ("spatial", "x"))
+    for axis, (kind, direction) in zip(axes, expected, strict=True):
+        dimension = described.get(axis, {})
+        if dimension.get("type", kind) != kind:
+            return False
+        if direction is not None and dimension.get("axis", direction) != direction:
+            return False
+    return True
 
 
 def _find_icechunk(assets: Mapping[str, Any], zarr_key: str) -> str | None:
@@ -204,7 +210,7 @@ async def zarr_provider(
     ProviderMatch or Refusal or None
         The provider definition and the choices behind it. A refusal for a
         multiscales store, a Zarr version other than 3, a grid outside
-        EPSG:4326, a variable without a unit, or local data in a remote
+        EPSG:4326 and CRS84, a variable without a unit, or local data in a remote
         catalog. None when the collection has no Zarr asset.
     """
     assets = collection.document.get("assets")
@@ -225,8 +231,8 @@ async def zarr_provider(
         return Refusal(
             f"Zarr {f'version {version}' if version else 'without a version'} is not served"
         )
-    if not _names_epsg_4326(collection, asset):
-        return Refusal("only EPSG:4326 grids are served")
+    if not _names_geographic_grid(collection, asset):
+        return Refusal("only EPSG:4326 or CRS84 grids are served")
     read = _read_parameters(collection.document)
     if isinstance(read, Refusal):
         return read
