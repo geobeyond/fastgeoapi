@@ -15,6 +15,8 @@ from typing import Any
 
 from pygeoapi import plugin as pygeoapi_plugin
 from pygeoapi.provider.base import BaseProvider, ProviderGenericError, ProviderTypeError
+from pyproj import CRS
+from pyproj.exceptions import CRSError
 from typing_extensions import get_protocol_members
 
 from app.interfaces.ogc import OGC_CRS_CRS84
@@ -89,10 +91,10 @@ def validate_edr_provider_or_problem(config: dict[str, Any]) -> tuple[str, str] 
     The route answers ``position`` and ``area`` queries, in the encodings of
     :class:`~app.interfaces.providers.EdrFormat`. A provider declares at
     least one query type and one format, offers no other query type, lists
-    CRS84 among its CRSs and has its default CRS among them. A provider that does not load is
-    left out, and so is a definition that still holds a ``${VAR}``: it is
-    built to read its capabilities, which it can do once the variable is
-    resolved.
+    CRS84 among its CRSs, has its default CRS among them and offers only CRSs
+    pyproj can read. A provider that does not load is left out, and so is a
+    definition that still holds a ``${VAR}``: it is built to read its
+    capabilities, which it can do once the variable is resolved.
 
     Parameters
     ----------
@@ -133,6 +135,11 @@ def validate_edr_provider_or_problem(config: dict[str, Any]) -> tuple[str, str] 
         if capabilities.default_crs not in capabilities.crs:
             default = capabilities.default_crs
             return where, f"{cls} answers by default in {default}, which is not among its CRSs"
+        for crs in capabilities.crs:
+            try:
+                CRS.from_user_input(crs)
+            except CRSError:
+                return where, f"{cls} offers {crs}, which is not a CRS pyproj can read"
     return None
 
 

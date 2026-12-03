@@ -19,6 +19,7 @@ from tests.test_tiles_async_route import _collection, _config
 
 CRS84 = "http://www.opengis.net/def/crs/OGC/1.3/CRS84"
 WEB_MERCATOR = "http://www.opengis.net/def/crs/EPSG/0/3857"
+UNKNOWN_CRS = "http://www.opengis.net/def/crs/EPSG/0/999999"
 
 
 class NoVersion(BaseProvider):
@@ -98,6 +99,12 @@ class WithoutCrs84(Complete):
     """A native EDR provider that does not offer CRS84."""
 
     capabilities = _build_capabilities_property(crs=(WEB_MERCATOR,), default_crs=WEB_MERCATOR)
+
+
+class UnreadableCrs(Complete):
+    """A native EDR provider that offers a CRS pyproj cannot read."""
+
+    capabilities = _build_capabilities_property(crs=(CRS84, UNKNOWN_CRS))
 
 
 class PlainFormat(Complete):
@@ -226,3 +233,10 @@ def test_a_definition_with_an_unresolved_variable_is_not_built():
 
     assert validate_edr_contract_or_problem(config) is None
     assert validate_edr_provider_or_problem(config) is None
+
+
+def test_every_crs_must_be_readable_by_pyproj():
+    with _refusal() as error:
+        _normalize("tests.test_edr_contract.UnreadableCrs")
+
+    assert UNKNOWN_CRS in str(error.value)
