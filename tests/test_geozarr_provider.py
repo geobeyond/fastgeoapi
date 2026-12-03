@@ -1,7 +1,9 @@
 """The GeoZarr EDR provider: the grids it refuses, and the ones it reads another way."""
 
 import asyncio
+import base64
 import json
+import struct
 import threading
 
 import numpy as np
@@ -9,11 +11,14 @@ import pytest
 import zarr
 from pygeoapi.provider.base import ProviderGenericError
 from shapely import wkt
+from zarr.abc.store import RangeByteRequest
 from zarr.core.array import AsyncArray
+from zarr.core.buffer import default_buffer_prototype
+from zarr.storage import MemoryStore
 
 from app.interfaces.providers import PositionQuery, RetrievedData
 from app.provider import geozarr
-from app.provider.geozarr import GeoZarrEdrProvider
+from app.provider.geozarr import GeoZarrEdrProvider, LimitedStore
 from tests.zarr_fixtures import compute_value, find_cell_centre, write_grid
 
 CRS84 = "http://www.opengis.net/def/crs/OGC/1.3/CRS84"
@@ -110,6 +115,15 @@ def test_a_numeric_fill_value_is_null_and_a_text_one_is_ignored(grid):
     assert None not in values
 
 
+def test_a_base64_fill_value_written_by_xarray_is_null(grid):
+    fill = base64.standard_b64encode(struct.pack("<d", compute_value(1, 2, 2))).decode()
+    _change_attributes(grid, "t2m", _FillValue=fill)
+
+    values = json.loads(_retrieve(_provider(grid)).content)["ranges"]["t2m"]["values"]
+
+    assert values == [compute_value(0, 2, 2), None, compute_value(2, 2, 2)]
+
+
 @pytest.mark.parametrize(
     "options",
     [
@@ -192,17 +206,19 @@ def test_an_unversioned_grid_is_opened_again_after_its_ttl(grid, monkeypatch):
     assert len(opened) == 2
 
 
-def test_a_versioned_grid_is_opened_again_only_when_its_version_changes(grid, monkeypatch):
+def test_a_versioned_grid_is_opened_again_after_its_ttl(grid, monkeypatch):
     clock = [1000.0]
     monkeypatch.setattr(geozarr, "monotonic", lambda: clock[0])
     provider = _provider(grid, metadata_ttl_seconds=300)
     opened = _count_opens(provider, monkeypatch)
 
     _retrieve(provider)
-    clock[0] += 10_000
+    clock[0] += 300
     _retrieve(provider)
-
     assert len(opened) == 1
+    clock[0] += 1
+    _retrieve(provider)
+    assert len(opened) == 2
 
 
 @pytest.mark.parametrize("options", [{"max_concurrent_reads": 0}, {"metadata_ttl_seconds": -1}])
@@ -230,3 +246,37 @@ def test_points_select_only_their_cells_at_each_step(tmp_path, monkeypatch):
 
     assert isinstance(retrieved, RetrievedData)
     assert shapes == [(3, 2)]
+
+
+class SlowStore(MemoryStore):
+    """A memory store that counts the reads under way at once."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.in_flight = 0
+        self.peak = 0
+
+    async def get(self, key, prototype=None, byte_range=None):
+        self.in_flight += 1
+        self.peak = max(self.peak, self.in_flight)
+        try:
+            await asyncio.sleep(0.01)
+            return await super().get(key, prototype, byte_range)
+        finally:
+            self.in_flight -= 1
+
+
+def test_each_range_of_one_key_waits_for_the_semaphore():
+    async def read_ranges() -> int:
+        store = SlowStore()
+        await store.set("shard", default_buffer_prototype().buffer.from_bytes(bytes(1000)))
+        semaphore = asyncio.Semaphore(2)
+        limited = LimitedStore(store, lambda: semaphore)
+        ranges = [RangeByteRequest(start, start + 1) for start in range(0, 1000, 50)]
+        async for _ in limited.get_ranges(
+            "shard", ranges, prototype=default_buffer_prototype(), max_gap_bytes=0
+        ):
+            pass
+        return store.peak
+
+    assert asyncio.run(read_ranges()) == 2

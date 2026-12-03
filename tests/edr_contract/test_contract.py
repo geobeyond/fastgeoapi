@@ -5,7 +5,6 @@ and three daily steps from 2026-01-01.
 """
 
 import json
-from datetime import UTC, datetime, timedelta
 
 import numpy as np
 import pytest
@@ -47,7 +46,10 @@ def _chunk_reads(counting) -> list[str]:
 
 
 def _rewrite_root_metadata(grid) -> None:
-    metadata = grid / "zarr.json"
+    _rewrite_metadata(grid / "zarr.json")
+
+
+def _rewrite_metadata(metadata) -> None:
     document = json.loads(metadata.read_text())
     document["attributes"]["history"] = "rewritten while the data was read"
     metadata.write_text(json.dumps(document))
@@ -214,20 +216,22 @@ def test_the_area_limit_counts_the_cells_of_the_bounding_box(contract):
     assert retrieved == DataTooLarge(values=27, limit=26)
 
 
-def test_the_version_is_the_etag_of_zarr_json(contract):
+def test_the_version_follows_the_metadata_of_the_group_and_its_parameters(contract):
     query = contract.build_query("position", POINT)
-    stat = (contract.grid / "zarr.json").stat()
-    modified = datetime(1970, 1, 1, tzinfo=UTC) + timedelta(microseconds=stat.st_mtime_ns // 1000)
 
     retrieved = contract.retrieve(query)
     response = contract.client.get(POSITION, params={"coords": POINT})
 
     assert isinstance(retrieved, RetrievedData)
-    assert retrieved.version == f"{stat.st_size}:{modified.isoformat()}"
+    assert retrieved.version is not None
     assert contract.get_version(query) == retrieved.version
     assert "etag" in response.headers
+    # An append without consolidated metadata rewrites only the array's zarr.json.
+    _rewrite_metadata(contract.grid / "t2m" / "zarr.json")
+    after_append = contract.get_version(query)
+    assert after_append != retrieved.version
     _rewrite_root_metadata(contract.grid)
-    assert contract.get_version(query) != retrieved.version
+    assert contract.get_version(query) != after_append
 
 
 def test_data_changed_during_the_read_drop_the_version(contract):

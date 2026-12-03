@@ -9,9 +9,13 @@ CF ``units`` and ``calendar``. Answers are CoverageJSON.
 from __future__ import annotations
 
 import asyncio
+import base64
+import binascii
+import hashlib
 import json
 import math
 import re
+import struct
 import weakref
 from collections.abc import AsyncIterator, Callable, Mapping, Sequence
 from dataclasses import dataclass
@@ -30,6 +34,7 @@ from pygeoapi.provider.base import (
 )
 from pygeoapi.provider.base_edr import BaseEDRProvider
 from shapely.geometry import MultiPoint, Point
+from zarr.abc.store import Store
 from zarr.api.asynchronous import open_group
 from zarr.storage import ObjectStore as ZarrObjectStore
 from zarr.storage import WrapperStore
@@ -59,7 +64,7 @@ SYNC_MAX_VALUES = 1_000_000
 MAX_CONCURRENT_READS = 8
 """The most reads of the store under way at once, by default."""
 METADATA_TTL_SECONDS = 300
-"""How long the grid of a store without a version is kept, by default."""
+"""How long an opened grid is kept, by default."""
 
 _UNITS = re.compile(r"^\s*(days|hours|minutes|seconds)\s+since\s+(.+?)\s*$")
 _REFERENCING = [
@@ -303,8 +308,12 @@ class ZarrEdrMixin[GridT: GridAxes](AsyncProviderMixin, StorageBackedMixin):
 
     ``data`` names the folder or the bucket prefix of the group. The
     capabilities come from ``options`` alone, so the start-up checks never
-    read the data. The group is opened on the first query and opened again
-    when its ``zarr.json`` changes. A provider pairs this mixin with
+    read the data. The group is opened on the first query, and opened again
+    when its version changes or its time to live runs out. The version
+    follows the ``zarr.json`` of the group and of each configured
+    parameter, so an append rewrites it even without consolidated metadata.
+    A chunk rewritten in place changes no ``zarr.json``: a writer that does
+    so rewrites the group's ``zarr.json`` too. A provider pairs this mixin with
     ``BaseEDRProvider`` and opens and reads the group its own way, in
     :meth:`_aread_grid` and :meth:`_aread_values`.
 
@@ -322,8 +331,8 @@ class ZarrEdrMixin[GridT: GridAxes](AsyncProviderMixin, StorageBackedMixin):
     ``options.max_values`` is the provider's limit on the values of one
     answer. ``options.max_concurrent_reads`` caps the reads of the store
     under way at once on one event loop (8 by default), and
-    ``options.metadata_ttl_seconds`` is how long the opened group of a
-    store without a version is kept (300 by default).
+    ``options.metadata_ttl_seconds`` is how long an opened group is kept
+    (300 by default).
     """
 
     THREAD_SAFE: ClassVar[bool] = True
@@ -438,7 +447,10 @@ class ZarrEdrMixin[GridT: GridAxes](AsyncProviderMixin, StorageBackedMixin):
         return self._fields
 
     async def aget_version(self, query: EdrQuery) -> str | None:
-        """Get the version of the group's ``zarr.json``, without reading any array.
+        """Get the version of the group's metadata, without reading any chunk.
+
+        The ``zarr.json`` of the group and of each configured parameter are
+        read with one request each, all at once.
 
         Parameters
         ----------
@@ -448,8 +460,9 @@ class ZarrEdrMixin[GridT: GridAxes](AsyncProviderMixin, StorageBackedMixin):
         Returns
         -------
         str or None
-            The ETag of a remote ``zarr.json``, None when the server sends
-            none, or the size and the modification time of a local one.
+            A digest of the ETags of remote files, or of the size and the
+            modification time of local ones. None when a server sends no
+            ETag for one of them.
         """
         return await self._aread_version()
 
@@ -604,21 +617,34 @@ class ZarrEdrMixin[GridT: GridAxes](AsyncProviderMixin, StorageBackedMixin):
         raise NotImplementedError
 
     async def _aread_version(self) -> str | None:
-        meta = await self.store.ahead(METADATA_KEY)
-        if is_remote(self._captured_provider_def()["data"]):
-            # A server that sends no ETag gives no version: its size alone
-            # would not tell a rewritten group from the old one.
-            return meta.etag
-        modified = meta.last_modified.isoformat() if meta.last_modified is not None else ""
-        return f"{meta.size}:{modified}"
+        keys = [METADATA_KEY, *(f"{p.name}/{METADATA_KEY}" for p in self._parameters)]
+        metas = await asyncio.gather(*(self._ahead_or_none(key) for key in keys))
+        remote = is_remote(self._captured_provider_def()["data"])
+        parts = []
+        for key, meta in zip(keys, metas, strict=True):
+            if meta is None:
+                # A missing parameter is refused when the group is opened.
+                parts.append(f"{key}:missing")
+            elif remote:
+                # A server that sends no ETag gives no version: its size alone
+                # would not tell a rewritten file from the old one.
+                if meta.etag is None:
+                    return None
+                parts.append(f"{key}:{meta.etag}")
+            else:
+                modified = meta.last_modified.isoformat() if meta.last_modified else ""
+                parts.append(f"{key}:{meta.size}:{modified}")
+        return hashlib.sha256("\n".join(parts).encode()).hexdigest()
+
+    async def _ahead_or_none(self, key: str) -> Any:
+        try:
+            return await self.store.ahead(key)
+        except FileNotFoundError:
+            return None
 
     async def _aopen_grid(self, version: str | None) -> GridT:
         grid = self._grid
-        expired = (
-            grid is not None
-            and grid.version is None
-            and monotonic() - grid.opened_at > self._metadata_ttl
-        )
+        expired = grid is not None and monotonic() - grid.opened_at > self._metadata_ttl
         if grid is None or grid.version != version or expired:
             grid = await self._aread_grid(version)
             self._grid = grid
@@ -1111,8 +1137,10 @@ class CfDecoding:
 def read_cf_decoding(array: Any) -> CfDecoding:
     """Read the CF fill values and packing of an array.
 
-    A fill value that is not a number is left out: xarray writes the NaN
-    fill of a float array as base64 text, and NaN is missing already.
+    xarray keeps the fill value of a float array as base64 text, the bytes
+    of a little-endian float64. This function reads it back. NaN fills are
+    dropped, because NaN counts as missing anyway, and other text is
+    ignored.
 
     Parameters
     ----------
@@ -1135,8 +1163,9 @@ def read_cf_decoding(array: Any) -> CfDecoding:
     for name in ("_FillValue", "missing_value"):
         value = attributes.get(name)
         for item in value if isinstance(value, list) else [value]:
-            if _is_number(item):
-                fills.append(float(item))
+            fill = _read_fill_value(item)
+            if fill is not None and not math.isnan(fill):
+                fills.append(fill)
     packing = {}
     for name in ("scale_factor", "add_offset"):
         value = attributes.get(name)
@@ -1144,6 +1173,19 @@ def read_cf_decoding(array: Any) -> CfDecoding:
             raise ProviderGenericError(user_msg=f"the {name} of {array.basename} is {value!r}")
         packing[name] = None if value is None else float(value)
     return CfDecoding(fills=tuple(fills), **packing)
+
+
+def _read_fill_value(value: Any) -> float | None:
+    if _is_number(value):
+        return float(value)
+    if isinstance(value, str):
+        try:
+            packed = base64.b64decode(value, validate=True)
+        except binascii.Error:
+            return None
+        if len(packed) == 8:
+            return struct.unpack("<d", packed)[0]
+    return None
 
 
 def _is_number(value: Any) -> bool:
@@ -1326,7 +1368,12 @@ class LimitedStore(WrapperStore):
             return await super().get_partial_values(prototype, key_ranges)
 
     async def get_ranges(self, key: str, byte_ranges: Any, **kwargs: Any) -> AsyncIterator[Any]:
-        """Read ranges of one key once the semaphore lets it.
+        """Read ranges of one key, each merged range once the semaphore lets it.
+
+        The ranges are merged and read through :meth:`get`, as the base
+        ``Store`` does, so that every read counts against the semaphore. The
+        wrapped store's own ``get_ranges`` would run up to ``max_concurrency``
+        reads at once.
 
         Parameters
         ----------
@@ -1340,8 +1387,7 @@ class LimitedStore(WrapperStore):
         Yields
         ------
         Sequence of tuple of (int, Buffer or None)
-            The batches of ranges, as the wrapped store yields them.
+            The batches of ranges, in the order the reads complete.
         """
-        async with self._get_semaphore():
-            async for batch in super().get_ranges(key, byte_ranges, **kwargs):
-                yield batch
+        async for batch in Store.get_ranges(self, key, byte_ranges, **kwargs):
+            yield batch
