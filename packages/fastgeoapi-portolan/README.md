@@ -1,10 +1,10 @@
 # fastgeoapi-portolan
 
 Reads a [Portolan](https://github.com/portolan-sdi) catalog and writes the
-pygeoapi resources that serve its GeoParquet and PMTiles collections with
-[fastgeoapi](https://github.com/geobeyond/fastgeoapi). It prints them, or
-merges them into an existing configuration and runs again when the catalog
-changes.
+pygeoapi resources that serve its GeoParquet, PMTiles and Zarr
+collections with [fastgeoapi](https://github.com/geobeyond/fastgeoapi). It
+prints them, or merges them into an existing configuration and runs again
+when the catalog changes.
 
 It supports Python 3.11 and later, and comes with two commands that share
 options, messages and exit codes.
