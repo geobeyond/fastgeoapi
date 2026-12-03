@@ -799,10 +799,13 @@ def _publish_edr_parameters(
 ) -> None:
     """Replace the parameters of one query operation with those the route applies.
 
+    The 200 response lists the media type of each format the provider
+    offers, with the CoverageJSON schema of OGC API - EDR.
+
     Parameters
     ----------
     operation
-        The operation of the query; changed in place.
+        The operation of the query, changed in place.
     query_type
         The query type of the path.
     capabilities
@@ -868,8 +871,10 @@ def _publish_edr_parameters(
         operation.description = f"{operation.description} {note}" if operation.description else note
     success_response = (operation.responses or {}).get("200")
     if isinstance(success_response, Response):
+        schema = Reference(ref=f"{OPENAPI_YAML['oaedr']}/schemas/coverageJSON.yaml")
         success_response.content = {
-            EdrFormat(format_).media_type: MediaType() for format_ in capabilities.formats
+            EdrFormat(format_).media_type: MediaType(media_type_schema=schema)
+            for format_ in capabilities.formats
         }
 
 

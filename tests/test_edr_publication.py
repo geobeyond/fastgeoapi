@@ -112,6 +112,16 @@ def test_crs_and_f_are_enums_with_their_defaults(document, path):
 
 
 @pytest.mark.parametrize("path", [POSITION, AREA])
+def test_the_answer_keeps_the_coveragejson_schema(document, path):
+    content = document["paths"][path]["get"]["responses"]["200"]["content"]
+
+    assert list(content) == ["application/prs.coverage+json"]
+    assert content["application/prs.coverage+json"]["schema"]["$ref"].endswith(
+        "/schemas/coverageJSON.yaml"
+    )
+
+
+@pytest.mark.parametrize("path", [POSITION, AREA])
 def test_z_is_not_published_without_a_vertical_axis(document, path):
     operation = document["paths"][path]["get"]
     refs = [p.get("$ref", "") for p in operation["parameters"]]
