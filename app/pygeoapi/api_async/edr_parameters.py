@@ -335,4 +335,8 @@ def _is_outside_extent(coords: Any, extents: dict[str, Any]) -> bool:
     crs = spatial.get("crs") or OGC_CRS_CRS84
     if crs.lower() not in (OGC_CRS_CRS84.lower(), OGC_CRS_CRS84H.lower()):
         horizontal = transform_bbox(horizontal, crs, OGC_CRS_CRS84, always_xy=True)
-    return not coords.intersects(box(*horizontal))
+    west, south, east, north = horizontal
+    # A west edge east of the east one crosses the antimeridian (RFC 7946,
+    # section 5.2), so the extent is the two boxes on either side of it.
+    spans = [(west, east)] if west <= east else [(west, 180.0), (-180.0, east)]
+    return not any(coords.intersects(box(start, south, end, north)) for start, end in spans)
