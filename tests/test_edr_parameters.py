@@ -131,6 +131,14 @@ def test_a_bbox_with_heights_is_read_without_them():
     assert isinstance(_parse(extents=extents, coords="POINT(10 40)"), PositionQuery)
 
 
+def test_an_extent_across_the_antimeridian_holds_both_sides():
+    extents = {"spatial": {"bbox": [170, -10, -170, 10], "crs": CRS84}}
+
+    assert isinstance(_parse(extents=extents, coords="POINT(175 0)"), PositionQuery)
+    assert isinstance(_parse(extents=extents, coords="POINT(-175 0)"), PositionQuery)
+    assert isinstance(_parse(extents=extents, coords="POINT(0 0)"), EdrOutsideExtent)
+
+
 def test_an_extent_in_another_crs_is_reprojected():
     # About -10..30 east and 30..60 north, in Web Mercator.
     extents = {
