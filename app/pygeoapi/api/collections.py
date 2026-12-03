@@ -296,8 +296,8 @@ def _describe_edr_parameter(parameter: EdrParameter) -> dict:
     """
     # The shape pygeoapi writes, which its HTML template reads: labels by language.
     observed: dict = {"label": {"en": parameter.label}}
-    if parameter.standard_name:
-        observed["id"] = parameter.standard_name
+    if parameter.observed_property_id:
+        observed["id"] = parameter.observed_property_id
     if parameter.description:
         observed["description"] = {"en": parameter.description}
     described: dict = {

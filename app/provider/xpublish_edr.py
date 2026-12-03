@@ -169,8 +169,6 @@ class XpublishEdrProvider(ZarrEdrMixin[XarrayGrid], BaseEDRProvider):
             collection=isinstance(query.coords, MultiPoint),
             times=grid.encode_times(steps),
             parameters=self.describe_parameters(names),
-            # xarray reads the CF fill values as NaN already.
-            fills=dict.fromkeys(names, ()),
             places=[],
             keep=None,
         )

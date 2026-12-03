@@ -4,10 +4,12 @@ import asyncio
 import json
 import threading
 
+import numpy as np
 import pytest
 import zarr
 from pygeoapi.provider.base import ProviderGenericError
 from shapely import wkt
+from zarr.core.array import AsyncArray
 
 from app.interfaces.providers import PositionQuery, RetrievedData
 from app.provider import geozarr
@@ -65,6 +67,7 @@ def grid(tmp_path):
         ("", {"spatial:transform": [0.1, 0.01, 10.0, 0.0, -0.1, 40.4]}, "not a regular grid"),
         ("t", {"calendar": "noleap"}, "noleap calendar"),
         ("t", {"units": "months since 2026-01-01"}, "units"),
+        ("t2m", {"scale_factor": "0.01"}, "scale_factor of t2m"),
     ],
 )
 def test_a_grid_it_cannot_read_is_refused_on_the_first_query(grid, name, attributes, message):
@@ -206,3 +209,24 @@ def test_a_versioned_grid_is_opened_again_only_when_its_version_changes(grid, mo
 def test_read_options_it_cannot_use_are_refused(grid, options):
     with pytest.raises(ValueError):
         _provider(grid, **options)
+
+
+def test_points_select_only_their_cells_at_each_step(tmp_path, monkeypatch):
+    grid = write_grid(tmp_path / "grid.zarr", cell_chunks=(1, 1))
+    shapes = []
+    for method in ("get_orthogonal_selection", "get_coordinate_selection"):
+        original = getattr(AsyncArray, method)
+
+        async def recording(self, *args, _original=original, **kwargs):
+            selected = await _original(self, *args, **kwargs)
+            shapes.append(np.asarray(selected).shape)
+            return selected
+
+        monkeypatch.setattr(AsyncArray, method, recording)
+    # Three points in two cells, at opposite corners of the grid.
+    points = "MULTIPOINT((10.07 40.38),(10.41 40.02),(10.08 40.37))"
+
+    retrieved = _retrieve(_provider(grid), points)
+
+    assert isinstance(retrieved, RetrievedData)
+    assert shapes == [(3, 2)]

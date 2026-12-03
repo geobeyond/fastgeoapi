@@ -84,11 +84,12 @@ def validate_edr_contract_or_problem(config: dict[str, Any]) -> tuple[str, str] 
 
 
 def validate_edr_provider_or_problem(config: dict[str, Any]) -> tuple[str, str] | None:
-    """Validate the capabilities of every native EDR provider against this phase.
+    """Validate the capabilities of every native EDR provider against what the route serves.
 
-    The query types are ``position`` and ``area``, the formats are
-    :class:`~app.interfaces.providers.EdrFormat` members, CRS84 is among the
-    CRSs and the default CRS is one of them. A provider that does not load is
+    The route answers ``position`` and ``area`` queries, in the encodings of
+    :class:`~app.interfaces.providers.EdrFormat`. A provider declares at
+    least one query type and one format, offers no other query type, lists
+    CRS84 among its CRSs and has its default CRS among them. A provider that does not load is
     left out, and so is a definition that still holds a ``${VAR}``: it is
     built to read its capabilities, which it can do once the variable is
     resolved.
@@ -115,6 +116,9 @@ def validate_edr_provider_or_problem(config: dict[str, Any]) -> tuple[str, str] 
         capabilities = getattr(provider, "capabilities", None)
         if not isinstance(capabilities, EdrCapabilities):
             continue
+        for field in ("query_types", "formats"):
+            if not getattr(capabilities, field):
+                return where, f"{cls} declares no {field}"
         for query_type in capabilities.query_types:
             if query_type not in _QUERY_TYPES:
                 return (

@@ -6,6 +6,7 @@ import pytest
 from starlette.testclient import TestClient
 
 from app.config.app import ProdConfig
+from app.interfaces.providers import EdrLimits
 from app.pygeoapi.api_async.caching import HttpCache
 from app.pygeoapi.edr_limits import clamp_edr_limit
 from app.pygeoapi.factory import build_openapi, build_pygeoapi_subapp
@@ -129,8 +130,6 @@ def test_the_server_cap_lowers_the_provider_limit():
 
 
 def test_clamp_edr_limit_takes_the_smaller():
-    from app.interfaces.providers import EdrLimits
-
     assert clamp_edr_limit(EdrLimits(max_values=None), 10) == 10
     assert clamp_edr_limit(EdrLimits(max_values=100), 10) == 10
     assert clamp_edr_limit(EdrLimits(max_values=5), 10) == 5
