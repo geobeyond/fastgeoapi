@@ -97,6 +97,18 @@ async def test_only_data_variables_become_parameters():
 
 
 @pytest.mark.asyncio
+async def test_a_variable_off_the_time_and_space_axes_is_skipped():
+    mask = {"type": "data", "description": "Land mask", "dimensions": ["y", "x"]}
+    document = _document(**{"cube:variables": {"t2m": T2M, "land_mask": mask}})
+
+    provided = await zarr_provider(_collection(document), IngestOptions())
+
+    assert isinstance(provided, ProviderMatch)
+    assert list(provided.provider["options"]["parameters"]) == ["t2m"]
+    assert "parameters: land_mask skipped, not on the time, y and x axes" in provided.choices
+
+
+@pytest.mark.asyncio
 async def test_a_variable_without_a_unit_is_refused_by_name():
     variables = {"t2m": {k: v for k, v in T2M.items() if k != "unit"}}
 

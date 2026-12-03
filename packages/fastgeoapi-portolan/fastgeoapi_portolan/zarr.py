@@ -93,12 +93,18 @@ def _text(value: Any) -> str | None:
     return value.strip() if isinstance(value, str) and value.strip() else None
 
 
-def _read_parameters(document: Mapping[str, Any]) -> dict[str, dict[str, str]] | Refusal:
+def _read_parameters(
+    document: Mapping[str, Any],
+) -> tuple[dict[str, dict[str, str]], list[str]] | Refusal:
     """Read the EDR parameters from the ``data`` variables of ``cube:variables``.
 
-    A parameter takes the variable's ``description`` as its label, or its
-    name when it has none, its ``unit``, and its ``cf:standard_name`` when
-    there is one.
+    The provider reads all parameters on the same time, y and x axes, so a
+    variable becomes a parameter only if it has three dimensions. Of those,
+    the ones ``cube:dimensions`` describes must be a temporal one and two
+    spatial ones. The first such variable fixes the axes. Any other ``data``
+    variable, a 2D mask for instance, is skipped. The label is the
+    variable's ``description``, or its name. The ``unit`` comes along, and
+    so does ``cf:standard_name`` when set.
 
     Parameters
     ----------
@@ -107,15 +113,30 @@ def _read_parameters(document: Mapping[str, Any]) -> dict[str, dict[str, str]] |
 
     Returns
     -------
-    dict or Refusal
-        The options of each parameter, by variable name. A refusal when a
-        ``data`` variable has no unit or when there is no ``data`` variable.
+    tuple of (dict, list of str) or Refusal
+        The options of each parameter by variable name, and the names of the
+        variables skipped. A refusal if a parameter has no unit, or if no
+        ``data`` variable is on time, y and x.
     """
     variables = document.get("cube:variables")
+    dimensions = document.get("cube:dimensions")
+    kinds = {
+        str(name): dimension.get("type")
+        for name, dimension in (dimensions.items() if isinstance(dimensions, Mapping) else ())
+        if isinstance(dimension, Mapping)
+    }
     parameters: dict[str, dict[str, str]] = {}
+    left_aside: list[str] = []
+    axes: list[str] | None = None
     for name, variable in variables.items() if isinstance(variables, Mapping) else ():
         if not isinstance(variable, Mapping) or variable.get("type") != "data":
             continue
+        named = variable.get("dimensions")
+        on = [str(axis) for axis in named] if isinstance(named, list) else []
+        if not _is_on_time_and_space(on, kinds) or (axes is not None and on != axes):
+            left_aside.append(str(name))
+            continue
+        axes = on
         unit = _text(variable.get("unit"))
         if unit is None:
             return Refusal(f"the variable {name} has no unit")
@@ -125,8 +146,18 @@ def _read_parameters(document: Mapping[str, Any]) -> dict[str, dict[str, str]] |
             parameter["standard_name"] = standard_name
         parameters[str(name)] = parameter
     if not parameters:
-        return Refusal("cube:variables has no variable of type data")
-    return parameters
+        return Refusal("cube:variables has no variable of type data on time, y and x")
+    return parameters, left_aside
+
+
+def _is_on_time_and_space(axes: list[str], kinds: Mapping[str, Any]) -> bool:
+    described = [kinds[axis] for axis in axes if kinds.get(axis)]
+    return (
+        len(axes) == 3
+        and set(described) <= {"temporal", "spatial"}
+        and described.count("temporal") <= 1
+        and described.count("spatial") <= 2
+    )
 
 
 def _find_icechunk(assets: Mapping[str, Any], zarr_key: str) -> str | None:
@@ -196,9 +227,10 @@ async def zarr_provider(
         )
     if not _names_epsg_4326(collection, asset):
         return Refusal("only EPSG:4326 grids are served")
-    parameters = _read_parameters(collection.document)
-    if isinstance(parameters, Refusal):
-        return parameters
+    read = _read_parameters(collection.document)
+    if isinstance(read, Refusal):
+        return read
+    parameters, left_aside = read
 
     data = resolve(collection.href, asset["href"])
     if is_local_from_remote(collection.href, data):
@@ -223,6 +255,9 @@ async def zarr_provider(
     store_options.update(ingest_options.store_options)
 
     choices.append(f"parameters: {', '.join(parameters)} (cube:variables)")
+    if left_aside:
+        names = ", ".join(left_aside)
+        choices.append(f"parameters: {names} skipped, not on the time, y and x axes")
     provider: dict[str, Any] = {
         "type": "edr",
         "name": PROVIDER,
