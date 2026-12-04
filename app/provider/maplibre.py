@@ -37,7 +37,6 @@ from app.maps.queue import RenderQueue
 from app.maps.sources import ObjectUrl, SourceContext
 from app.provider.base import AsyncProviderMixin, StorageBackedMixin
 from app.provider.maps import (
-    MapParameterError,
     StyleDocuments,
     build_map_request,
     build_object_url,
@@ -54,7 +53,7 @@ from app.provider.storage.loopback import (
     RangeServer,
     ensure_range_server,
 )
-from app.schemas.temporal import parse_ogc_datetime
+from app.pygeoapi.api_async.map_parameters import check_pygeoapi_map_arguments
 
 logger = create_logger("app.provider.maplibre")
 
@@ -323,15 +322,16 @@ class MapLibreMapProvider(AsyncProviderMixin, StorageBackedMixin, BaseProvider):
     def query(self, **kwargs: Any) -> bytes:
         """Draw the map for pygeoapi's synchronous route.
 
-        The map is drawn on the event loop that owns the renderer. Outside
-        fastgeoapi no loop owns it, and the call fails.
+        The keyword arguments are decoded and checked as on the async map
+        route. The map is drawn on the event loop that owns the renderer.
+        Outside fastgeoapi no loop owns it, and the call fails.
         """
         loop = self._queue.loop
         if loop is None or not loop.is_running():
             raise ProviderGenericError(
                 user_msg="maps are drawn on the async route; no event loop owns the renderer"
             )
-        parameters = read_pygeoapi_arguments(kwargs)
+        parameters = check_pygeoapi_map_arguments(kwargs, self)
         drawn = asyncio.run_coroutine_threadsafe(self.arender_map(parameters), loop).result()
         if isinstance(drawn, NotRenderedMap):
             raise_not_rendered_map(drawn)
@@ -360,44 +360,3 @@ class MapLibreMapProvider(AsyncProviderMixin, StorageBackedMixin, BaseProvider):
         cached = self.__dict__.get("cached_ranges")
         if cached is not None:
             SOURCES.unregister(cached)
-
-
-def read_pygeoapi_arguments(arguments: dict[str, Any]) -> MapParameters:
-    """Read the keyword arguments pygeoapi passes to ``query`` as map parameters.
-
-    pygeoapi also passes ``bbox-crs``, once the bbox is already in ``crs``,
-    and ``select_properties``; neither changes the map. A missing value
-    takes the default of a map pygeoapi asks for without it. The
-    ``datetime_`` pygeoapi passes as text is parsed as the map route
-    parses it, and raises ``MapParameterError`` when it cannot be read.
-    pygeoapi passes no vendor parameters, so ``vendor_params`` is empty.
-
-    Parameters
-    ----------
-    arguments
-        The keyword arguments of ``query``.
-
-    Returns
-    -------
-    MapParameters
-        The parameters ``arender_map`` takes.
-    """
-    bbox = arguments.get("bbox")
-    processed_datetime = arguments.get("datetime_")
-    try:
-        datetime_ = None if processed_datetime is None else parse_ogc_datetime(processed_datetime)
-    except ValueError as error:
-        raise MapParameterError(user_msg=str(error)) from None
-    return MapParameters(
-        style=arguments.get("style"),
-        bbox=tuple(bbox) if bbox is not None else None,
-        heights=None,
-        width=arguments.get("width", 500),
-        height=arguments.get("height", 300),
-        crs=arguments.get("crs"),
-        transparent=arguments.get("transparent", True),
-        format_=arguments.get("format_", "png"),
-        datetime_=datetime_,
-        subsets=arguments.get("subsets"),
-        vendor_params={},
-    )

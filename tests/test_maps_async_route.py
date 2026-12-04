@@ -174,7 +174,7 @@ def test_a_map_entirely_outside_answers_204(client):
     assert (response.status_code, response.content) == (204, b"")
 
 
-def test_the_route_refuses_before_the_provider(client):
+def test_a_refused_map_is_not_drawn(client):
     def drawn():
         return sum(len(renderer.requests) for renderer in FakeRenderer.instances)
 
@@ -642,4 +642,4 @@ def test_a_map_of_a_bbox_of_six_numbers_declares_the_four_it_draws(tmp_path):
 
     assert response.status_code == 200, response.text[:200]
     assert len(response.headers["content-bbox"].split(",")) == 4
-    assert drawn.call_args.args[0].heights == (0.0, 1000.0)
+    assert drawn.call_args.args[0].vertical_extent == (0.0, 1000.0)

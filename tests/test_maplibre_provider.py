@@ -581,26 +581,30 @@ async def test_the_sync_face_answers_a_full_queue_with_its_error(archive):
     await asyncio.gather(rendering, waiting)
 
 
-def test_the_datetime_pygeoapi_passes_reaches_the_provider_parsed():
-    from datetime import UTC, datetime
-
-    from app.provider.maplibre import read_pygeoapi_arguments
-    from app.schemas.temporal import TimeInterval
-
-    parameters = read_pygeoapi_arguments({"datetime_": "2020-01-01/..", "bbox": list(ROME)})
-
-    assert parameters.datetime_ == TimeInterval(datetime(2020, 1, 1, tzinfo=UTC), None)
-    assert isinstance(parameters.datetime_, TimeInterval)
-
-
-def test_a_datetime_pygeoapi_passes_that_cannot_be_read_is_a_bad_parameter():
-    from app.provider.maplibre import read_pygeoapi_arguments
+@pytest.mark.parametrize(
+    ("arguments", "status"),
+    [
+        ({"style": "day"}, HTTPStatus.NOT_FOUND),
+        ({"width": 4096}, HTTPStatus.REQUEST_ENTITY_TOO_LARGE),
+        ({"crs": "http://www.opengis.net/def/crs/OGC/1.3/CRS84"}, HTTPStatus.BAD_REQUEST),
+        ({"format_": "jpeg"}, HTTPStatus.BAD_REQUEST),
+        ({"width": 0}, HTTPStatus.BAD_REQUEST),
+    ],
+    ids=["undeclared-style", "above-max-size", "undeclared-crs", "undeclared-format", "zero"],
+)
+@pytest.mark.asyncio
+async def test_the_sync_face_refuses_what_the_provider_does_not_draw(archive, arguments, status):
     from app.provider.maps import MapParameterError
 
-    with pytest.raises(MapParameterError) as error:
-        read_pygeoapi_arguments({"datetime_": "yesterday", "bbox": list(ROME)})
+    provider = _provider(archive)
+    await _map(provider)
 
-    assert error.value.http_status_code == 400
+    with pytest.raises(MapParameterError) as error:
+        await asyncio.to_thread(
+            provider.query, **{"bbox": list(ROME), "crs": WEB_MERCATOR, **arguments}
+        )
+
+    assert error.value.http_status_code == status
 
 
 @pytest.mark.asyncio
