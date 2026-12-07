@@ -79,6 +79,10 @@ def _install_project(session: Session) -> None:
             "html",
             "--extra",
             "portolan",
+            # Without the xpublish-edr provider, ty cannot resolve its
+            # imports and its contract cases are skipped.
+            "--extra",
+            "edr-xpublish",
             env={"UV_PROJECT_ENVIRONMENT": session.virtualenv.location},
         )
     else:
@@ -290,7 +294,8 @@ def ty(session: Session) -> None:
         "ogcapi-registry==0.6.1",
         # The generator that tests/test_generate_api_reference.py imports.
         "mkdocs-openapi>=0.3.3",
-        "ty",
+        # ty as locked in uv.lock: some of its rules changed name after the 1.0.0 release
+        "ty==0.0.94",
         "pytest",
         "schemathesis>=4.26",
         "pytest-asyncio",
@@ -307,6 +312,9 @@ def ty(session: Session) -> None:
         "fsspec>=2024.6",
         # The pmtiles extra (ADR-0011): pure Python, named for the unlocked lanes.
         "pmtiles>=3.7,<4",
+        # The edr-xpublish extra, pinned as in pyproject.toml.
+        "xpublish-edr==0.12.1",
+        "xarray>=2025.8",
         # Pillow decodes PNGs in the map tests; the locked lanes get it from the dev group.
         "pillow>=11",
         # The bucket end-to-end tests import boto3 against a local S3
@@ -348,6 +356,9 @@ def tests(session: Session) -> None:
         "fsspec>=2024.6",
         # The pmtiles extra (ADR-0011): pure Python, named for the unlocked lanes.
         "pmtiles>=3.7,<4",
+        # The edr-xpublish extra, pinned as in pyproject.toml.
+        "xpublish-edr==0.12.1",
+        "xarray>=2025.8",
         # Pillow decodes PNGs in the map tests; the locked lanes get it from the dev group.
         "pillow>=11",
         # Local S3 for the bucket end-to-end tests (see the `dev` group);
@@ -404,6 +415,9 @@ def typeguard(session: Session) -> None:
         "fsspec>=2024.6",
         # The pmtiles extra (ADR-0011): pure Python, named for the unlocked lanes.
         "pmtiles>=3.7,<4",
+        # The edr-xpublish extra, pinned as in pyproject.toml.
+        "xpublish-edr==0.12.1",
+        "xarray>=2025.8",
         # Pillow decodes PNGs in the map tests; the locked lanes get it from the dev group.
         "pillow>=11",
         # Local S3 for the bucket end-to-end tests (see the `dev` group);

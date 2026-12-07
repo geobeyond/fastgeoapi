@@ -24,11 +24,13 @@ from fastgeoapi_portolan.reader import (
     SkippedDocument,
 )
 from fastgeoapi_portolan.tiles import pmtiles_provider
+from fastgeoapi_portolan.zarr import zarr_provider
 
 # In the order their providers appear in a resource.
 HANDLERS: tuple[tuple[str, Handler], ...] = (
     ("geoparquet", geoparquet_provider),
     ("pmtiles", pmtiles_provider),
+    ("zarr", zarr_provider),
 )
 CRS84 = "http://www.opengis.net/def/crs/OGC/1.3/CRS84"
 _LINK_RELS = ("describedby", "via", "license")

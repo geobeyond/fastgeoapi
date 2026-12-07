@@ -73,12 +73,25 @@ def s3_from_https(url: str) -> tuple[str, dict[str, Any]] | None:
     )
 
 
-def _read_https_alternate_options(asset: Mapping[str, Any], data: str) -> dict[str, Any] | None:
-    """The store options of an ``s3://`` href, read from an https alternate in its bucket.
+def read_https_alternate_options(asset: Mapping[str, Any], data: str) -> dict[str, Any] | None:
+    """Read the store options of an ``s3://`` href from an https alternate in its bucket.
 
-    A catalog gives a bucket URL an https alternate for browsers, and that
-    URL names the region. The catalog expects anyone to read the data, so
-    the reads are unsigned, as for an https href.
+    Catalogs often pair a bucket URL with an https alternate for browsers,
+    and that URL carries the region. A public catalog is meant to be read by
+    anyone, so reads are unsigned, as for an https href.
+
+    Parameters
+    ----------
+    asset
+        The asset, whose ``alternate`` entries are read.
+    data
+        The resolved href of the data.
+
+    Returns
+    -------
+    dict or None
+        The region and ``skip_signature``, or None if ``data`` is not an
+        ``s3://`` URL or no alternate points into its bucket.
     """
     if not data.startswith("s3://"):
         return None
@@ -91,7 +104,7 @@ def _read_https_alternate_options(asset: Mapping[str, Any], data: str) -> dict[s
     return None
 
 
-def _read_custom_s3_scheme(
+def read_custom_s3_scheme(
     document: Mapping[str, Any], data: str
 ) -> tuple[str, dict[str, Any]] | None:
     """The name and the store options of the ``custom-s3`` scheme of the bucket of ``data``.
@@ -339,14 +352,14 @@ async def geoparquet_provider(
     if not derived:
         # Every file of a glob is in the bucket of the data,
         # so any alternate in that bucket names its region.
-        candidates = (_read_https_alternate_options(found, data) for found in alternated)
+        candidates = (read_https_alternate_options(found, data) for found in alternated)
         options = next((option for option in candidates if option is not None), None)
         if options is not None:
             derived = options
             choices.append("data: s3 options from the https alternate")
 
     store_options = dict(derived)
-    scheme = _read_custom_s3_scheme(document, data)
+    scheme = read_custom_s3_scheme(document, data)
     if scheme is not None:
         store_options.update(scheme[1])
         choices.append(f"data: endpoint from storage:schemes {scheme[0]}")

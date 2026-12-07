@@ -27,15 +27,17 @@ from pygeoapi.util import (
     render_j2_template,
     to_json,
 )
+from pyproj import CRS
 
 from app.config.logging import create_logger
-from app.interfaces.ogc import OGC_CRS_WEB_MERCATOR, OGC_REL_MAP
-from app.interfaces.providers import MapFormat
+from app.interfaces.ogc import OGC_CRS_WEB_MERCATOR, OGC_REL_MAP, OGC_UOM_UCUM
+from app.interfaces.providers import EdrCapabilities, EdrParameter, MapFormat
 from app.maps.web_mercator import (
     WEB_MERCATOR_MAX_LATITUDE,
     clip_web_mercator_bbox,
     is_outside_web_mercator,
 )
+from app.pygeoapi.api_async.edr import find_native_edr_provider
 from app.pygeoapi.api_async.maps import find_native_map_provider
 
 if TYPE_CHECKING:
@@ -190,6 +192,120 @@ def describe_native_map(api: API, dataset: str, collection: dict) -> dict:
     return collection
 
 
+def describe_native_edr(
+    api: API, dataset: str, collection: dict, *, crs_as_objects: bool = True
+) -> dict:
+    """Describe what the native EDR provider offers, in place of pygeoapi's own entries.
+
+    pygeoapi describes an EDR collection from the provider's query types and
+    fields alone. When the collection's EDR provider is native, this function
+    replaces ``data_queries``, ``parameter_names`` and ``crs`` with what the
+    provider's capabilities declare, and adds ``output_formats``.
+
+    Each query in ``data_queries`` links to its path, with the query type,
+    the output formats and the CRSs it answers in (/req/edr/rc-data-queries).
+    Each CRS carries its WKT. ``crs`` becomes the list of those objects, as
+    the standard asks (/req/edr/rc-crs); with ``crs_as_objects`` false it
+    stays the list of URIs, which the HTML template renders as links. A
+    parameter without a standard name has an ``observedProperty`` with a label only.
+
+    Parameters
+    ----------
+    api
+        pygeoapi's API instance.
+    dataset
+        The collection's name.
+    collection
+        The collection as pygeoapi described it; changed in place.
+    crs_as_objects
+        Whether ``crs`` lists objects with the WKT, as in the JSON
+        document, or URIs.
+
+    Returns
+    -------
+    dict
+        ``collection``, unchanged when its EDR provider is not native.
+    """
+    provider = find_native_edr_provider(api, dataset)
+    if provider is None:
+        return collection
+    capabilities = provider.capabilities
+    formats = [str(format_) for format_ in capabilities.formats]
+    crs_details = _describe_edr_crs(capabilities)
+    url = f"{api.get_collections_url()}/{dataset}"
+    collection["data_queries"] = {
+        query_type: {
+            "link": {
+                "href": f"{url}/{query_type}",
+                "rel": "data",
+                "variables": {
+                    "query_type": query_type,
+                    "output_formats": formats,
+                    "default_output_format": formats[0],
+                    "crs_details": crs_details,
+                },
+            }
+        }
+        for query_type in capabilities.query_types
+    }
+    collection["parameter_names"] = {
+        parameter.name: _describe_edr_parameter(parameter) for parameter in capabilities.parameters
+    }
+    collection["output_formats"] = formats
+    if crs_as_objects:
+        collection["crs"] = [{"name": item["crs"], "wkt": item["wkt"]} for item in crs_details]
+    else:
+        collection["crs"] = [item["crs"] for item in crs_details]
+    return collection
+
+
+def _describe_edr_crs(capabilities: EdrCapabilities) -> list[dict[str, str]]:
+    """Describe each CRS of a provider with its WKT, the default CRS first.
+
+    Parameters
+    ----------
+    capabilities
+        The capabilities of a native EDR provider.
+
+    Returns
+    -------
+    list of dict
+        One ``{"crs": uri, "wkt": wkt}`` per CRS.
+    """
+    default = capabilities.default_crs
+    uris = [default, *(crs for crs in capabilities.crs if crs != default)]
+    return [{"crs": uri, "wkt": CRS.from_user_input(uri).to_wkt()} for uri in uris]
+
+
+def _describe_edr_parameter(parameter: EdrParameter) -> dict:
+    """Describe a parameter of an EDR collection as the standard's ``Parameter`` object.
+
+    Parameters
+    ----------
+    parameter
+        The parameter a provider offers.
+
+    Returns
+    -------
+    dict
+        The object for ``parameter_names``.
+    """
+    # The shape pygeoapi writes, which its HTML template reads: labels by language.
+    observed: dict = {"label": {"en": parameter.label}}
+    if parameter.observed_property_id:
+        observed["id"] = parameter.observed_property_id
+    if parameter.description:
+        observed["description"] = {"en": parameter.description}
+    described: dict = {
+        "type": "Parameter",
+        "id": parameter.name,
+        "label": parameter.label,
+        "observedProperty": observed,
+        "unit": {"symbol": {"value": parameter.unit, "type": OGC_UOM_UCUM}},
+    }
+    return described
+
+
 def _project_bbox(bbox: list, crs: str) -> list[float] | None:
     """Move a CRS84 ``bbox`` into ``crs``, inside its bounds; None when nothing is left.
 
@@ -259,7 +375,11 @@ def describe_collections(
                 )
             continue
         collection = match_items_to_providers(api, request, name, collection)
-        fcm["collections"].append(describe_native_map(api, name, collection))
+        collection = describe_native_map(api, name, collection)
+        collection = describe_native_edr(
+            api, name, collection, crs_as_objects=request.format != F_HTML
+        )
+        fcm["collections"].append(collection)
 
     if dataset is not None:
         fcm = fcm["collections"][0]

@@ -1,4 +1,4 @@
-"""The OGC URIs fastgeoapi uses: conformance classes, link relations and CRSs.
+"""The OGC URIs fastgeoapi uses: conformance classes, link relations, CRSs and units.
 
 A name says what kind of URI it holds. ``<SPEC>_CONFORMANCE_PREFIX`` starts
 the conformance classes of one OGC API standard, such as
@@ -9,17 +9,31 @@ API standard shares: ``<NAME>`` is the relation's name in upper case, with
 for a family of relations, such as ``tilesets-vector`` and ``tilesets-map``.
 ``OGC_CRS_<NAME>`` is a CRS of the OGC registry at
 ``http://www.opengis.net/def/crs/``, named by its common name, as in
-``OGC_CRS_WEB_MERCATOR``.
+``OGC_CRS_WEB_MERCATOR``. ``OGC_UOM_<NAME>`` is a system of units of
+measure of the OGC registry at ``http://www.opengis.net/def/uom/``, as in
+``OGC_UOM_UCUM``.
 """
 
 OGC_CRS_WEB_MERCATOR = "http://www.opengis.net/def/crs/EPSG/0/3857"
 """Web Mercator, EPSG:3857."""
 
+OGC_CRS_CRS84 = "http://www.opengis.net/def/crs/OGC/1.3/CRS84"
+"""WGS 84 longitude and latitude, in that order."""
+
 OGC_CRS_CRS84H = "http://www.opengis.net/def/crs/OGC/0/CRS84h"
 """WGS 84 longitude, latitude and ellipsoidal height in metres, the CRS of a 3D bbox."""
 
+OGC_UOM_UCUM = "http://www.opengis.net/def/uom/UCUM/"
+"""The Unified Code for Units of Measure, the type of a unit symbol written in UCUM."""
+
 MAPS_CONFORMANCE_PREFIX = "http://www.opengis.net/spec/ogcapi-maps-1/1.0/conf"
 """The start of the URI of every OGC API - Maps conformance class."""
+
+EDR_CONFORMANCE_PREFIXES = (
+    "http://www.opengis.net/spec/ogcapi-edr-1/1.0/conf",
+    "http://www.opengis.net/spec/ogcapi-edr-1/1.1/conf",
+)
+"""The start of the URI of every OGC API - EDR conformance class, in 1.0 and in 1.1."""
 
 OGC_REL_PREFIX = "http://www.opengis.net/def/rel/ogc/1.0/"
 """The start of the URI of every link relation of the OGC register."""

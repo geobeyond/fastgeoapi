@@ -6,9 +6,10 @@ icon: material/compass-outline
 
 A [Portolan](https://github.com/portolan-sdi) catalog describes data that
 already sits in a bucket: STAC documents for the catalog and its
-collections, GeoParquet tables and PMTiles archives next to them. The
-ingest command reads such a catalog and writes the pygeoapi resources that
-serve its collections, using the GeoParquet and PMTiles providers. It can
+collections, GeoParquet tables, PMTiles archives and Zarr stores next to
+them. The ingest command reads such a catalog and writes the pygeoapi
+resources that serve its collections, using the GeoParquet and PMTiles
+providers and, for a Zarr store, the GeoZarr EDR provider. It can
 print them, or merge them into the configuration you already keep, and it
 runs again whenever the catalog changes.
 
@@ -264,12 +265,15 @@ quotes and `${VAR}` placeholders included.
 - Resources with the same provenance are updated key by key. The keys
   the command writes (`type`, `title`, `description`, `keywords`, `links`,
   `extents`, `providers`, `ingest`) are replaced, and the others, such as a
-  `view` you added, stay. Among the providers only the GeoParquet and
-  PMTiles ones are replaced, so a map provider added by hand stays too.
-  Within those two, the keys the command writes come from the catalog,
-  and a key you added, such as `union_by_name` or `engine_options`,
-  stays. A key the command wrote before and no longer
-  writes, `store_options` for one, goes away.
+  `view` you added, stay. Among the providers only the GeoParquet,
+  PMTiles and Zarr EDR ones are replaced, so a map provider added by hand
+  stays too. Within those three, the keys the command writes come from
+  the catalog, and a key you added, such as `union_by_name` or
+  `engine_options`, stays. The PMTiles and Zarr providers take their
+  whole `options` from the catalog, so a value you set inside it, a
+  `max_values` for the Zarr one, does not survive the next ingest. A key
+  the command wrote before and no longer writes, `store_options` for
+  one, goes away.
 - A resource with the same id written by hand, or ingested from another
   catalog, is left alone and listed under `skipped`.
 - Collections gone from the catalog are listed as missing and kept.

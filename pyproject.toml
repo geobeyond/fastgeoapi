@@ -48,6 +48,7 @@ dependencies = [
     # alone is enough.
     "fastmcp>=4.2.1,<5",
     "obstore>=0.12.1,<0.13",
+    "zarr>=3.4,<4", # the GeoZarr EDR provider reads through obstore with it
     "h11>=0.16,<0.17", # direct dependency: the loopback server of byte ranges speaks HTTP/1.1 through it
     "typing-extensions>=4.12",
 ]
@@ -98,6 +99,11 @@ html = [
 portolan = [
     "fastgeoapi-portolan==0.4.0",
     "fastgeoapi[geoparquet,pmtiles]",
+]
+# EDR queries answered by xpublish-edr over xarray.
+edr-xpublish = [
+    "xpublish-edr==0.12.1",
+    "xarray>=2025.8",
 ]
 
 [dependency-groups]

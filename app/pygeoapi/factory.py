@@ -46,10 +46,20 @@ from app.provider.interrupts import Interrupts
 from app.pygeoapi.api import itemtypes as items_override
 from app.pygeoapi.api import patch_validate_datetime_overflow
 from app.pygeoapi.api.collections import describe_collections, item_provider_type
+from app.pygeoapi.api_async import edr as async_edr
 from app.pygeoapi.api_async import maps as async_maps
 from app.pygeoapi.api_async import tiles as async_tiles
 from app.pygeoapi.api_async.caching import HttpCache, get_default_http_cache
 from app.pygeoapi.config_extensions import extension_problem
+from app.pygeoapi.edr_contract import (
+    validate_edr_contract_or_problem,
+    validate_edr_provider_or_problem,
+)
+from app.pygeoapi.edr_limits import (
+    collect_native_edr_capabilities,
+    collect_native_edr_limits,
+    get_server_edr_limit,
+)
 from app.pygeoapi.map_contract import validate_map_contract_or_problem
 from app.pygeoapi.map_limits import (
     collect_native_map_capabilities,
@@ -64,6 +74,7 @@ from app.pygeoapi.openapi import (
     drop_unused_tags,
     dump_openapi,
     fix_conformance_and_collections_responses,
+    fix_edr_operations,
     fix_map_operations,
     fix_queryables_response_schema,
     fix_tileset_list_response,
@@ -73,7 +84,7 @@ from app.pygeoapi.plugin import invalidate_plugin_cache, patch_load_plugin
 
 if TYPE_CHECKING:
     from app.config.app import DevConfig, ProdConfig
-    from app.interfaces.providers import AsyncMapProvider
+    from app.interfaces.providers import AsyncEdrProvider, AsyncMapProvider
 
 # The fastgeoapi runtime patches apply once, at factory import: every
 # sub-app built afterwards inherits them (the same moment the old
@@ -121,7 +132,8 @@ def _validate(config: dict) -> None:
 def validate_configuration_or_problem(config: dict) -> tuple[str, str] | None:
     """Validate a configuration against the checks fastgeoapi adds to pygeoapi's.
 
-    The checks cover fastgeoapi's own keys and the native map providers.
+    The checks cover fastgeoapi's own keys and the native map and EDR
+    providers.
 
     Parameters
     ----------
@@ -138,6 +150,8 @@ def validate_configuration_or_problem(config: dict) -> tuple[str, str] | None:
         extension_problem(config)
         or validate_map_contract_or_problem(config)
         or validate_map_provider_or_problem(config)
+        or validate_edr_contract_or_problem(config)
+        or validate_edr_provider_or_problem(config)
     )
 
 
@@ -234,6 +248,13 @@ def build_openapi(config: dict, *, settings: DevConfig | ProdConfig | None = Non
     server_limits = get_server_map_limits(settings)
     limits = collect_native_map_limits(config, *server_limits)
     fix_map_operations(openapi, config, limits, collect_native_map_capabilities(config))
+    server_edr_limit = get_server_edr_limit(settings)
+    fix_edr_operations(
+        openapi,
+        config,
+        collect_native_edr_capabilities(config),
+        collect_native_edr_limits(config, server_edr_limit),
+    )
     if limits:
         publish_server_map_limits(openapi, *server_limits)
     drop_unused_tags(openapi)
@@ -703,11 +724,60 @@ def build_routes(
         )
         return patch_response(response=response)
 
+    # Which collections have a natively async EDR provider, probed once
+    # per collection like the map providers above.
+    edr_natives: dict[str, AsyncEdrProvider | None] = {}
+
+    async def edr_native_query(
+        request: Request, collection_id: str, query_type: str, edr_provider: AsyncEdrProvider
+    ) -> Response:
+        api_request = await APIRequest.from_starlette(request, api.locales)
+        if not api_request.is_valid():
+            headers, status, content = api.get_format_exception(api_request)
+        else:
+            answered = await _run_unless_disconnected(
+                request,
+                async_edr.get_collection_edr_query(
+                    api,
+                    api_request,
+                    collection_id,
+                    query_type,
+                    provider=edr_provider,
+                    http_cache=http_cache,
+                    settings=settings,
+                ),
+            )
+            if answered is None:
+                return Response(status_code=CLIENT_CLOSED_REQUEST)
+            headers, status, content = answered
+        if status not in _BODILESS:
+            content = _gzip_without_timestamp(headers, content)
+        return _convert_to_response(headers, status, content)
+
     async def edr_query(request: Request) -> Response:
         collection_id = _get_path_param(request, "collection_id")
         instance_id = _get_path_param(request, "instance_id")
         if collection_id and "/instances/" in collection_id:
             collection_id, _, instance_id = collection_id.partition("/instances/")
+        if collection_id:
+            if collection_id in edr_natives:
+                edr_provider = edr_natives[collection_id]
+            else:
+                edr_provider = await asyncio.to_thread(
+                    async_edr.find_native_edr_provider, api, collection_id
+                )
+                if collection_id in api.config["resources"]:
+                    edr_natives[collection_id] = edr_provider
+            if edr_provider is not None:
+                # Every EDR path of a native collection is answered here,
+                # and a query type it does not offer is a 404.
+                if _get_path_param(request, "location_id") is not None:
+                    query_type = "locations"
+                elif instance_id is not None:
+                    query_type = "instances"
+                else:
+                    query_type = request["path"].split("/")[-1]
+                return await edr_native_query(request, collection_id, query_type, edr_provider)
         if request.url.path.endswith("instances") or (
             instance_id is not None and request.url.path.endswith(instance_id)
         ):
