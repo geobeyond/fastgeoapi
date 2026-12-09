@@ -250,9 +250,8 @@ def translate_store_options(store_options: dict | None, data: str) -> dict[str, 
     ``use_ssl``...). martin expects object_store names
     (``access_key_id``, ``virtual_hosted_style_request``, an ``endpoint``
     URL) and builds the DuckDB S3 secret from them. The translation is
-    ``_for_obstore``, shared with the obstore reader; it drops ``scope``,
-    which martin does not accept. ``allow_http`` is added for an
-    ``http://`` endpoint, which martin otherwise rejects.
+    ``_for_obstore``, shared with the obstore reader. ``allow_http`` is
+    added for an ``http://`` endpoint, which martin otherwise rejects.
 
     Parameters
     ----------

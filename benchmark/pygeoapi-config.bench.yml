@@ -128,7 +128,6 @@ resources:
           # it. Without this the store looks for keys it will not find and
           # spends twenty seconds asking an EC2 metadata endpoint.
           skip_signature: true
-          scope: s3://fastgeoapi-demo
         engine_options:
           memory_limit: 384MB
           threads: 2
@@ -227,7 +226,6 @@ resources:
           region: auto
           url_style: vhost
           skip_signature: true
-          scope: s3://fastgeoapi-demo
         options:
           zoom:
             min: 0

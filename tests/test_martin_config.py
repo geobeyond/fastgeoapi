@@ -119,7 +119,6 @@ def test_store_options_are_translated_for_a_remote_dataset():
         store_options={
             "key_id": "k",
             "secret": "s",
-            "scope": "s3://bucket",
             "endpoint": "minio:9000",
             "use_ssl": False,
         },
@@ -128,7 +127,6 @@ def test_store_options_are_translated_for_a_remote_dataset():
     assert source["secret_access_key"] == "s"
     assert source["endpoint"] == "http://minio:9000"
     assert source["allow_http"] is True
-    assert "scope" not in source
 
 
 def test_store_options_are_ignored_for_a_local_file():

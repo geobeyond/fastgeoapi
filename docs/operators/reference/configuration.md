@@ -170,6 +170,15 @@ to the wrong place. An explicit `endpoint` wins over that variable, so
 a public dataset on AWS next to a Tigris-hosted one is spelled
 `endpoint: s3.us-west-2.amazonaws.com` with `skip_signature: true`.
 
+The keys are DuckDB's secret names (`key_id`, `secret`, `session_token`,
+`region`, `endpoint`, `url_style`, `use_ssl`, `skip_signature`), translated
+for the readers that speak another vocabulary. Copying a whole DuckDB
+`CREATE SECRET` is not supported: `scope` in particular is not a store
+option. Every store is already built for the dataset's own bucket, so it
+has nothing to add, and obstore and martin refuse a key they do not know.
+A dataset whose `store_options` carry `scope` fails wherever it is read
+through obstore or tiled by martin.
+
 See [GeoParquet provider](../how-to/geoparquet.md) for the full treatment,
 including what `skip_signature` is for and why a public bucket answers a
 signed request with 403.
