@@ -53,6 +53,22 @@ loop and sends every other one down the threadpool path unchanged. The
 reasoning is in [Two faces for a provider](async-providers.md), the
 recipe in [Writing an async provider](../how-to/writing-an-async-provider.md).
 
+## A tile backend is a source and its registration
+
+All tile collections go through one provider, `app/provider/tiles.py`.
+It does not read tiles itself: it asks a tile source, and answers
+pygeoapi from what the source says the tiles are. The kind of tiles
+decides the media type, the tileset metadata and the TileJSON. The
+source's side of that agreement is `app/tiles/contract.py`. The registry
+in `app/tiles/sources.py` picks a source for a dataset: each backend
+registers a check that recognises its data and a builder.
+
+A new backend is therefore a source, its registration and, optionally, a
+provider subclass that names it, as the
+[PMTiles](../../operators/how-to/pmtiles.md) (`app/provider/pmtiles.py`)
+and [martin](../../operators/how-to/martin.md) (`app/provider/martin.py`)
+providers do. The provider itself does not change.
+
 ## Writing a configuration and activating it are separate powers
 
 A configuration can be applied without restarting, through a webhook on

@@ -39,6 +39,7 @@ nav = [
       { "Config from cloud storage" = "operators/how-to/cloud-config.md" },
       { "GeoParquet provider" = "operators/how-to/geoparquet.md" },
       { "PMTiles provider" = "operators/how-to/pmtiles.md" },
+      { "martin provider" = "operators/how-to/martin.md" },
       { "MapLibre provider" = "operators/how-to/maplibre.md" },
       { "Native HTML pages" = "operators/how-to/html-pages.md" },
       { "Editing the configuration" = "operators/how-to/configuration-editor.md" },

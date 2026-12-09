@@ -147,20 +147,25 @@ adds them to the schema the editor serves, so the form has fields for them.
 
 ### Provider keys
 
-| Key                            | Used by             | Meaning                                                          |
-| ------------------------------ | ------------------- | ---------------------------------------------------------------- |
-| `geometry_column`              | GeoParquet          | Geometry column name (default `geom`)                            |
-| `bbox_column`                  | GeoParquet          | Covering column to pre-filter on; auto-detected                  |
-| `union_by_name`                | GeoParquet          | `false` takes the schema from the first file instead of all      |
-| `file_index`                   | GeoParquet          | A stac-geoparquet file or a STAC collection naming the files     |
-| `file_index_asset`             | GeoParquet          | The asset of the index that holds each file's href (`data`)      |
-| `id_index`                     | GeoParquet          | A published index of ids naming the file that holds each feature |
-| `store_options`                | GeoParquet, PMTiles | Store settings: `region`, `skip_signature`, `endpoint`           |
-| `engine_options`               | GeoParquet          | DuckDB settings, e.g. `memory_limit`, `threads`                  |
-| `options.inline_inflate_limit` | PMTiles             | Bytes above which a tile is decompressed in a worker (256 KiB)   |
-| `options.leaf_cache`           | PMTiles             | Leaf directories kept in memory per process (256)                |
-| `options.styles`               | PMTiles, MapLibre   | Style names mapped to MapLibre styles for the collection's pages |
-| `options.default_style`        | PMTiles, MapLibre   | The style the pages open with, one of `options.styles`           |
+| Key                            | Used by                     | Meaning                                                          |
+| ------------------------------ | --------------------------- | ---------------------------------------------------------------- |
+| `geometry_column`              | GeoParquet                  | Geometry column name (default `geom`)                            |
+| `bbox_column`                  | GeoParquet                  | Covering column to pre-filter on; auto-detected                  |
+| `union_by_name`                | GeoParquet                  | `false` takes the schema from the first file instead of all      |
+| `file_index`                   | GeoParquet                  | A stac-geoparquet file or a STAC collection naming the files     |
+| `file_index_asset`             | GeoParquet                  | The asset of the index that holds each file's href (`data`)      |
+| `id_index`                     | GeoParquet                  | A published index of ids naming the file that holds each feature |
+| `store_options`                | GeoParquet, PMTiles, martin | Store settings: `region`, `skip_signature`, `endpoint`           |
+| `engine_options`               | GeoParquet                  | DuckDB settings, e.g. `memory_limit`, `threads`                  |
+| `options.inline_inflate_limit` | PMTiles                     | Bytes above which a tile is decompressed in a worker (256 KiB)   |
+| `options.leaf_cache`           | PMTiles                     | Leaf directories kept in memory per process (256)                |
+| `options.styles`               | PMTiles, MapLibre           | Style names mapped to MapLibre styles for the collection's pages |
+| `options.default_style`        | PMTiles, MapLibre           | The style the pages open with, one of `options.styles`           |
+| `options.geometry_column`      | martin                      | GeoParquet geometry column name (default `geom`)                 |
+| `options.srid`                 | martin                      | GeoParquet geometry SRID (default `4326`)                        |
+| `options.layer_id`             | martin                      | Layer name inside the tiles (default: the file's stem)           |
+| `options.worker_threads`       | martin                      | Threads of martin's runtime (default: one per core)              |
+| `options.cache_size_mb`        | martin                      | martin's tile cache; `0` turns it off                            |
 
 `store_options` deserves a note: a dataset is read **where it lives**,
 not where the process banks. A deployment that keeps its own data on an
