@@ -77,14 +77,7 @@ geoparquet = [
     # extra nor the dependency: `obstore[fsspec]` installs nothing.
     "fsspec>=2024.6",
 ]
-# The martin tile provider (app/provider/martin.py): vector tiles cut on
-# request by martin, in-process, via martin-py's PyO3 bindings.
-# Sourced from a martin-py GitHub Release wheel (see [tool.uv.sources])
-# rather than PyPI: martin-py isn't published there yet. `cp312`-only for now, hence
-# the marker — the project's `<3.14` 3.13 lane resolves without it. Wheels
-# exist for Linux x86_64/aarch64, macOS arm64/x86_64 and Windows x86_64 (one
-# `[tool.uv.sources]` entry each); anywhere else the extra installs nothing
-# and building the martin tile provider fails with an install hint.
+# martin tile provider (app/provider/martin.py); martin-py wheels come from GitHub Releases
 martin = [
     "martin-py>=0.1.1,<0.2; python_version < '3.13' and ((sys_platform == 'linux' and (platform_machine == 'x86_64' or platform_machine == 'aarch64')) or (sys_platform == 'darwin' and (platform_machine == 'arm64' or platform_machine == 'x86_64')) or (sys_platform == 'win32' and platform_machine == 'AMD64'))",
 ]
