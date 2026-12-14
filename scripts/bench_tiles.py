@@ -159,7 +159,7 @@ def config(
     """Write the martin config the collection's martin tile provider loads."""
     # Here, not at the top: importing `app` turns on its DEBUG logging,
     # which would bury `run`'s report under httpx's request traces.
-    from app.provider.martin import MartinTilesConfig
+    from app.provider.martin import MartinTilesConfig, build_source_config
 
     document = yaml.safe_load(pygeoapi_config.read_text())
     resources = document.get("resources") or {}
@@ -174,7 +174,16 @@ def config(
         raise typer.BadParameter(f"resource {resource!r} has no {MARTIN_PROVIDER}")
     # The same config the provider loads, so standalone martin (case B)
     # serves exactly the source the provider (case A) serves.
-    martin_config = MartinTilesConfig.create_from_provider_def(providers[0]).build_martin_config()
+    config = MartinTilesConfig.create_from_provider_def(providers[0])
+    martin_config = build_source_config(
+        config.kind,
+        config.data,
+        config.layer_id,
+        geometry_column=config.geometry_column,
+        srid=config.srid,
+        store_options=config.store_options,
+        cache_size_mb=config.cache_size_mb,
+    )
     if martin_config.get("cache", {}).get("size_mb") != 0:
         typer.echo(
             "warning: martin's tile cache is on (no `cache_size_mb: 0` option): "

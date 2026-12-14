@@ -502,25 +502,6 @@ class MartinTilesConfig:
         except (TypeError, ValueError) as error:
             raise ProviderGenericError(user_msg=f"invalid martin option: {error}") from None
 
-    def build_martin_config(self) -> dict[str, Any]:
-        """Build the martin config for this source.
-
-        Returns
-        -------
-        dict
-            Config accepted by ``martin_py.TileServer.from_dict``; see
-            :func:`build_source_config`. It may contain credentials.
-        """
-        return build_source_config(
-            self.kind,
-            self.data,
-            self.layer_id,
-            geometry_column=self.geometry_column,
-            srid=self.srid,
-            store_options=self.store_options,
-            cache_size_mb=self.cache_size_mb,
-        )
-
 
 def _parse_optional_int(value: Any) -> int | None:
     """Convert ``value`` to int, keeping None.
@@ -782,9 +763,19 @@ class MartinTiles:
             storage paths or credentials, so it is logged and not
             propagated.
         """
+        config = self.config
+        martin_config = build_source_config(
+            config.kind,
+            config.data,
+            config.layer_id,
+            geometry_column=config.geometry_column,
+            srid=config.srid,
+            store_options=config.store_options,
+            cache_size_mb=config.cache_size_mb,
+        )
         try:
             server = martin_py.TileServer.from_dict(
-                self.config.build_martin_config(), worker_threads=self.config.worker_threads
+                martin_config, worker_threads=config.worker_threads
             )
         except martin_py.MartinError as error:
             logger.warning(f"martin could not load {self.config.data}: {error}")

@@ -25,9 +25,18 @@ MVT = "application/vnd.mapbox-vector-tile"
 
 def _martin_config(data: str, store_options: dict | None = None, **options) -> dict:
     """The martin config of a tile provider serving ``data`` with ``options``."""
-    return MartinTilesConfig.create_from_parts(
+    config = MartinTilesConfig.create_from_parts(
         data, {"zoom": {"min": 0, "max": 14}, **options}, store_options
-    ).build_martin_config()
+    )
+    return build_source_config(
+        config.kind,
+        config.data,
+        config.layer_id,
+        geometry_column=config.geometry_column,
+        srid=config.srid,
+        store_options=config.store_options,
+        cache_size_mb=config.cache_size_mb,
+    )
 
 
 # --- one provider, one source ----------------------------------------------
@@ -229,9 +238,8 @@ def test_a_provider_definition_gives_the_config_the_provider_loads():
     }
     assert MartinTilesConfig.create_from_provider_def(
         provider_def
-    ).build_martin_config() == _martin_config(
+    ) == MartinTilesConfig.create_from_parts(
         "s3://bucket/places.parquet",
-        store_options={"key_id": "k", "secret": "s"},
-        layer_id="places",
-        cache_size_mb=0,
+        {"zoom": {"min": 0, "max": 14}, "layer_id": "places", "cache_size_mb": 0},
+        {"key_id": "k", "secret": "s"},
     )
