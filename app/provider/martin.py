@@ -763,19 +763,18 @@ class MartinTiles:
             storage paths or credentials, so it is logged and not
             propagated.
         """
-        config = self.config
         martin_config = build_source_config(
-            config.kind,
-            config.data,
-            config.layer_id,
-            geometry_column=config.geometry_column,
-            srid=config.srid,
-            store_options=config.store_options,
-            cache_size_mb=config.cache_size_mb,
+            self.config.kind,
+            self.config.data,
+            self.config.layer_id,
+            geometry_column=self.config.geometry_column,
+            srid=self.config.srid,
+            store_options=self.config.store_options,
+            cache_size_mb=self.config.cache_size_mb,
         )
         try:
             server = martin_py.TileServer.from_dict(
-                martin_config, worker_threads=config.worker_threads
+                martin_config, worker_threads=self.config.worker_threads
             )
         except martin_py.MartinError as error:
             logger.warning(f"martin could not load {self.config.data}: {error}")
