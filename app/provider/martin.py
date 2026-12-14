@@ -628,8 +628,6 @@ class MartinTiles:
         self._loaded: _LoadedServer | None = None
         self._loading = threading.Lock()
 
-    # -- data version ----------------------------------------------------------------
-
     def read_data_version(self) -> str | None:
         """Read the data version, identical across processes.
 
