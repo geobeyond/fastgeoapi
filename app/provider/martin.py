@@ -785,6 +785,11 @@ class MartinTiles:
     def content(self) -> TileContent:
         """Describe the source from martin's TileJSON and catalog entry.
 
+        The media type is the provider's, else martin's catalog's, else
+        vector tiles. Keys missing from the TileJSON take the TileJSON 3.0.0
+        defaults; a missing center is the middle of the bounds at the
+        minimum zoom. Vector layers without an ``id`` are skipped.
+
         Returns
         -------
         TileContent
@@ -803,7 +808,36 @@ class MartinTiles:
         except martin_py.MartinError as error:
             logger.warning(f"martin could not describe {self.config.data}: {error}")
             raise TileSourceError(f"martin could not describe {self.config.data}") from error
-        return self._describe_content(tilejson, content_type)
+        media_type = self._context.media_type or content_type or VECTOR_MEDIA_TYPES[0]
+        low = int(tilejson.get("minzoom", _DEFAULT_MIN_ZOOM))
+        high = int(tilejson.get("maxzoom", _DEFAULT_MAX_ZOOM))
+        west, south, east, north = (float(i) for i in tilejson.get("bounds", _DEFAULT_BOUNDS))
+        center = tilejson.get("center") or [(west + east) / 2, (south + north) / 2, low]
+        return TileContent(
+            data_type=data_type_for(media_type, self._context.dem),
+            media_type=media_type,
+            format_parameter=format_parameter(media_type),
+            min_zoom=low,
+            max_zoom=high,
+            bounds=(west, south, east, north),
+            center=(float(center[0]), float(center[1]), int(center[2] if len(center) > 2 else low)),
+            name=tilejson.get("name"),
+            description=tilejson.get("description"),
+            attribution=tilejson.get("attribution"),
+            layers=tuple(
+                VectorLayer(
+                    id=layer["id"],
+                    description=layer.get("description"),
+                    minzoom=layer.get("minzoom"),
+                    maxzoom=layer.get("maxzoom"),
+                    fields=layer.get("fields") or {},
+                )
+                for layer in tilejson.get("vector_layers", [])
+                if "id" in layer
+            ),
+            tile_size=tilejson.get("tileSize"),
+            dem=self._context.dem,
+        )
 
     async def acontent(self) -> TileContent:
         """Describe the source as :meth:`content` does, in a worker thread.
@@ -911,57 +945,6 @@ class MartinTiles:
             f"{type(error).__name__}: {error}"
         )
         return TileSourceError(f"martin could not cut tile {z}/{x}/{y}")
-
-    def _describe_content(self, tilejson: dict[str, Any], content_type: str | None) -> TileContent:
-        """Convert martin's TileJSON into a :class:`TileContent`.
-
-        Keys missing from the TileJSON take the TileJSON 3.0.0 defaults; a
-        missing center is the middle of the bounds at the minimum zoom.
-        Vector layers without an ``id`` are skipped.
-
-        Parameters
-        ----------
-        tilejson : dict
-            TileJSON returned by ``TileServer.tilejson``.
-        content_type : str | None
-            Media type from martin's catalog; used only when the provider
-            configures none.
-
-        Returns
-        -------
-        TileContent
-            The source description.
-        """
-        media_type = self._context.media_type or content_type or VECTOR_MEDIA_TYPES[0]
-        low = int(tilejson.get("minzoom", _DEFAULT_MIN_ZOOM))
-        high = int(tilejson.get("maxzoom", _DEFAULT_MAX_ZOOM))
-        west, south, east, north = (float(i) for i in tilejson.get("bounds", _DEFAULT_BOUNDS))
-        center = tilejson.get("center") or [(west + east) / 2, (south + north) / 2, low]
-        return TileContent(
-            data_type=data_type_for(media_type, self._context.dem),
-            media_type=media_type,
-            format_parameter=format_parameter(media_type),
-            min_zoom=low,
-            max_zoom=high,
-            bounds=(west, south, east, north),
-            center=(float(center[0]), float(center[1]), int(center[2] if len(center) > 2 else low)),
-            name=tilejson.get("name"),
-            description=tilejson.get("description"),
-            attribution=tilejson.get("attribution"),
-            layers=tuple(
-                VectorLayer(
-                    id=layer["id"],
-                    description=layer.get("description"),
-                    minzoom=layer.get("minzoom"),
-                    maxzoom=layer.get("maxzoom"),
-                    fields=layer.get("fields") or {},
-                )
-                for layer in tilejson.get("vector_layers", [])
-                if "id" in layer
-            ),
-            tile_size=tilejson.get("tileSize"),
-            dem=self._context.dem,
-        )
 
 
 def _compute_object_version(meta: Any) -> str:
