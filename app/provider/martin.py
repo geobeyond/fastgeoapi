@@ -710,32 +710,15 @@ class MartinTiles:
             The current server.
         """
         loaded = self._loaded
-        if loaded is not None and not self._is_stale(loaded, data_version):
+        if loaded is not None and (data_version is None or loaded.data_version == data_version):
             return loaded
+
         with self._loading:
+            # re-read loaded server under lock to avoid race conditions
             loaded = self._loaded
-            if loaded is None or self._is_stale(loaded, data_version):
+            if loaded is None or (data_version is not None and loaded.data_version != data_version):
                 loaded = self._loaded = self._load_server(data_version)
         return loaded
-
-    @staticmethod
-    def _is_stale(loaded: _LoadedServer, data_version: str | None) -> bool:
-        """Check whether ``loaded`` was built from a version other than ``data_version``.
-
-        Parameters
-        ----------
-        loaded : _LoadedServer
-            The existing server.
-        data_version : str | None
-            Current data version.
-
-        Returns
-        -------
-        bool
-            True when the versions differ; False when they match or
-            ``data_version`` is None (unknown).
-        """
-        return data_version is not None and loaded.data_version != data_version
 
     def _load_server(self, data_version: str | None) -> _LoadedServer:
         """Build a martin ``TileServer`` for the configured source.
@@ -794,7 +777,7 @@ class MartinTiles:
         """
         data_version = await self.aread_data_version()
         loaded = self._loaded
-        if loaded is not None and not self._is_stale(loaded, data_version):
+        if loaded is not None and (data_version is None or loaded.data_version == data_version):
             return loaded
         # _ensure_server blocks while it builds the server
         return await self._context.offload(self._ensure_server, data_version)
