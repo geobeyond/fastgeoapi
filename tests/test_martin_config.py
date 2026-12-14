@@ -19,28 +19,15 @@ from app.provider.martin import (
     detect_source_kind,
     is_single_object,
 )
-from app.tiles.sources import TileSourceContext
 
 MVT = "application/vnd.mapbox-vector-tile"
 
 
-def _unused(*args, **kwargs):
-    raise AssertionError("translating the config reads no data")
-
-
 def _martin_config(data: str, store_options: dict | None = None, **options) -> dict:
     """The martin config of a tile provider serving ``data`` with ``options``."""
-    context = TileSourceContext(
-        data=data,
-        options={"zoom": {"min": 0, "max": 14}, **options},
-        media_type=MVT,
-        dem=None,
-        ranges=_unused,
-        cached=_unused,
-        offload=_unused,
-        store_options=store_options,
-    )
-    return MartinTilesConfig.create_from_context(context).build_martin_config()
+    return MartinTilesConfig.create_from_parts(
+        data, {"zoom": {"min": 0, "max": 14}, **options}, store_options
+    ).build_martin_config()
 
 
 # --- one provider, one source ----------------------------------------------
@@ -155,17 +142,10 @@ def test_what_martin_cannot_serve_is_refused(data, options):
 
 
 def test_credentials_stay_out_of_the_configs_repr():
-    context = TileSourceContext(
-        data="s3://bucket/places.parquet",
-        options={},
-        media_type=MVT,
-        dem=None,
-        ranges=_unused,
-        cached=_unused,
-        offload=_unused,
-        store_options={"secret": "do-not-print"},
+    config = MartinTilesConfig.create_from_parts(
+        "s3://bucket/places.parquet", {}, {"secret": "do-not-print"}
     )
-    assert "do-not-print" not in repr(MartinTilesConfig.create_from_context(context))
+    assert "do-not-print" not in repr(config)
 
 
 # --- the building blocks ------------------------------------------------------

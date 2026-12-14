@@ -428,26 +428,6 @@ class MartinTilesConfig:
             raise ProviderGenericError(user_msg="option layer_id cannot be empty")
 
     @classmethod
-    def create_from_context(cls, context: TileSourceContext) -> MartinTilesConfig:
-        """Create the config from a tile source context.
-
-        Validation errors are raised as ``ProviderGenericError`` by
-        :meth:`create_from_parts`.
-
-        Parameters
-        ----------
-        context : TileSourceContext
-            Context holding the provider's ``data``, ``options`` and
-            ``store_options``.
-
-        Returns
-        -------
-        MartinTilesConfig
-            The validated config.
-        """
-        return cls.create_from_parts(context.data, context.options, context.store_options)
-
-    @classmethod
     def create_from_provider_def(cls, provider_def: dict) -> MartinTilesConfig:
         """Create the config from a pygeoapi tile provider definition, without a provider.
 
@@ -623,7 +603,9 @@ class MartinTiles:
             accessor (``cached``) and the worker-thread runner (``offload``).
         """
         self._context = context
-        self.config = MartinTilesConfig.create_from_context(context)
+        self.config = MartinTilesConfig.create_from_parts(
+            context.data, context.options, context.store_options
+        )
         self._follows_version = is_single_object(context.data)
         self._loaded: _LoadedServer | None = None
         self._loading = threading.Lock()
