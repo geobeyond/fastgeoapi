@@ -139,9 +139,45 @@ def test_a_percent_encoded_file_url_has_a_version(tmp_path):
 
 
 def test_a_source_martin_cannot_load_is_a_source_error(tmp_path):
+    import martin_py
+
     provider = MartinTilesProvider(_provider_def(tmp_path / "missing.geojson"))
-    with pytest.raises(TileSourceError):
+    with pytest.raises(TileSourceError) as raised:
         provider.source.tile(0, 0, 0)
+    assert isinstance(raised.value.__cause__, martin_py.MartinError)
+
+
+@pytest.mark.parametrize(
+    ("error", "mapped"),
+    [("TileRequestError", TileOutsideError), ("TileFetchError", TileSourceError)],
+)
+def test_a_tile_error_keeps_martins_error_as_its_cause(geojson, error, mapped):
+    import martin_py
+
+    source = MartinTilesProvider(_provider_def(geojson)).source
+    original = getattr(martin_py, error)("from martin")
+
+    class FailingTileServer:
+        @classmethod
+        def from_dict(cls, config, *, worker_threads=None):
+            return cls()
+
+        def list_sources(self):
+            return ["rome"]
+
+        def get_tile(self, *args, **kwargs):
+            raise original
+
+        async def aget_tile(self, *args, **kwargs):
+            raise original
+
+    with mock.patch.object(martin_py, "TileServer", FailingTileServer):
+        with pytest.raises(mapped) as sync_raised:
+            source.tile(0, 0, 0)
+        with pytest.raises(mapped) as async_raised:
+            asyncio.run(source.atile(0, 0, 0))
+    assert sync_raised.value.__cause__ is original
+    assert async_raised.value.__cause__ is original
 
 
 def test_martin_errors_are_mapped_by_who_is_at_fault(geojson):
@@ -229,6 +265,7 @@ SECRET = "s3://private-bucket/credentials-in-path"
         # the provider names its own source: martin not knowing it is a server fault
         ("UnknownSourceError", 500),
         ("TileFetchError", 500),
+        # not a martin error: the provider lets it propagate, the route still hides it
         ("RuntimeError", 500),
     ],
 )

@@ -150,6 +150,12 @@ def test_what_martin_cannot_serve_is_refused(data, options):
         _martin_config(data, **options)
 
 
+def test_an_invalid_option_keeps_the_conversion_error_as_its_cause():
+    with pytest.raises(ProviderGenericError) as raised:
+        _martin_config("a.geojson", srid="not-a-number")
+    assert isinstance(raised.value.__cause__, ValueError)
+
+
 def test_credentials_stay_out_of_the_configs_repr():
     config = MartinTilesConfig.create_from_parts(
         "s3://bucket/places.parquet", {}, {"secret": "do-not-print"}

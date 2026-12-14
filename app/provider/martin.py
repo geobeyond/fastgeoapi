@@ -500,7 +500,7 @@ class MartinTilesConfig:
                 store_options=dict(store_options) if store_options else None,
             )
         except (TypeError, ValueError) as error:
-            raise ProviderGenericError(user_msg=f"invalid martin option: {error}") from None
+            raise ProviderGenericError(user_msg=f"invalid martin option: {error}") from error
 
 
 def _parse_optional_int(value: Any) -> int | None:
@@ -759,9 +759,9 @@ class MartinTiles:
         ------
         TileSourceError
             When martin cannot load the source, or resolves a number of
-            sources other than one. martin's error message may include
-            storage paths or credentials, so it is logged and not
-            propagated.
+            sources other than one. Its message is generic; martin's own
+            error, which may include storage paths or credentials, is
+            logged and kept as its ``__cause__``.
         """
         martin_config = build_source_config(
             self.config.kind,
@@ -778,7 +778,7 @@ class MartinTiles:
             )
         except martin_py.MartinError as error:
             logger.warning(f"martin could not load {self.config.data}: {error}")
-            raise TileSourceError(f"martin could not load {self.config.data}") from None
+            raise TileSourceError(f"martin could not load {self.config.data}") from error
         sources = server.list_sources()
         if len(sources) != 1:
             raise TileSourceError(
@@ -826,7 +826,7 @@ class MartinTiles:
             content_type = loaded.server.catalog()[loaded.source_id].get("content_type")
         except martin_py.MartinError as error:
             logger.warning(f"martin could not describe {self.config.data}: {error}")
-            raise TileSourceError(f"martin could not describe {self.config.data}") from None
+            raise TileSourceError(f"martin could not describe {self.config.data}") from error
         return self._describe_content(tilejson, content_type)
 
     async def acontent(self) -> TileContent:
@@ -844,9 +844,11 @@ class MartinTiles:
     def tile(self, z: int, x: int, y: int) -> bytes | None:
         """Generate tile ``z/x/y``, decompressed.
 
-        martin's exceptions are converted by :meth:`_map_tile_error` into
-        ``TileOutsideError`` or ``TileSourceError``; a server that cannot be
-        built raises ``TileSourceError``.
+        martin's exceptions (``MartinError``, and ``ValueError`` for an
+        invalid coordinate) are converted by :meth:`_map_tile_error` into
+        ``TileOutsideError`` or ``TileSourceError``; anything else is a bug
+        and propagates. A server that cannot be built raises
+        ``TileSourceError``.
 
         Parameters
         ----------
@@ -865,8 +867,8 @@ class MartinTiles:
         loaded = self._ensure_server(self.read_data_version())
         try:
             data, _, encoding = loaded.server.get_tile(loaded.source_id, z, x, y)
-        except Exception as error:
-            raise self._map_tile_error(error, z, x, y) from None
+        except (martin_py.MartinError, ValueError) as error:
+            raise self._map_tile_error(error, z, x, y) from error
         return _inflate_tile(data, encoding) if data else None
 
     async def atile(self, z: int, x: int, y: int) -> bytes | None:
@@ -893,8 +895,8 @@ class MartinTiles:
         loaded = await self._aensure_server()
         try:
             data, _, encoding = await loaded.server.aget_tile(loaded.source_id, z, x, y)
-        except Exception as error:
-            raise self._map_tile_error(error, z, x, y) from None
+        except (martin_py.MartinError, ValueError) as error:
+            raise self._map_tile_error(error, z, x, y) from error
         if not data:
             return None
         if encoding and len(data) > INLINE_INFLATE_LIMIT:
@@ -907,9 +909,10 @@ class MartinTiles:
         The classification follows martin's own HTTP server. An invalid
         request (``TileRequestError`` or ``ValueError``: zoom outside the
         source's range, coordinate outside the tile matrix) is a tile
-        outside the data. Any other exception is a source failure, logged
+        outside the data. Any other martin error is a source failure, logged
         with its original message, which may include storage paths or
-        credentials, and returned with a generic one. A source failure is
+        credentials, and returned with a generic one; the caller chains the
+        original as its ``__cause__``. A source failure is
         never reported as a missing tile, so outages remain visible.
 
         Parameters
