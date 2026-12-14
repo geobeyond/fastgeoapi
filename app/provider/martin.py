@@ -116,7 +116,7 @@ def _normalize_path(data: str) -> str:
     return data.split("?", 1)[0].lower()
 
 
-def detect_source_kind(data: str) -> MartinSourceKind | None:
+def detect_source_kind(data: str) -> MartinSourceKind:
     """Detect the martin source kind for ``data`` from its extension.
 
     A remote location that does not name a single object (a prefix or a
@@ -126,7 +126,7 @@ def detect_source_kind(data: str) -> MartinSourceKind | None:
     Not supported: a remote prefix whose last segment contains a dot and
     has no trailing slash, such as ``s3://b/release/2026-09-23.1``. It is
     taken for an object with an unknown extension (see
-    :func:`is_single_object`) and None is returned. Write such a prefix
+    :func:`is_single_object`) and refused. Write such a prefix
     with a trailing slash: ``s3://b/release/2026-09-23.1/``.
 
     Parameters
@@ -136,10 +136,15 @@ def detect_source_kind(data: str) -> MartinSourceKind | None:
 
     Returns
     -------
-    MartinSourceKind | None
+    MartinSourceKind
         ``"geojson"`` for ``.geojson``/``.json``, ``"pmtiles"`` for
         ``.pmtiles``, ``"duckdb"`` for ``.parquet``/``.geoparquet``, a glob
-        or a remote prefix; None for any other location.
+        or a remote prefix.
+
+    Raises
+    ------
+    ProviderGenericError
+        For any other location: martin has no source kind for it.
     """
     path = _normalize_path(data)
     if path.endswith((".geojson", ".json")):
@@ -151,7 +156,9 @@ def detect_source_kind(data: str) -> MartinSourceKind | None:
     if "://" in path and not is_single_object(data):
         # a bucket prefix, with or without its trailing slash
         return "duckdb"
-    return None
+    raise ProviderGenericError(
+        user_msg=f"martin cannot tile {data}: give a GeoParquet, GeoJSON or PMTiles location"
+    )
 
 
 def is_single_object(data: str) -> bool:
@@ -481,17 +488,10 @@ class MartinTilesConfig:
             When martin has no source kind for ``data``, or an option has
             an invalid type or value.
         """
-        kind = detect_source_kind(data)
-        if kind is None:
-            raise ProviderGenericError(
-                user_msg=(
-                    f"martin cannot tile {data}: give a GeoParquet, GeoJSON or PMTiles location"
-                )
-            )
         try:
             return cls(
                 data=data,
-                kind=kind,
+                kind=detect_source_kind(data),
                 layer_id=str(options.get("layer_id") or derive_layer_id(data, _DEFAULT_LAYER_ID)),
                 geometry_column=str(options.get("geometry_column", DEFAULT_GEOMETRY_COLUMN)),
                 srid=int(options.get("srid", DEFAULT_SRID)),

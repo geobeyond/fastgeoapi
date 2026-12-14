@@ -162,12 +162,16 @@ def test_credentials_stay_out_of_the_configs_repr():
         ("s3://b/overture/*.parquet", "duckdb"),
         ("s3://b/overture/", "duckdb"),
         ("s3://b/theme=places", "duckdb"),
-        ("data/obs.csv", None),
-        ("data/folder", None),
     ],
 )
 def test_source_kind_by_extension(data, kind):
     assert detect_source_kind(data) == kind
+
+
+@pytest.mark.parametrize("data", ["data/obs.csv", "data/folder"])
+def test_a_location_without_a_source_kind_is_refused(data):
+    with pytest.raises(ProviderGenericError, match="martin cannot tile"):
+        detect_source_kind(data)
 
 
 @pytest.mark.parametrize(
