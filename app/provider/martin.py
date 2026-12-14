@@ -808,6 +808,7 @@ class MartinTiles:
         except martin_py.MartinError as error:
             logger.warning(f"martin could not describe {self.config.data}: {error}")
             raise TileSourceError(f"martin could not describe {self.config.data}") from error
+
         media_type = self._context.media_type or content_type or VECTOR_MEDIA_TYPES[0]
         low = int(tilejson.get("minzoom", _DEFAULT_MIN_ZOOM))
         high = int(tilejson.get("maxzoom", _DEFAULT_MAX_ZOOM))
