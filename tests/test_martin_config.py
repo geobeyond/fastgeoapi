@@ -1,14 +1,16 @@
 """The martin config the tile provider asks for (app/provider/martin.py).
 
-Pure translation from a tile provider's definition to a martin config:
-no `martin_py` involved, so these run whether or not the
-`martin` extra is installed.
+Pure translation from a tile provider's definition to a martin config.
+The translation itself calls no `martin_py`, but the module imports it,
+so these tests need the `martin` extra too.
 """
 
 from __future__ import annotations
 
 import pytest
 from pygeoapi.provider.base import ProviderGenericError
+
+pytest.importorskip("martin_py", reason="app.provider.martin needs the `martin` extra")
 
 from app.provider.martin import (
     MartinTilesConfig,

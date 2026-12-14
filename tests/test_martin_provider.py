@@ -277,13 +277,19 @@ def test_the_route_answers_500_for_data_martin_cannot_load(tmp_path):
 # --- without martin-py --------------------------------------------------------------
 
 
-def test_without_martin_py_the_module_imports_and_the_provider_refuses_to_build(geojson):
+def test_without_martin_py_the_module_does_not_import():
     with mock.patch.dict(sys.modules, {"martin_py": None}):
         sys.modules.pop("app.provider.martin", None)
-        module = importlib.import_module("app.provider.martin")
-        assert module.martin_py is None
         with pytest.raises(ImportError, match="uv sync --extra martin"):
-            module.MartinTilesProvider(_provider_def(geojson))
+            importlib.import_module("app.provider.martin")
+
+
+def test_a_martin_py_that_cannot_load_its_extension_is_reported_as_such():
+    with mock.patch.dict(sys.modules, {"martin_py._core": None}):
+        sys.modules.pop("martin_py", None)
+        sys.modules.pop("app.provider.martin", None)
+        with pytest.raises(ImportError, match="installed but could not be loaded"):
+            importlib.import_module("app.provider.martin")
 
 
 # --- in the whole app, behind its auth ------------------------------------------------

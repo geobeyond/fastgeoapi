@@ -26,8 +26,8 @@ Configuration::
         cache_size_mb: 256             # martin's tile cache; 0 disables it
       format: {name: pbf, mimetype: application/vnd.mapbox-vector-tile}
 
-The functions translating a provider definition into a martin config, and
-:class:`MartinTilesConfig`, do not require martin-py.
+The module needs martin-py, the ``martin`` extra: importing it without the
+extra raises ``ImportError`` with the command that installs it.
 """
 
 from __future__ import annotations
@@ -63,15 +63,21 @@ from app.tiles.sources import TileSourceContext
 try:
     import martin_py
 except ModuleNotFoundError as error:
-    if error.name not in ("martin_py", "martin_py._core"):
+    if error.name == "martin_py":
+        raise ImportError(
+            "the martin tile provider needs the 'martin' extra: uv sync --extra martin"
+        ) from error
+    if error.name != "martin_py._core":
         raise
-    martin_py = None
+    raise ImportError(f"martin_py is installed but could not be loaded ({error})") from error
+except ImportError as error:
+    raise ImportError(f"martin_py is installed but could not be loaded ({error})") from error
 
 logger = create_logger("app.provider.martin")
 
 # Part of the tile version: two martin releases may generate different tiles
 # from the same data.
-MARTIN_VERSION = martin_py.__version__ if martin_py is not None else None
+MARTIN_VERSION = martin_py.__version__
 
 INLINE_INFLATE_LIMIT = 256 * 1024
 """Compressed size, in bytes, above which ``atile`` decompresses in a worker thread."""
@@ -605,7 +611,7 @@ class MartinTiles:
     format = "martin"
 
     def __init__(self, context: TileSourceContext) -> None:
-        """Validate the configuration and check that martin-py is installed.
+        """Validate the configuration.
 
         An invalid configuration raises ``ProviderGenericError`` from
         :meth:`MartinTilesConfig.create_from_parts`.
@@ -615,16 +621,7 @@ class MartinTiles:
         context : TileSourceContext
             Provider data, options and store options, plus the range cache
             accessor (``cached``) and the worker-thread runner (``offload``).
-
-        Raises
-        ------
-        ImportError
-            When the ``martin`` extra is not installed.
         """
-        if martin_py is None:
-            raise ImportError(
-                "the martin tile provider needs the 'martin' extra: uv sync --extra martin"
-            )
         self._context = context
         self.config = MartinTilesConfig.create_from_context(context)
         self._follows_version = is_single_object(context.data)
