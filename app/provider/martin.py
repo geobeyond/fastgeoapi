@@ -381,9 +381,6 @@ def build_source_config(
     return config
 
 
-# -- tile source and provider ------------------------------------------------------
-
-
 @dataclasses.dataclass(frozen=True)
 class MartinTilesConfig:
     """Validated martin settings for one tile source.
@@ -688,8 +685,6 @@ class MartinTiles:
             return None
         return f"{stat.st_size}:{stat.st_mtime_ns}"
 
-    # -- martin server ---------------------------------------------------------------
-
     def _ensure_server(self, data_version: str | None) -> _LoadedServer:
         """Return the server for ``data_version``, building it when absent or stale.
 
@@ -803,8 +798,6 @@ class MartinTiles:
             return loaded
         # _ensure_server blocks while it builds the server
         return await self._context.offload(self._ensure_server, data_version)
-
-    # -- TileSource protocol ---------------------------------------------------------
 
     def content(self) -> TileContent:
         """Describe the source from martin's TileJSON and catalog entry.
