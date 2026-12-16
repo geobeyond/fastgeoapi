@@ -161,11 +161,11 @@ members = ["packages/*"]
 # martin-py release wheels, one per platform: to bump, update the version in every URL, then `uv lock`.
 # Local build: uv pip install --reinstall ../martin-py/target/wheels/martin_py-<version>-cp311-abi3-<platform>.whl
 martin-py = [
-    { url = "https://github.com/geobeyond/martin-py/releases/download/v0.1.1/martin_py-0.1.1-cp311-abi3-linux_x86_64.whl", marker = "sys_platform == 'linux' and platform_machine == 'x86_64'" },
-    { url = "https://github.com/geobeyond/martin-py/releases/download/v0.1.1/martin_py-0.1.1-cp311-abi3-linux_aarch64.whl", marker = "sys_platform == 'linux' and platform_machine == 'aarch64'" },
-    { url = "https://github.com/geobeyond/martin-py/releases/download/v0.1.1/martin_py-0.1.1-cp311-abi3-macosx_11_0_arm64.whl", marker = "sys_platform == 'darwin' and platform_machine == 'arm64'" },
-    { url = "https://github.com/geobeyond/martin-py/releases/download/v0.1.1/martin_py-0.1.1-cp311-abi3-macosx_11_0_x86_64.whl", marker = "sys_platform == 'darwin' and platform_machine == 'x86_64'" },
-    { url = "https://github.com/geobeyond/martin-py/releases/download/v0.1.1/martin_py-0.1.1-cp311-abi3-win_amd64.whl", marker = "sys_platform == 'win32' and platform_machine == 'AMD64'" },
+    { url = "https://github.com/geobeyond/martin-py/releases/download/v0.1.2/martin_py-0.1.2-cp311-abi3-linux_x86_64.whl", marker = "sys_platform == 'linux' and platform_machine == 'x86_64'" },
+    { url = "https://github.com/geobeyond/martin-py/releases/download/v0.1.2/martin_py-0.1.2-cp311-abi3-linux_aarch64.whl", marker = "sys_platform == 'linux' and platform_machine == 'aarch64'" },
+    { url = "https://github.com/geobeyond/martin-py/releases/download/v0.1.2/martin_py-0.1.2-cp311-abi3-macosx_11_0_arm64.whl", marker = "sys_platform == 'darwin' and platform_machine == 'arm64'" },
+    { url = "https://github.com/geobeyond/martin-py/releases/download/v0.1.2/martin_py-0.1.2-cp311-abi3-macosx_11_0_x86_64.whl", marker = "sys_platform == 'darwin' and platform_machine == 'x86_64'" },
+    { url = "https://github.com/geobeyond/martin-py/releases/download/v0.1.2/martin_py-0.1.2-cp311-abi3-win_amd64.whl", marker = "sys_platform == 'win32' and platform_machine == 'AMD64'" },
 ]
 fastgeoapi-html = { workspace = true }
 fastgeoapi-portolan = { workspace = true }

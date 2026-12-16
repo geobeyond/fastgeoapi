@@ -6,12 +6,14 @@ resolution-markers = [
     "python_full_version >= '3.13' and platform_machine == 'aarch64' and sys_platform == 'linux'",
     "python_full_version >= '3.13' and sys_platform == 'win32'",
     "python_full_version >= '3.13' and sys_platform == 'emscripten'",
-    "python_full_version >= '3.13' and ((platform_machine != 'aarch64' and platform_machine != 'x86_64' and sys_platform == 'linux') or (sys_platform != 'emscripten' and sys_platform != 'linux' and sys_platform != 'win32'))",
+    "(python_full_version >= '3.13' and platform_machine != 'aarch64' and platform_machine != 'x86_64' and sys_platform == 'linux') or (python_full_version >= '3.13' and sys_platform != 'emscripten' and sys_platform != 'linux' and sys_platform != 'win32')",
     "python_full_version < '3.13' and platform_machine == 'x86_64' and sys_platform == 'linux'",
     "python_full_version < '3.13' and platform_machine == 'aarch64' and sys_platform == 'linux'",
     "python_full_version < '3.13' and sys_platform == 'win32'",
     "python_full_version < '3.13' and sys_platform == 'emscripten'",
-    "python_full_version < '3.13' and ((platform_machine != 'aarch64' and platform_machine != 'x86_64' and sys_platform == 'linux') or (sys_platform != 'emscripten' and sys_platform != 'linux' and sys_platform != 'win32'))",
+    "python_full_version < '3.13' and platform_machine == 'arm64' and sys_platform == 'darwin'",
+    "python_full_version < '3.13' and platform_machine == 'x86_64' and sys_platform == 'darwin'",
+    "(python_full_version < '3.13' and platform_machine != 'arm64' and platform_machine != 'x86_64' and sys_platform == 'darwin') or (python_full_version < '3.13' and platform_machine != 'aarch64' and platform_machine != 'x86_64' and sys_platform == 'linux') or (python_full_version < '3.13' and sys_platform != 'darwin' and sys_platform != 'emscripten' and sys_platform != 'linux' and sys_platform != 'win32')",
 ]
 
 [manifest]
@@ -966,11 +968,11 @@ html = [
     { name = "fastgeoapi-html" },
 ]
 martin = [
-    { name = "martin-py", version = "0.1.1", source = { url = "https://github.com/geobeyond/martin-py/releases/download/v0.1.1/martin_py-0.1.1-cp311-abi3-linux_aarch64.whl" }, marker = "python_full_version < '3.13' and platform_machine == 'aarch64' and sys_platform == 'linux'" },
-    { name = "martin-py", version = "0.1.1", source = { url = "https://github.com/geobeyond/martin-py/releases/download/v0.1.1/martin_py-0.1.1-cp311-abi3-linux_x86_64.whl" }, marker = "python_full_version < '3.13' and platform_machine == 'x86_64' and sys_platform == 'linux'" },
-    { name = "martin-py", version = "0.1.1", source = { url = "https://github.com/geobeyond/martin-py/releases/download/v0.1.1/martin_py-0.1.1-cp311-abi3-macosx_11_0_arm64.whl" }, marker = "python_full_version < '3.13' and platform_machine == 'arm64' and sys_platform == 'darwin'" },
-    { name = "martin-py", version = "0.1.1", source = { url = "https://github.com/geobeyond/martin-py/releases/download/v0.1.1/martin_py-0.1.1-cp311-abi3-macosx_11_0_x86_64.whl" }, marker = "python_full_version < '3.13' and platform_machine == 'x86_64' and sys_platform == 'darwin'" },
-    { name = "martin-py", version = "0.1.1", source = { url = "https://github.com/geobeyond/martin-py/releases/download/v0.1.1/martin_py-0.1.1-cp311-abi3-win_amd64.whl" }, marker = "python_full_version < '3.13' and platform_machine == 'AMD64' and sys_platform == 'win32'" },
+    { name = "martin-py", version = "0.1.2", source = { url = "https://github.com/geobeyond/martin-py/releases/download/v0.1.2/martin_py-0.1.2-cp311-abi3-linux_aarch64.whl" }, marker = "python_full_version < '3.13' and platform_machine == 'aarch64' and sys_platform == 'linux'" },
+    { name = "martin-py", version = "0.1.2", source = { url = "https://github.com/geobeyond/martin-py/releases/download/v0.1.2/martin_py-0.1.2-cp311-abi3-linux_x86_64.whl" }, marker = "python_full_version < '3.13' and platform_machine == 'x86_64' and sys_platform == 'linux'" },
+    { name = "martin-py", version = "0.1.2", source = { url = "https://github.com/geobeyond/martin-py/releases/download/v0.1.2/martin_py-0.1.2-cp311-abi3-macosx_11_0_arm64.whl" }, marker = "python_full_version < '3.13' and platform_machine == 'arm64' and sys_platform == 'darwin'" },
+    { name = "martin-py", version = "0.1.2", source = { url = "https://github.com/geobeyond/martin-py/releases/download/v0.1.2/martin_py-0.1.2-cp311-abi3-macosx_11_0_x86_64.whl" }, marker = "python_full_version < '3.13' and platform_machine == 'x86_64' and sys_platform == 'darwin'" },
+    { name = "martin-py", version = "0.1.2", source = { url = "https://github.com/geobeyond/martin-py/releases/download/v0.1.2/martin_py-0.1.2-cp311-abi3-win_amd64.whl" }, marker = "python_full_version < '3.13' and platform_machine == 'AMD64' and sys_platform == 'win32'" },
 ]
 pmtiles = [
     { name = "pmtiles" },
@@ -1045,11 +1047,11 @@ requires-dist = [
     { name = "json-ref-dict", specifier = ">=0.7.2,<=1.0" },
     { name = "loguru", specifier = ">=0.7.3,<1.0" },
     { name = "mangum", specifier = ">=0.19,<1.0" },
-    { name = "martin-py", marker = "python_full_version < '3.13' and platform_machine == 'arm64' and sys_platform == 'darwin' and extra == 'martin'", url = "https://github.com/geobeyond/martin-py/releases/download/v0.1.1/martin_py-0.1.1-cp311-abi3-macosx_11_0_arm64.whl" },
-    { name = "martin-py", marker = "python_full_version < '3.13' and platform_machine == 'x86_64' and sys_platform == 'darwin' and extra == 'martin'", url = "https://github.com/geobeyond/martin-py/releases/download/v0.1.1/martin_py-0.1.1-cp311-abi3-macosx_11_0_x86_64.whl" },
-    { name = "martin-py", marker = "python_full_version < '3.13' and platform_machine == 'aarch64' and sys_platform == 'linux' and extra == 'martin'", url = "https://github.com/geobeyond/martin-py/releases/download/v0.1.1/martin_py-0.1.1-cp311-abi3-linux_aarch64.whl" },
-    { name = "martin-py", marker = "python_full_version < '3.13' and platform_machine == 'x86_64' and sys_platform == 'linux' and extra == 'martin'", url = "https://github.com/geobeyond/martin-py/releases/download/v0.1.1/martin_py-0.1.1-cp311-abi3-linux_x86_64.whl" },
-    { name = "martin-py", marker = "python_full_version < '3.13' and platform_machine == 'AMD64' and sys_platform == 'win32' and extra == 'martin'", url = "https://github.com/geobeyond/martin-py/releases/download/v0.1.1/martin_py-0.1.1-cp311-abi3-win_amd64.whl" },
+    { name = "martin-py", marker = "python_full_version < '3.13' and platform_machine == 'arm64' and sys_platform == 'darwin' and extra == 'martin'", url = "https://github.com/geobeyond/martin-py/releases/download/v0.1.2/martin_py-0.1.2-cp311-abi3-macosx_11_0_arm64.whl" },
+    { name = "martin-py", marker = "python_full_version < '3.13' and platform_machine == 'x86_64' and sys_platform == 'darwin' and extra == 'martin'", url = "https://github.com/geobeyond/martin-py/releases/download/v0.1.2/martin_py-0.1.2-cp311-abi3-macosx_11_0_x86_64.whl" },
+    { name = "martin-py", marker = "python_full_version < '3.13' and platform_machine == 'aarch64' and sys_platform == 'linux' and extra == 'martin'", url = "https://github.com/geobeyond/martin-py/releases/download/v0.1.2/martin_py-0.1.2-cp311-abi3-linux_aarch64.whl" },
+    { name = "martin-py", marker = "python_full_version < '3.13' and platform_machine == 'x86_64' and sys_platform == 'linux' and extra == 'martin'", url = "https://github.com/geobeyond/martin-py/releases/download/v0.1.2/martin_py-0.1.2-cp311-abi3-linux_x86_64.whl" },
+    { name = "martin-py", marker = "python_full_version < '3.13' and platform_machine == 'AMD64' and sys_platform == 'win32' and extra == 'martin'", url = "https://github.com/geobeyond/martin-py/releases/download/v0.1.2/martin_py-0.1.2-cp311-abi3-win_amd64.whl" },
     { name = "obstore", specifier = ">=0.12.1,<0.13" },
     { name = "openapi-pydantic", specifier = ">=0.5.1,<=1.0" },
     { name = "pmtiles", marker = "extra == 'pmtiles'", specifier = ">=3.7,<4" },
@@ -1069,7 +1071,7 @@ requires-dist = [
     { name = "xpublish-edr", marker = "extra == 'edr-xpublish'", specifier = "==0.12.1" },
     { name = "zarr", specifier = ">=3.4,<4" },
 ]
-provides-extras = ["geoparquet", "pmtiles", "html", "portolan", "edr-xpublish", "martin"]
+provides-extras = ["geoparquet", "martin", "pmtiles", "html", "portolan", "edr-xpublish"]
 
 [package.metadata.requires-dev]
 conformance = [{ name = "xpublish-ogc-core", specifier = ">=0.1.4" }]
@@ -2031,57 +2033,57 @@ wheels = [
 
 [[package]]
 name = "martin-py"
-version = "0.1.1"
-source = { url = "https://github.com/geobeyond/martin-py/releases/download/v0.1.1/martin_py-0.1.1-cp311-abi3-linux_aarch64.whl" }
+version = "0.1.2"
+source = { url = "https://github.com/geobeyond/martin-py/releases/download/v0.1.2/martin_py-0.1.2-cp311-abi3-linux_aarch64.whl" }
 resolution-markers = [
     "python_full_version < '3.13' and platform_machine == 'aarch64' and sys_platform == 'linux'",
 ]
 wheels = [
-    { url = "https://github.com/geobeyond/martin-py/releases/download/v0.1.1/martin_py-0.1.1-cp311-abi3-linux_aarch64.whl", hash = "sha256:737df0a1293b8551b674ef9cd498f9f25f0122a63e7c06154f427648d6cd0592" },
+    { url = "https://github.com/geobeyond/martin-py/releases/download/v0.1.2/martin_py-0.1.2-cp311-abi3-linux_aarch64.whl", hash = "sha256:32a8c03bbd32d27952e9d259bbb7ee4b981b26e213254c5c02117039f33fee17" },
 ]
 
 [[package]]
 name = "martin-py"
-version = "0.1.1"
-source = { url = "https://github.com/geobeyond/martin-py/releases/download/v0.1.1/martin_py-0.1.1-cp311-abi3-linux_x86_64.whl" }
+version = "0.1.2"
+source = { url = "https://github.com/geobeyond/martin-py/releases/download/v0.1.2/martin_py-0.1.2-cp311-abi3-linux_x86_64.whl" }
 resolution-markers = [
     "python_full_version < '3.13' and platform_machine == 'x86_64' and sys_platform == 'linux'",
 ]
 wheels = [
-    { url = "https://github.com/geobeyond/martin-py/releases/download/v0.1.1/martin_py-0.1.1-cp311-abi3-linux_x86_64.whl", hash = "sha256:14977a180f8d03eecb18e478a2ef0bcf250d168ce469ac50c5a836b3cbfd0904" },
+    { url = "https://github.com/geobeyond/martin-py/releases/download/v0.1.2/martin_py-0.1.2-cp311-abi3-linux_x86_64.whl", hash = "sha256:c44f4b6cad312b23b63bed0e78c0f792725107896edf6a95a118adf7541e8799" },
 ]
 
 [[package]]
 name = "martin-py"
-version = "0.1.1"
-source = { url = "https://github.com/geobeyond/martin-py/releases/download/v0.1.1/martin_py-0.1.1-cp311-abi3-macosx_11_0_arm64.whl" }
+version = "0.1.2"
+source = { url = "https://github.com/geobeyond/martin-py/releases/download/v0.1.2/martin_py-0.1.2-cp311-abi3-macosx_11_0_arm64.whl" }
 resolution-markers = [
     "python_full_version < '3.13' and platform_machine == 'arm64' and sys_platform == 'darwin'",
 ]
 wheels = [
-    { url = "https://github.com/geobeyond/martin-py/releases/download/v0.1.1/martin_py-0.1.1-cp311-abi3-macosx_11_0_arm64.whl", hash = "sha256:5b0ad74e0616dee81a4f34a93ea148ef25d1ba3dc7649aa9a1baddf042f75472" },
+    { url = "https://github.com/geobeyond/martin-py/releases/download/v0.1.2/martin_py-0.1.2-cp311-abi3-macosx_11_0_arm64.whl", hash = "sha256:039e4dc273b78a05fd06273b22bfc51f3a31738be9d81f697f422ecbb5348f86" },
 ]
 
 [[package]]
 name = "martin-py"
-version = "0.1.1"
-source = { url = "https://github.com/geobeyond/martin-py/releases/download/v0.1.1/martin_py-0.1.1-cp311-abi3-macosx_11_0_x86_64.whl" }
+version = "0.1.2"
+source = { url = "https://github.com/geobeyond/martin-py/releases/download/v0.1.2/martin_py-0.1.2-cp311-abi3-macosx_11_0_x86_64.whl" }
 resolution-markers = [
     "python_full_version < '3.13' and platform_machine == 'x86_64' and sys_platform == 'darwin'",
 ]
 wheels = [
-    { url = "https://github.com/geobeyond/martin-py/releases/download/v0.1.1/martin_py-0.1.1-cp311-abi3-macosx_11_0_x86_64.whl", hash = "sha256:8d27a2e2b8b52b9c14be24a34062624591c5cc2d1f9d419a7756ff7b31643484" },
+    { url = "https://github.com/geobeyond/martin-py/releases/download/v0.1.2/martin_py-0.1.2-cp311-abi3-macosx_11_0_x86_64.whl", hash = "sha256:959ed2fa240a4c88e9536243a660d5e1ffdbc2b481ff355965e87dd391e74a2d" },
 ]
 
 [[package]]
 name = "martin-py"
-version = "0.1.1"
-source = { url = "https://github.com/geobeyond/martin-py/releases/download/v0.1.1/martin_py-0.1.1-cp311-abi3-win_amd64.whl" }
+version = "0.1.2"
+source = { url = "https://github.com/geobeyond/martin-py/releases/download/v0.1.2/martin_py-0.1.2-cp311-abi3-win_amd64.whl" }
 resolution-markers = [
     "python_full_version < '3.13' and sys_platform == 'win32'",
 ]
 wheels = [
-    { url = "https://github.com/geobeyond/martin-py/releases/download/v0.1.1/martin_py-0.1.1-cp311-abi3-win_amd64.whl", hash = "sha256:8601fa92990be839458ba66e26101852caff0876ce4c7b787ca2f21a71acf241" },
+    { url = "https://github.com/geobeyond/martin-py/releases/download/v0.1.2/martin_py-0.1.2-cp311-abi3-win_amd64.whl", hash = "sha256:31dec1de5c1509e520eeb6d5b8bbd0f8b0454f97023318267527f0142c74793a" },
 ]
 
 [[package]]
@@ -3606,14 +3608,16 @@ resolution-markers = [
     "python_full_version < '3.13' and platform_machine == 'aarch64' and sys_platform == 'linux'",
     "python_full_version < '3.13' and sys_platform == 'win32'",
     "python_full_version < '3.13' and sys_platform == 'emscripten'",
-    "python_full_version < '3.13' and ((platform_machine != 'aarch64' and platform_machine != 'x86_64' and sys_platform == 'linux') or (sys_platform != 'emscripten' and sys_platform != 'linux' and sys_platform != 'win32'))",
+    "python_full_version < '3.13' and platform_machine == 'arm64' and sys_platform == 'darwin'",
+    "python_full_version < '3.13' and platform_machine == 'x86_64' and sys_platform == 'darwin'",
+    "(python_full_version < '3.13' and platform_machine != 'arm64' and platform_machine != 'x86_64' and sys_platform == 'darwin') or (python_full_version < '3.13' and platform_machine != 'aarch64' and platform_machine != 'x86_64' and sys_platform == 'linux') or (python_full_version < '3.13' and sys_platform != 'darwin' and sys_platform != 'emscripten' and sys_platform != 'linux' and sys_platform != 'win32')",
 ]
 dependencies = [
-    { name = "numpy" },
-    { name = "packaging" },
-    { name = "pyproj" },
-    { name = "rasterio" },
-    { name = "xarray" },
+    { name = "numpy", marker = "python_full_version < '3.13'" },
+    { name = "packaging", marker = "python_full_version < '3.13'" },
+    { name = "pyproj", marker = "python_full_version < '3.13'" },
+    { name = "rasterio", marker = "python_full_version < '3.13'" },
+    { name = "xarray", marker = "python_full_version < '3.13'" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/c9/8d/9e5ab7525d2e81f9963a9192637ba8808e214f1c93a5ed000048447d626f/rioxarray-0.23.0.tar.gz", hash = "sha256:800fc3ae2405ff535edf657f3f0a6bda5a70e72282883ce18c7daecd8e0bfc58", size = 61638, upload-time = "2026-07-27T19:33:29.281Z" }
 wheels = [
@@ -3629,14 +3633,14 @@ resolution-markers = [
     "python_full_version >= '3.13' and platform_machine == 'aarch64' and sys_platform == 'linux'",
     "python_full_version >= '3.13' and sys_platform == 'win32'",
     "python_full_version >= '3.13' and sys_platform == 'emscripten'",
-    "python_full_version >= '3.13' and ((platform_machine != 'aarch64' and platform_machine != 'x86_64' and sys_platform == 'linux') or (sys_platform != 'emscripten' and sys_platform != 'linux' and sys_platform != 'win32'))",
+    "(python_full_version >= '3.13' and platform_machine != 'aarch64' and platform_machine != 'x86_64' and sys_platform == 'linux') or (python_full_version >= '3.13' and sys_platform != 'emscripten' and sys_platform != 'linux' and sys_platform != 'win32')",
 ]
 dependencies = [
-    { name = "affine" },
-    { name = "numpy" },
-    { name = "pyproj" },
-    { name = "rasterio" },
-    { name = "xarray" },
+    { name = "affine", marker = "python_full_version >= '3.13'" },
+    { name = "numpy", marker = "python_full_version >= '3.13'" },
+    { name = "pyproj", marker = "python_full_version >= '3.13'" },
+    { name = "rasterio", marker = "python_full_version >= '3.13'" },
+    { name = "xarray", marker = "python_full_version >= '3.13'" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/6a/54/b5d316ffc92347da8d9a208f8c37aebbb2adf87336eabee44516c540909e/rioxarray-0.24.0.tar.gz", hash = "sha256:b5ea51c4218e079c68e302f9cdb9ae4981a9ee6927f22d32a1abd9bb1eab929c", size = 61665, upload-time = "2026-10-29T15:49:39.427Z" }
 wheels = [
