@@ -27,6 +27,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.middleware.cors import CORSMiddleware
 
 from app.config.app import configuration as cfg
+from app.config.app import split_comma_separated
 from app.config.logging import create_logger, silence_probe_access_logs
 from app.interfaces.reload import ReloadManager, build_admin_app
 from app.mcp.annotations import annotate_component
@@ -307,6 +308,7 @@ def create_app(lifespan=None):
         allow_credentials=True,
         allow_methods=["*"],
         allow_headers=["*"],
+        expose_headers=split_comma_separated(cfg.FASTGEOAPI_CORS_EXPOSE_HEADERS),
     )
 
     @app.exception_handler(StarletteHTTPException)
@@ -513,13 +515,9 @@ def create_mcp_server(
                 cfg, "FASTGEOAPI_MCP_ACCESS_TOKEN_EXPIRY_SECONDS", None
             ),
             # Enterprise IdPs whose ID-JAG assertions we honour (EMA).
-            trusted_issuers=[
-                issuer.strip()
-                for issuer in (getattr(cfg, "FASTGEOAPI_MCP_TRUSTED_ISSUERS", None) or "").split(
-                    ","
-                )
-                if issuer.strip()
-            ],
+            trusted_issuers=split_comma_separated(
+                getattr(cfg, "FASTGEOAPI_MCP_TRUSTED_ISSUERS", None)
+            ),
         )
 
     # Create MCP server from OpenAPI spec

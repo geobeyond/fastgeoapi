@@ -118,6 +118,21 @@ fastgeoapi exposes two probe endpoints at the application root — outside the `
 
 Related knob: `FASTGEOAPI_CACHE_DIR` relocates the external-refs schema cache and the range cache (default `<cwd>/.cache`) for containerized layouts with read-only or non-stable working directories.
 
+## Let browser clients on another origin read response headers
+
+A script running in a browser sees only the CORS-safelisted headers of a cross-origin response: `Cache-Control`, `Content-Language`, `Content-Length`, `Content-Type`, `Expires`, `Last-Modified` and `Pragma`. The browser hides every other header unless the server names it in `Access-Control-Expose-Headers`. curl, Python scripts, QGIS and QField read all headers, so the setting matters only for web clients served from another origin, such as a MapStore or OpenLayers application.
+
+`FASTGEOAPI_CORS_EXPOSE_HEADERS` holds the list, comma-separated, with the `DEV_` or `PROD_` prefix of your `ENV_STATE`. The default is `Location,ETag,Content-Crs,Link`:
+
+| Header        | Sent with                                                                  | What a web client needs it for                                 |
+| ------------- | -------------------------------------------------------------------------- | -------------------------------------------------------------- |
+| `Location`    | the `201 Created` of a POST to `/collections/{id}/items` (Features Part 4) | the id the server gave the new feature                         |
+| `ETag`        | maps, tiles and EDR responses                                              | sending it back in `If-None-Match` to revalidate a cached copy |
+| `Content-Crs` | features (Features Part 2), maps and EDR responses                         | checking the CRS of the coordinates or of the image            |
+| `Link`        | fastgeoapi's HTML pages                                                    | finding the other formats of the same page                     |
+
+Add a name when a web client needs a header the list leaves out. An empty value sends no `Access-Control-Expose-Headers`, and the browser falls back to the safelisted headers.
+
 ## Configure the MCP Server
 
 fastgeoapi includes an optional integrated MCP server that exposes OGC API endpoints as tools for AI assistants and LLM-based applications.
