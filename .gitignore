@@ -173,3 +173,6 @@ packages/fastgeoapi-html/fastgeoapi_html/static/
 /.cogit/
 # roborev snapshots
 /.roborev/
+
+# pycharm IDE
+.idea
