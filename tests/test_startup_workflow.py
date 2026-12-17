@@ -343,6 +343,47 @@ class TestStartupWorkflowMiddleware:
             ]
             assert response.headers.get("access-control-allow-credentials") == "true"
 
+    _CORS_ENV = {
+        "ENV_STATE": "dev",
+        "HOST": "0.0.0.0",
+        "PORT": "5000",
+        "DEV_PYGEOAPI_BASEURL": "http://localhost:5000",
+        "DEV_PYGEOAPI_CONFIG": "tests/data/pygeoapi-config.yml",
+        "DEV_PYGEOAPI_OPENAPI": "pygeoapi-openapi.yml",
+        "DEV_FASTGEOAPI_CONTEXT": "/geoapi",
+        "DEV_API_KEY_ENABLED": "false",
+        "DEV_JWKS_ENABLED": "false",
+        "DEV_OPA_ENABLED": "false",
+    }
+
+    def _exposed(self, env_vars):
+        """Headers a browser on another origin may read from a GET."""
+        with mock.patch.dict(os.environ, env_vars, clear=False):
+            app = reload_app_with_env(env_vars)
+            response = TestClient(app).get(
+                "/geoapi/?f=json", headers={"Origin": "http://example.com"}
+            )
+            assert response.status_code == 200
+            value = response.headers.get("access-control-expose-headers")
+            return {h.strip().lower() for h in value.split(",")} if value else set()
+
+    def test_cors_exposes_location_etag_and_content_crs(self):
+        """Browser clients read Location after a POST (Part 4), ETag and Content-Crs.
+
+        Without Access-Control-Expose-Headers a web client on another origin
+        sees only the CORS-safelisted headers, so it cannot learn the id of a
+        feature it has just created.
+        """
+        exposed = self._exposed(self._CORS_ENV)
+        assert {"location", "etag", "content-crs", "link"} <= exposed
+
+    def test_cors_expose_headers_are_configurable(self):
+        """FASTGEOAPI_CORS_EXPOSE_HEADERS replaces the list; empty exposes none."""
+        env = self._CORS_ENV | {"DEV_FASTGEOAPI_CORS_EXPOSE_HEADERS": " Location , X-Custom "}
+        assert self._exposed(env) == {"location", "x-custom"}
+        env = self._CORS_ENV | {"DEV_FASTGEOAPI_CORS_EXPOSE_HEADERS": ""}
+        assert self._exposed(env) == set()
+
 
 class TestStartupWorkflowAWSLambda:
     """Test startup workflow for AWS Lambda deployment."""

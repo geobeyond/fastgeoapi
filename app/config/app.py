@@ -8,6 +8,23 @@ from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
+def split_comma_separated(value: str | None) -> list[str]:
+    """Split a comma-separated setting into its non-empty items.
+
+    Parameters
+    ----------
+    value
+        The value of the setting, or None when it is unset.
+
+    Returns
+    -------
+    list of str
+        The items with surrounding spaces removed, in order. Empty for None,
+        an empty string or a value of only commas and spaces.
+    """
+    return [item.strip() for item in (value or "").split(",") if item.strip()]
+
+
 class GlobalConfig(BaseSettings):
     """Global configurations."""
 
@@ -89,6 +106,9 @@ class DevConfig(GlobalConfig):
     # fastgeoapi, set 0: fastgeoapi does not see it and would mark the
     # answers public.
     FASTGEOAPI_HTTP_MAX_AGE_SECONDS: int = 300
+    # Response headers which can be read by the browser from another origin
+    # (Access-Control-Expose-Headers), comma-separated. Empty exposes none.
+    FASTGEOAPI_CORS_EXPOSE_HEADERS: str = "Location,ETag,Content-Crs,Link"
     FASTGEOAPI_MCP_ACCESS_TOKEN_EXPIRY_SECONDS: int | None = None
     # Seconds between polls of the configuration source; 0 disables it.
     # Set it when more than one process reads the same source, for example
@@ -188,6 +208,9 @@ class ProdConfig(GlobalConfig):
     # fastgeoapi, set 0: fastgeoapi does not see it and would mark the
     # answers public.
     FASTGEOAPI_HTTP_MAX_AGE_SECONDS: int = 300
+    # Response headers which can be read by the browser from another origin
+    # (Access-Control-Expose-Headers), comma-separated. Empty exposes none.
+    FASTGEOAPI_CORS_EXPOSE_HEADERS: str = "Location,ETag,Content-Crs,Link"
     FASTGEOAPI_MCP_ACCESS_TOKEN_EXPIRY_SECONDS: int | None = None
     # Seconds between polls of the configuration source; 0 disables it.
     # Set it when more than one process reads the same source, for example
