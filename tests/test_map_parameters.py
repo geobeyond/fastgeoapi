@@ -1,4 +1,4 @@
-"""The map parameters the route checks and normalises before any provider sees them.
+"""The map parameters fastgeoapi decodes and checks before any provider sees them.
 
 ``app.*`` is imported at the top of this module, nowhere else.
 """
@@ -19,24 +19,25 @@ from app.provider.maps import (
 )
 from app.pygeoapi.api_async.map_parameters import (
     MapOutsideCrs,
+    check_map_parameters,
+    decode_map_request,
+    decode_pygeoapi_map_arguments,
     format_content_datetime,
-    parse_map_parameters,
 )
 from app.schemas.temporal import TimeInterval
 
 CRS84 = "http://www.opengis.net/def/crs/OGC/1.3/CRS84"
 CRS84H = "http://www.opengis.net/def/crs/OGC/0/CRS84h"
 WEB_MERCATOR = "http://www.opengis.net/def/crs/EPSG/0/3857"
-LIMITS = MapLimits(2048, 2048, None)
 CAPABILITIES = MapCapabilities(
     crs=(WEB_MERCATOR,), default_crs=WEB_MERCATOR, formats=("png",), styles=("night",)
 )
 EXTENTS = {"spatial": {"bbox": [-180, -90, 180, 90], "crs": CRS84}}
+LIMITS = MapLimits(2048, 2048, None)
+ROME = (1379000.0, 5140000.0, 1403000.0, 5160000.0)
 
 
-def _parse(
-    limits=LIMITS, extents=EXTENTS, style=None, capabilities=CAPABILITIES, accept=None, **params
-):
+def _parse(extents=EXTENTS, style=None, capabilities=CAPABILITIES, accept=None, **params):
     scope = {
         "type": "http",
         "method": "GET",
@@ -45,18 +46,26 @@ def _parse(
         "headers": [] if accept is None else [(b"accept", accept.encode())],
     }
     request = APIRequest(Request(scope), ["en-US"])
-    return parse_map_parameters(request, {"extents": extents}, limits, capabilities, style)
+    return decode_map_request(request, {"extents": extents}, capabilities, style)
 
 
-def test_a_style_the_provider_does_not_draw_is_not_found():
-    with pytest.raises(MapStyleNotFoundError) as error:
-        _parse(style="day")
-
-    assert error.value.http_status_code == 404
+def _check(limits=LIMITS, capabilities=CAPABILITIES, **params):
+    return check_map_parameters(_parse(capabilities=capabilities, **params), capabilities, limits)
 
 
-def test_a_style_the_provider_draws_reaches_it():
-    assert _parse(style="night").style == "night"
+def _decode_pygeoapi(**arguments):
+    return decode_pygeoapi_map_arguments({"bbox": list(ROME), "crs": WEB_MERCATOR, **arguments})
+
+
+def test_the_style_is_decoded_unchecked():
+    assert _parse(style="day").style == "day"
+
+
+def test_parameters_that_are_not_part_of_the_request_are_none():
+    parameters = _parse()
+
+    assert (parameters.width, parameters.height) == (None, None)
+    assert (parameters.transparent, parameters.format_) == (None, None)
 
 
 def test_a_query_parameter_outside_ogc_api_maps_reaches_the_provider():
@@ -91,27 +100,8 @@ def test_the_parameters_of_ogc_api_maps_are_not_vendor_parameters():
 @pytest.mark.parametrize("value", ["0", "-3", "1.5", "wide"])
 def test_width_and_height_must_be_positive_integers(value):
     for name in ("width", "height"):
-        with pytest.raises(MapParameterError) as error:
+        with pytest.raises(MapParameterError):
             _parse(**{name: value})
-        assert not isinstance(error.value, MapTooLargeError)
-
-
-def test_a_map_above_a_side_is_too_large():
-    with pytest.raises(MapTooLargeError):
-        _parse(width=2049)
-
-    assert _parse(width=2048).width == 2048
-
-
-def test_a_map_above_the_pixels_is_too_large():
-    with pytest.raises(MapTooLargeError):
-        _parse(MapLimits(2048, 2048, 1_000_000), width=1001, height=1000)
-
-
-def test_without_max_pixels_only_the_sides_count():
-    parameters = _parse(width=2048, height=2048)
-
-    assert (parameters.width, parameters.height) == (2048, 2048)
 
 
 @pytest.mark.parametrize(
@@ -122,8 +112,8 @@ def test_a_bbox_needs_four_or_six_finite_numbers(bbox):
         _parse(bbox=bbox)
 
 
-def test_a_bbox_of_four_numbers_has_no_heights():
-    assert _parse(bbox="12.4,41.8,12.6,42.0").heights is None
+def test_a_bbox_of_four_numbers_has_no_vertical_extent():
+    assert _parse(bbox="12.4,41.8,12.6,42.0").vertical_extent is None
 
 
 @pytest.mark.parametrize("bbox_crs", [None, CRS84H, "[OGC:CRS84h]", "OGC:CRS84h"])
@@ -134,7 +124,7 @@ def test_a_bbox_of_six_numbers_is_three_dimensional(bbox_crs):
 
     parameters = _parse(**params)
 
-    assert parameters.heights == (0.0, 1000.0)
+    assert parameters.vertical_extent == (0.0, 1000.0)
     assert parameters.bbox[0] == pytest.approx(1380361.7, abs=1.0)
     assert len(parameters.bbox) == 4
 
@@ -149,12 +139,12 @@ def test_a_bbox_of_four_numbers_needs_a_two_dimensional_crs():
         _parse(bbox="12.4,41.8,12.6,42.0", **{"bbox-crs": CRS84H})
 
 
-def test_a_bbox_whose_heights_are_upside_down_is_refused():
+def test_a_bbox_whose_vertical_extent_is_upside_down_is_refused():
     with pytest.raises(MapParameterError):
         _parse(bbox="12.4,41.8,1000,12.6,42.0,0")
 
 
-def test_a_bbox_of_six_numbers_and_a_subset_of_heights_are_refused_together():
+def test_a_bbox_of_six_numbers_and_a_subset_of_h_are_refused_together():
     extents = {**EXTENTS, "h": {"interval": [0, 5000]}}
 
     assert _parse(extents=extents, subset="h(0:100)").subsets == {"h": [0, 100]}
@@ -162,12 +152,12 @@ def test_a_bbox_of_six_numbers_and_a_subset_of_heights_are_refused_together():
         _parse(extents=extents, bbox="12.4,41.8,0,12.6,42.0,1000", subset="h(0:100)")
 
 
-def test_an_extent_of_six_numbers_covers_the_map_without_heights():
+def test_an_extent_of_six_numbers_covers_the_map_without_vertical_extent():
     rome = {"spatial": {"bbox": [12.4, 41.8, 0, 12.6, 42.0, 100], "crs": CRS84}}
 
     parameters = _parse(extents=rome, width=64, height=64)
 
-    assert parameters.heights is None
+    assert parameters.vertical_extent is None
     assert parameters.bbox[0] == pytest.approx(1380361.7, abs=1.0)
 
 
@@ -241,14 +231,8 @@ def test_a_bbox_crs_outside_the_published_ones_is_refused():
         _parse(bbox="12.4,41.8,12.6,42.0", **{"bbox-crs": "4326"})
 
 
-def test_a_format_outside_the_capabilities_is_refused():
-    with pytest.raises(MapParameterError):
-        _parse(f="jpeg")
-
-
-def test_f_html_is_refused_when_the_provider_draws_no_html():
-    with pytest.raises(MapParameterError):
-        _parse(f="html")
+def test_the_format_named_by_f_is_decoded_unchecked():
+    assert _parse(f="jpeg").format_ == "jpeg"
 
 
 @pytest.mark.parametrize("accept", ["image/jpeg", "text/html", "image/jpeg, text/html"])
@@ -264,12 +248,17 @@ def test_an_accept_without_a_drawn_format_or_a_wildcard_is_not_acceptable(accept
     [
         None,
         "*/*",
-        "image/*",
         "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8",
-        "image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8",
     ],
 )
-def test_an_accept_with_a_wildcard_gets_the_first_format(accept):
+def test_a_request_without_a_format_preference_decodes_no_format(accept):
+    assert _parse(accept=accept, width=16, height=16).format_ is None
+
+
+@pytest.mark.parametrize(
+    "accept", ["image/*", "image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8"]
+)
+def test_an_accept_of_any_image_selects_the_first_declared_image_format(accept):
     assert _parse(accept=accept, width=16, height=16).format_ == "png"
 
 
@@ -345,3 +334,98 @@ def test_the_route_passes_the_datetime_parsed():
 
     assert parameters.datetime_ == TimeInterval(datetime(2020, 5, 1, 10, 30, tzinfo=UTC), None)
     assert isinstance(parameters.datetime_, TimeInterval)
+
+
+def test_a_style_the_provider_does_not_declare_is_not_found():
+    with pytest.raises(MapStyleNotFoundError) as error:
+        _check(style="day")
+
+    assert error.value.http_status_code == 404
+
+
+def test_a_style_the_provider_declares_reaches_it():
+    assert _check(style="night").style == "night"
+
+
+def test_a_request_without_size_transparency_or_format_takes_the_defaults():
+    parameters = _check()
+
+    assert (parameters.width, parameters.height) == (500, 300)
+    assert (parameters.transparent, parameters.format_) == (True, "png")
+
+
+def test_a_map_above_a_side_is_too_large():
+    with pytest.raises(MapTooLargeError) as error:
+        _check(width=2049)
+
+    assert error.value.http_status_code == 413
+    assert _check(width=2048).width == 2048
+
+
+def test_a_map_above_the_pixels_is_too_large():
+    with pytest.raises(MapTooLargeError):
+        _check(MapLimits(2048, 2048, 1_000_000), width=1001, height=1000)
+
+
+def test_without_max_pixels_only_the_sides_count():
+    parameters = _check(width=2048, height=2048)
+
+    assert (parameters.width, parameters.height) == (2048, 2048)
+
+
+def test_a_format_the_provider_does_not_declare_is_refused():
+    with pytest.raises(MapParameterError) as error:
+        _check(f="jpeg")
+
+    assert error.value.http_status_code == 400
+
+
+def test_f_html_is_refused_when_the_provider_draws_no_html():
+    with pytest.raises(MapParameterError):
+        _check(f="html")
+
+
+def test_an_accept_with_a_wildcard_gets_the_first_declared_format():
+    assert _check(accept="*/*").format_ == "png"
+
+
+def test_the_datetime_pygeoapi_passes_is_parsed():
+    parameters = _decode_pygeoapi(datetime_="2020-01-01/..")
+
+    assert parameters.datetime_ == TimeInterval(datetime(2020, 1, 1, tzinfo=UTC), None)
+
+
+def test_a_datetime_pygeoapi_passes_that_cannot_be_read_is_a_bad_parameter():
+    with pytest.raises(MapParameterError) as error:
+        _decode_pygeoapi(datetime_="yesterday")
+
+    assert error.value.http_status_code == 400
+
+
+@pytest.mark.parametrize(("text", "value"), [("TRUE", True), ("false", False), (False, False)])
+def test_the_transparent_pygeoapi_passes_is_decoded_as_a_boolean(text, value):
+    assert _decode_pygeoapi(transparent=text).transparent is value
+
+
+def test_the_html_format_pygeoapi_passes_decodes_no_format():
+    assert _decode_pygeoapi(format_="html").format_ is None
+
+
+def test_the_crs_pygeoapi_lowercases_takes_the_spelling_the_provider_declares():
+    decoded = _decode_pygeoapi(crs=WEB_MERCATOR.lower())
+
+    assert check_map_parameters(decoded, CAPABILITIES, LIMITS).crs == WEB_MERCATOR
+
+
+@pytest.mark.parametrize("crs", [CRS84, "4326"])
+def test_a_crs_pygeoapi_passes_that_the_provider_does_not_declare_is_refused(crs):
+    with pytest.raises(MapParameterError):
+        check_map_parameters(_decode_pygeoapi(crs=crs), CAPABILITIES, LIMITS)
+
+
+@pytest.mark.parametrize("size", [0, -3])
+def test_a_size_pygeoapi_passes_that_is_not_positive_is_refused(size):
+    with pytest.raises(MapParameterError) as error:
+        check_map_parameters(_decode_pygeoapi(width=size), CAPABILITIES, LIMITS)
+
+    assert not isinstance(error.value, MapTooLargeError)

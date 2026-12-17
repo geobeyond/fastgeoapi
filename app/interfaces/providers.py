@@ -159,27 +159,30 @@ class MapCapabilities:
 class MapParameters:
     """The checked parameters of one map.
 
+    Fastgeoapi checks every parameter against the provider's capabilities
+    and limits before the provider receives them.
+
     Attributes
     ----------
     style
-        The name of a configured style, from the ``{styleId}`` of
+        The name of a declared style, from the ``{styleId}`` of
         ``/collections/{collectionId}/styles/{styleId}/map``, or None for the
         default one (/req/styled-map/map-operation).
     bbox
-        ``(xmin, ymin, xmax, ymax)`` in ``crs``, within its extent;
-        ``xmin > xmax`` means that the box crosses the antimeridian
+        ``(xmin, ymin, xmax, ymax)`` in ``crs``; ``xmin > xmax`` means that
+        the box crosses the antimeridian
         (/req/spatial-subsetting/bbox-definition).
-    heights
+    vertical_extent
         ``(minimum, maximum)`` of the third axis of a bbox of six numbers,
         in metres above the WGS 84 ellipsoid; None for a bbox of four
         numbers or none (/req/spatial-subsetting/bbox-definition). A
-        provider that draws in two dimensions ignores them.
+        provider that draws in two dimensions ignores it.
     width
-        The width of the image in pixels, a positive integer
-        (/req/scaling/width-definition).
+        The width of the image in pixels, a positive integer within the
+        limits (/req/scaling/width-definition).
     height
-        The height of the image in pixels, a positive integer
-        (/req/scaling/height-definition).
+        The height of the image in pixels, a positive integer within the
+        limits (/req/scaling/height-definition).
     crs
         The URI of the CRS the map is drawn in, written as the provider
         declares it (/req/crs/crs-definition).
@@ -190,9 +193,8 @@ class MapParameters:
         The format to encode the map in, one the provider declares
         (/req/core/map-response).
     datetime_
-        The ``datetime`` of the request, checked against the collection's
-        temporal extent: an instant, or an interval with None for its open
-        end, in UTC; None without ``datetime``
+        The ``datetime`` of the request: an instant, or an interval with
+        None for its open end, in UTC; None without ``datetime``
         (/req/datetime/datetime-definition).
     subsets
         The values asked with ``subset``, parsed by additional dimension,
@@ -200,13 +202,13 @@ class MapParameters:
         (/req/general-subsetting/subset-definition).
     vendor_params
         The query parameters that OGC API - Maps does not define, by name,
-        as the client sent them; empty when there are none. The route does
+        as the client sent them; empty when there are none. Fastgeoapi does
         not check them, and the ``ETag`` of the map depends on them.
     """
 
     style: str | None
     bbox: tuple[float, float, float, float]
-    heights: tuple[float, float] | None
+    vertical_extent: tuple[float, float] | None
     width: int
     height: int
     crs: str

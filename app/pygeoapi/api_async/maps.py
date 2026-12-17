@@ -1,7 +1,7 @@
 """The map route of the native map providers.
 
-It checks the parameters with :mod:`.map_parameters`, awaits the provider
-on the event loop, and answers with the statuses and headers of
+It decodes and checks the parameters with :mod:`.map_parameters`, awaits
+the provider on the event loop, and responds with the statuses and headers of
 ``pygeoapi/api/maps.py::get_collection_map``.
 """
 
@@ -25,7 +25,6 @@ from app.config.logging import create_logger
 from app.interfaces.providers import (
     AsyncMapProvider,
     MapFormat,
-    MapParameters,
     NotRenderedMap,
     RenderedMap,
 )
@@ -38,9 +37,11 @@ from app.pygeoapi.api_async.caching import (
     is_not_modified,
 )
 from app.pygeoapi.api_async.map_parameters import (
+    DecodedMapRequestParameters,
     MapOutsideCrs,
+    check_map_parameters,
+    decode_map_request,
     format_content_datetime,
-    parse_map_parameters,
 )
 from app.pygeoapi.map_limits import clamp_provider_map_limits, get_server_map_limits
 
@@ -114,12 +115,16 @@ async def get_collection_map(
     http_cache: HttpCache | None = None,
     settings: DevConfig | ProdConfig | None = None,
 ) -> tuple[dict, int, Any]:
-    """Answer one map request, awaiting the provider.
+    """Respond to one map request, awaiting the provider.
 
-    With a cache policy, a provider that knows its version gives the map an
-    ``ETag``, and a request that names it gets a 304 without a draw. A drawn
-    map gets the ``ETag`` of the version the provider drew it from. The map
-    is held to the smaller of the server's limits and the provider's.
+    The parameters of the request are decoded, then checked against the
+    provider's capabilities and against the smaller of the server's limits
+    and the provider's.
+
+    With a cache policy, a provider that knows its version gives the map
+    an ``ETag``, and if an incoming request provides the same ETag then map
+    rendering is skipped. A drawn map gets the ``ETag`` of the version the
+    provider drew it from.
 
     Parameters
     ----------
@@ -128,11 +133,11 @@ async def get_collection_map(
     request
         The request.
     dataset
-        The collection's name.
+        Identifier of the collection.
     style
         The style named in the path, or None.
     provider
-        The collection's map provider.
+        Map provider that will be used to render a map.
     http_cache
         The cache policy, or None for no cache headers.
     settings
@@ -143,8 +148,8 @@ async def get_collection_map(
     Returns
     -------
     tuple of (dict, int, Any)
-        The headers, the status and the content: 400 for a parameter the
-        route cannot read or the provider does not draw, 404 for a style the
+        The headers, the status and the content: 400 for a parameter that
+        cannot be decoded or that the provider does not declare, 404 for a style the
         provider does not declare, 413 above the limits, 204 for a bbox
         entirely outside the CRS of the map, and the status of a map the
         provider cannot draw now.
@@ -152,28 +157,26 @@ async def get_collection_map(
     headers = request.get_response_headers(**api.api_headers)
     limits = clamp_provider_map_limits(provider.limits, *get_server_map_limits(settings))
     try:
-        parameters = parse_map_parameters(
-            request,
-            api.config["resources"][dataset],
-            limits,
-            provider.capabilities,
-            style,
+        decoded = decode_map_request(
+            request, api.config["resources"][dataset], provider.capabilities, style
         )
+        match decoded:
+            case MapOutsideCrs():
+                parameters = None
+            case DecodedMapRequestParameters():
+                parameters = check_map_parameters(decoded, provider.capabilities, limits)
+            case _:
+                assert_never(decoded)
     except MapParameterError as error:
         refused = error
     else:
         refused = None
-    # Answered outside the except block: pygeoapi logs the exception being
+    # Handled outside the except block: pygeoapi logs the exception being
     # handled with its traceback, and a refused map is not a server error.
     if refused is not None:
         return _answer_error(api, request, headers, refused)
-    match parameters:
-        case MapOutsideCrs():
-            return headers, HTTPStatus.NO_CONTENT, b""
-        case MapParameters():
-            pass
-        case _:
-            assert_never(parameters)
+    if parameters is None:
+        return headers, HTTPStatus.NO_CONTENT, b""
 
     cached = await get_cache_headers(http_cache, provider, dataset, "map", parameters, headers)
     asked = get_from_headers(request.headers, "if-none-match")
