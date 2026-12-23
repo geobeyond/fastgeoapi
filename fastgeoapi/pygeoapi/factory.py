@@ -12,6 +12,7 @@ from __future__ import annotations
 import asyncio
 import contextvars
 import gzip
+import importlib.util
 import os
 from collections.abc import Awaitable, Callable
 from contextlib import suppress
@@ -167,24 +168,26 @@ def validate_configuration_or_problem(config: dict) -> tuple[str, str] | None:
 def normalize_config(config: dict) -> dict:
     """Validate the configuration, then fill the keys the runtime assumes.
 
-    Mutates and returns the given dict: callers (including the reload
-    path) share one config object, and pygeoapi copies it internally
-    anyway. Only absent keys are filled — a tenant's own values stay.
+    The keys are ``server.bind``, ``server.limits`` and the default
+    provider of each collection, filled only where absent. Dotted paths of
+    the old ``app`` package are read as ``fastgeoapi`` paths before
+    fastgeoapi's own checks, with a warning for each.
 
-    Dotted paths written with the ``app`` package name are first read as
-    ``fastgeoapi`` paths, with a warning for each.
+    Parameters
+    ----------
+    config
+        The effective configuration, after ``${VAR}`` interpolation,
+        changed in place.
 
-    Validation lives here rather than in the loader because loading a
-    document and vouching for it are different jobs: the loader is asked
-    for partial documents on purpose. This function is the boundary
-    where a document becomes a configuration something is built from,
-    and both `build_openapi` and `build_api` come through it, so boot,
-    reload and CLI are covered without anyone having to remember.
+    Returns
+    -------
+    dict
+        The same configuration, validated and filled.
 
-    It validates the **effective** configuration — after `${VAR}`
-    interpolation. The source document is a different thing: `port:
-    ${PORT}` is a string where the schema wants an integer, and
-    rejecting it would be rejecting a perfectly good deployment.
+    Raises
+    ------
+    ConfigValidationError
+        When pygeoapi's schema or one of fastgeoapi's checks refuses it.
     """
     server = config.setdefault("server", {})
     # `server.bind` is required by pygeoapi's schema and read by nobody
@@ -201,7 +204,7 @@ def normalize_config(config: dict) -> dict:
     bind.setdefault("port", int(os.environ.get("PORT", "5000")))
 
     _validate(config)
-    _rename_legacy_import_paths(config)
+    rename_legacy_import_paths(config)
     problem = validate_configuration_or_problem(config)
     if problem is not None:
         where, message = problem
@@ -214,20 +217,29 @@ def normalize_config(config: dict) -> dict:
     return config
 
 
-def _rename_legacy_import_paths(config: dict) -> None:
-    """Read the dotted paths that start with ``app.`` as ``fastgeoapi.`` paths.
+def rename_legacy_import_paths(config: dict) -> None:
+    """Read the dotted paths of the old ``app`` package as ``fastgeoapi`` paths.
 
-    The paths are the provider names and the provider options that name a
-    function (``renderer`` and ``style_factory``). Each rewritten path is
-    logged as a warning with its place in the configuration.
+    Covers provider names and the ``renderer`` and ``style_factory``
+    options. A path is rewritten only when its ``fastgeoapi`` form names a
+    module of this package, and each rewrite is logged as a warning.
+    Malformed sections are skipped.
 
     Parameters
     ----------
     config
         The configuration, changed in place.
     """
-    for resource_name, resource in (config.get("resources") or {}).items():
-        for index, provider in enumerate(resource.get("providers") or []):
+    resources = config.get("resources")
+    if not isinstance(resources, dict):
+        return
+    for resource_name, resource in resources.items():
+        providers = resource.get("providers") if isinstance(resource, dict) else None
+        if not isinstance(providers, list):
+            continue
+        for index, provider in enumerate(providers):
+            if not isinstance(provider, dict):
+                continue
             place = f"resources.{resource_name}.providers[{index}]"
             _rename_legacy_import_path(provider, "name", place)
             options = provider.get("options")
@@ -237,7 +249,7 @@ def _rename_legacy_import_paths(config: dict) -> None:
 
 
 def _rename_legacy_import_path(section: dict, key: str, place: str) -> None:
-    """Rewrite one dotted path under ``key`` when it starts with ``app.``.
+    """Rewrite one dotted path under ``key`` when it names an old fastgeoapi module.
 
     Parameters
     ----------
@@ -252,11 +264,33 @@ def _rename_legacy_import_path(section: dict, key: str, place: str) -> None:
     if not isinstance(value, str) or not value.startswith(LEGACY_PACKAGE):
         return
     renamed = "fastgeoapi." + value.removeprefix(LEGACY_PACKAGE)
+    if not _is_importable_module(renamed):
+        return
     section[key] = renamed
     logger.warning(
         f"{place}.{key} names {value}, read as {renamed}. "
         "Write the new name: the old one stops working in the next minor release."
     )
+
+
+def _is_importable_module(dotted_path: str) -> bool:
+    """Return whether the module part of a dotted path can be imported.
+
+    Parameters
+    ----------
+    dotted_path
+        A dotted path to a class or a function.
+
+    Returns
+    -------
+    bool
+        True when the module before the last dot is found.
+    """
+    module, _, _ = dotted_path.rpartition(".")
+    try:
+        return importlib.util.find_spec(module) is not None
+    except (ImportError, ValueError):
+        return False
 
 
 def _default_to_the_items(providers: list[dict]) -> None:
@@ -1081,13 +1115,11 @@ def build_routes(
 
 
 class MountedApiRulesMiddleware(ApiRulesMiddleware):
-    """pygeoapi's trailing slash rules, read on the path below the mount.
+    """pygeoapi's trailing slash rules middleware applied to the mounted path.
 
-    Starlette keeps the whole path in ``scope["path"]`` inside a mount and
-    puts the mounted part in ``root_path``. pygeoapi's middleware compares
-    the whole path with the URL prefix, so under ``FASTGEOAPI_CONTEXT``
-    the landing page answers 404 with ``strict_slashes``. This one strips
-    ``root_path`` first.
+    The rules compare the URL prefix with ``scope["path"]`` after
+    ``root_path``, so the landing page answers under
+    ``FASTGEOAPI_CONTEXT`` with ``strict_slashes`` set.
     """
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:

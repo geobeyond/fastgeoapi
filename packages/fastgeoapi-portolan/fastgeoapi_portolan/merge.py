@@ -130,7 +130,18 @@ def _ours(resource: Any, root: str) -> dict[str, Any] | None:
 
 
 def _read_name(provider: Any) -> Any:
-    """Return the provider name, with the ``app.`` package read as ``fastgeoapi.``."""
+    """Return the provider name with the old ``app`` package read as ``fastgeoapi``.
+
+    Parameters
+    ----------
+    provider
+        A provider definition as the configuration has it.
+
+    Returns
+    -------
+    Any
+        The name or None when ``provider`` is not a mapping or has none.
+    """
     name = provider.get("name") if isinstance(provider, dict) else None
     if isinstance(name, str) and name.startswith(LEGACY_PREFIX):
         return "fastgeoapi." + name.removeprefix(LEGACY_PREFIX)
@@ -146,7 +157,7 @@ def _update_providers(current: list[Any], built: Sequence[Mapping[str, Any]]) ->
 
     A current provider of ours with the same name is the twin of a built
     one, and a name under the old ``app`` package counts as the same. The
-    keys the ingest writes come from ``built``, so one it no longer writes
+    keys the ingest writes come from ``built``, so one it stops writing
     goes away; any other key, a tuning option for one, stays. A provider of
     ours with no twin in ``built`` is dropped.
 

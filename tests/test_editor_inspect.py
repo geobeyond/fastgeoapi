@@ -177,6 +177,18 @@ def test_a_map_provider_that_cannot_be_built_is_a_problem(tmp_path):
     assert any("resources.roads.providers.0" in p for p in outcome.problems), outcome.problems
 
 
+def test_a_map_provider_under_the_old_package_name_is_checked_too(tmp_path):
+    text = _with_map_queue(tmp_path, "many").replace(
+        "fastgeoapi.provider.maplibre.MapLibreMapProvider",
+        "app.provider.maplibre.MapLibreMapProvider",
+    )
+
+    outcome = validate_source(text)
+
+    assert not outcome.ok
+    assert any("resources.roads.providers.0" in p for p in outcome.problems), outcome.problems
+
+
 def test_validation_problems_are_those_of_the_first_failing_check(monkeypatch):
     """The editor's save rule, for the commands that write a document."""
     monkeypatch.setenv("PORT", "5000")
