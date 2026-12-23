@@ -2,8 +2,8 @@
 
 import pytest
 
-from app.provider.storage import StorageBridge, load_store
-from app.provider.storage.base import ObjectStore
+from fastgeoapi.provider.storage import StorageBridge, load_store
+from fastgeoapi.provider.storage.base import ObjectStore
 
 BLOB = bytes(range(256))
 
@@ -90,7 +90,7 @@ class _CountingAsync:
 async def test_identical_awaited_reads_in_flight_share_one_fetch():
     import asyncio
 
-    from app.provider.storage import SingleFlightRanges
+    from fastgeoapi.provider.storage import SingleFlightRanges
 
     inner = _CountingAsync()
     ranges = SingleFlightRanges(inner)
@@ -102,7 +102,7 @@ async def test_identical_awaited_reads_in_flight_share_one_fetch():
 
 
 def test_the_sync_side_passes_through_untouched():
-    from app.provider.storage import SingleFlightRanges
+    from fastgeoapi.provider.storage import SingleFlightRanges
 
     inner = _CountingAsync()
     ranges = SingleFlightRanges(inner)

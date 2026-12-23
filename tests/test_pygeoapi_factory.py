@@ -25,7 +25,7 @@ def test_factory_imports_without_pygeoapi_env():
         "import os;"
         "os.environ.pop('PYGEOAPI_CONFIG', None);"
         "os.environ.pop('PYGEOAPI_OPENAPI', None);"
-        "import app.pygeoapi.factory"
+        "import fastgeoapi.pygeoapi.factory"
     )
     result = subprocess.run(  # ruff: ignore[subprocess-without-shell-equals-true]
         [sys.executable, "-c", code], capture_output=True, text=True, check=False
@@ -34,7 +34,7 @@ def test_factory_imports_without_pygeoapi_env():
 
 
 def test_build_openapi_from_dict(config_dict):
-    from app.pygeoapi.factory import build_openapi
+    from fastgeoapi.pygeoapi.factory import build_openapi
 
     doc = build_openapi(config_dict)
     assert "/collections" in doc["paths"]
@@ -43,7 +43,7 @@ def test_build_openapi_from_dict(config_dict):
 
 
 def test_build_api_from_dicts(config_dict):
-    from app.pygeoapi.factory import build_api, build_openapi
+    from fastgeoapi.pygeoapi.factory import build_api, build_openapi
 
     api = build_api(config_dict, build_openapi(config_dict))
     assert api.config is config_dict
@@ -54,7 +54,7 @@ def test_build_api_from_dicts(config_dict):
 def subapp_client(config_dict):
     from starlette.testclient import TestClient
 
-    from app.pygeoapi.factory import build_openapi, build_pygeoapi_subapp
+    from fastgeoapi.pygeoapi.factory import build_openapi, build_pygeoapi_subapp
 
     subapp = build_pygeoapi_subapp(config_dict, build_openapi(config_dict))
     return TestClient(subapp, raise_server_exceptions=False)
@@ -116,8 +116,8 @@ def test_served_links_honour_the_configured_base_url(monkeypatch):
     """
     from starlette.testclient import TestClient
 
-    from app.config.source import load_config_source
-    from app.pygeoapi.factory import build_openapi, build_pygeoapi_subapp
+    from fastgeoapi.config.source import load_config_source
+    from fastgeoapi.pygeoapi.factory import build_openapi, build_pygeoapi_subapp
 
     monkeypatch.setenv("FASTGEOAPI_TEST_BASEURL", "http://links.example:5001")
     monkeypatch.setenv("FASTGEOAPI_TEST_CONTEXT", "/geoapi")
@@ -155,7 +155,7 @@ def test_missing_limits_get_the_schema_defaults():
     keeps "schema-valid config" and "the server works" the same
     statement — including in a browser.
     """
-    from app.pygeoapi.factory import build_api, build_openapi
+    from fastgeoapi.pygeoapi.factory import build_api, build_openapi
 
     config = {
         "server": {
@@ -201,7 +201,7 @@ def test_configured_limits_are_left_alone(config_dict):
     """
     import copy
 
-    from app.pygeoapi.factory import normalize_config
+    from fastgeoapi.pygeoapi.factory import normalize_config
 
     config = copy.deepcopy(config_dict)
     config["server"]["limits"] = {"default_items": 25, "max_items": 500}

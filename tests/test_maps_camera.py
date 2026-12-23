@@ -3,9 +3,9 @@
 import pytest
 from pyproj import Transformer
 
-from app.maps.camera import TILE_SIZE, camera_for_bbox
-from app.maps.contract import MapRequest
-from app.maps.web_mercator import WEB_MERCATOR_EDGE
+from fastgeoapi.maps.camera import TILE_SIZE, camera_for_bbox
+from fastgeoapi.maps.contract import MapRequest
+from fastgeoapi.maps.web_mercator import WEB_MERCATOR_EDGE
 
 _TO_3857 = Transformer.from_crs("EPSG:4326", "EPSG:3857", always_xy=True)
 

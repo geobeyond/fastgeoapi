@@ -11,7 +11,7 @@ from tests.test_tiles_async_route import _collection, _config
 
 @pytest.fixture(scope="module")
 def served(tmp_path_factory):
-    from app.pygeoapi.factory import build_openapi, build_pygeoapi_subapp
+    from fastgeoapi.pygeoapi.factory import build_openapi, build_pygeoapi_subapp
 
     archive = write_archive(
         tmp_path_factory.mktemp("mcp-maps") / "roads.pmtiles",
@@ -27,7 +27,7 @@ async def _client_tools(served):
     import httpx2
     from fastmcp import Client, FastMCP
 
-    from app.mcp.tools import refresh_tools
+    from fastgeoapi.mcp.tools import refresh_tools
 
     document, subapp = served
     api = httpx2.AsyncClient(
@@ -89,6 +89,6 @@ async def test_a_server_error_reaches_the_client_as_a_tool_error(served):
 
 
 def test_the_instructions_name_the_map_tool():
-    from app.mcp.instructions import SERVER_INSTRUCTIONS
+    from fastgeoapi.mcp.instructions import SERVER_INSTRUCTIONS
 
     assert "get<Collection>Map " in SERVER_INSTRUCTIONS

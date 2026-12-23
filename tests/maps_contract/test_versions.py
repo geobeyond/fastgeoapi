@@ -81,9 +81,9 @@ def test_a_replaced_archive_gives_a_new_etag_with_its_map(contract):
     HEAD is held until the route has the version and is about to draw: the
     map is then drawn from the new version, and must not carry the old ETag.
     """
-    from app.provider.storage import CachedRanges
-    from app.provider.storage.cache import version_of
-    from app.provider.storage.loopback import close_range_server
+    from fastgeoapi.provider.storage import CachedRanges
+    from fastgeoapi.provider.storage.cache import version_of
+    from fastgeoapi.provider.storage.loopback import close_range_server
     from tests.range_cache_fixtures import Clock, memory_store, range_cache
     from tests.test_cached_ranges_revalidation import GatedStore
 

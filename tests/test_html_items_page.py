@@ -1,6 +1,6 @@
 """The items of a collection: the form of their parameters, the chips, the list, the map.
 
-``app.*`` is imported inside ``tests.html_fixtures.native_client``, and nowhere else here.
+``fastgeoapi.*`` is imported inside ``tests.html_fixtures.native_client``, and nowhere else here.
 """
 
 import re

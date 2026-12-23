@@ -8,7 +8,7 @@ import pytest
 from pygeoapi.util import yaml_load
 from starlette.requests import Request
 
-from app.pygeoapi.factory import build_api, build_openapi, execute
+from fastgeoapi.pygeoapi.factory import build_api, build_openapi, execute
 
 request_id: ContextVar[str] = ContextVar("request_id", default="<not set>")
 

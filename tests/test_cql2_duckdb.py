@@ -10,12 +10,12 @@ import pytest
 from pygeofilter.parsers.cql2_json import parse as parse_json
 from pygeofilter.parsers.cql2_text import parse as parse_text
 
-from app.provider.cql2_duckdb import (
+from fastgeoapi.provider.cql2_duckdb import (
     UnsupportedFilterError,
     find_filter_envelope,
     to_duckdb_where,
 )
-from app.provider.duckdb_ import connect
+from fastgeoapi.provider.duckdb_ import connect
 
 FIELDS = {"id": "id", "name": "name", "country": "country", "geom": "geom", "ts": "ts"}
 

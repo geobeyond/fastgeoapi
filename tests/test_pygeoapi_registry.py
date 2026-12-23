@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 from pygeoapi.util import yaml_load
 
-from app.pygeoapi.registry import active_specs
+from fastgeoapi.pygeoapi.registry import active_specs
 
 
 def _config_with(resources: dict) -> dict:
@@ -72,7 +72,7 @@ def test_mixed_resources_accumulate():
 def repo_subapp_client():
     from starlette.testclient import TestClient
 
-    from app.pygeoapi.factory import build_openapi, build_pygeoapi_subapp
+    from fastgeoapi.pygeoapi.factory import build_openapi, build_pygeoapi_subapp
 
     config = yaml_load(Path("tests/data/pygeoapi-config.yml").open())
     subapp = build_pygeoapi_subapp(config, build_openapi(config))
@@ -93,8 +93,8 @@ def test_configured_specs_keep_serving(repo_subapp_client):
 def test_full_table_stays_available_for_parity():
     """``specs=None`` keeps returning the COMPLETE table: the parity
     contract against upstream is about coverage, not about mounting."""
-    from app.pygeoapi.factory import build_api, build_openapi, build_routes
-    from app.pygeoapi.registry import active_specs
+    from fastgeoapi.pygeoapi.factory import build_api, build_openapi, build_routes
+    from fastgeoapi.pygeoapi.registry import active_specs
 
     config = yaml_load(Path("tests/data/pygeoapi-config.yml").open())
     api = build_api(config, build_openapi(config))

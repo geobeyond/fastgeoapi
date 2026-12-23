@@ -1,6 +1,6 @@
 """The collections, their queryables and their schema.
 
-``app.*`` is imported inside ``tests.html_fixtures.native_client``, and nowhere else here.
+``fastgeoapi.*`` is imported inside ``tests.html_fixtures.native_client``, and nowhere else here.
 """
 
 import pytest

@@ -10,7 +10,7 @@ annotations a client cannot tell ``deleteJob`` from a read.
 import pytest
 from fastmcp import Client
 
-from app.mcp.annotations import annotations_for
+from fastgeoapi.mcp.annotations import annotations_for
 
 
 def test_a_read_is_read_only_and_closed():

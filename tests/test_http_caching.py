@@ -1,6 +1,6 @@
 """The HTTP cache policy: ETags, Cache-Control and the If-None-Match comparison.
 
-``app.*`` is imported at the top of this module, nowhere else; the live
+``fastgeoapi.*`` is imported at the top of this module, nowhere else; the live
 settings object is looked up with ``importlib`` where a test changes it.
 """
 
@@ -10,8 +10,8 @@ from types import SimpleNamespace
 import pytest
 from loguru import logger
 
-from app.config.app import DevConfig, ProdConfig
-from app.pygeoapi.api_async.caching import (
+from fastgeoapi.config.app import DevConfig, ProdConfig
+from fastgeoapi.pygeoapi.api_async.caching import (
     HttpCache,
     digest_sources,
     get_cache_headers,
@@ -122,7 +122,7 @@ def test_any_authentication_makes_the_policy_private(switch):
 
 
 def test_the_default_policy_reads_the_settings_of_the_process(monkeypatch):
-    settings = importlib.import_module("app.config.app").configuration
+    settings = importlib.import_module("fastgeoapi.config.app").configuration
     monkeypatch.setattr(settings, "FASTGEOAPI_HTTP_MAX_AGE_SECONDS", 120)
     monkeypatch.setattr(settings, "JWKS_ENABLED", True)
 

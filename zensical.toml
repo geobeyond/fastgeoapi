@@ -195,7 +195,7 @@ link = "https://pypi.org/project/fastgeoapi/"
 # are not supported yet, and its authors say they will rethink API
 # documentation from the ground up — so it is kept to what we rely on.
 [project.plugins.mkdocstrings.handlers.python]
-paths = ["app"]
+paths = ["fastgeoapi"]
 # So a type in a signature links to where it is defined instead of being
 # dead text.
 inventories = [

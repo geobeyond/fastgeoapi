@@ -12,7 +12,7 @@ import zarr
 from pygeoapi import plugin
 from shapely import wkt
 
-from app.interfaces.providers import DataTooLarge, NoDataFound, RetrievedData
+from fastgeoapi.interfaces.providers import DataTooLarge, NoDataFound, RetrievedData
 from tests.zarr_fixtures import (
     compute_packed_value,
     compute_value,

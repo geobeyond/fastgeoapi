@@ -7,8 +7,8 @@ from unittest.mock import patch
 import pytest
 from ogcapi_registry import KNOWN_CONFORMANCE_CLASSES, KNOWN_REQUIREMENTS, list_requirements
 
-from app.pygeoapi import factory
-from app.pygeoapi.api.conformance import build_conformance_list
+from fastgeoapi.pygeoapi import factory
+from fastgeoapi.pygeoapi.api.conformance import build_conformance_list
 from tests.conformance.conftest import CONFIGURATIONS, Served, load_config
 from tests.conformance.requirements import CHECKED, DRAFTS, WAIVED
 

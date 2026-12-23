@@ -16,8 +16,8 @@ import httpx2
 import pytest
 from fastmcp import Client, FastMCP
 
-from app.mcp.skills.provider import OgcApiSkillProvider
-from app.mcp.tools import refresh_tools
+from fastgeoapi.mcp.skills.provider import OgcApiSkillProvider
+from fastgeoapi.mcp.tools import refresh_tools
 
 
 def _spec(*operations: tuple[str, str]) -> dict:
@@ -151,12 +151,12 @@ async def test_a_reload_regenerates_the_tools_of_the_running_server(tmp_path):
     }
 
     with mock.patch.dict(os.environ, env, clear=False):
-        for key in [k for k in sys.modules if k.startswith("app.")]:
+        for key in [k for k in sys.modules if k.startswith("fastgeoapi.")]:
             del sys.modules[key]
-        from app.config.app import FactoryConfig
+        from fastgeoapi.config.app import FactoryConfig
 
         FactoryConfig.get_config.cache_clear()
-        import app.main as main_mod
+        import fastgeoapi.main as main_mod
 
         server = main_mod.mcp
         assert server is not None, "the MCP server must be built for this test"

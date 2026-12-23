@@ -14,8 +14,8 @@ from pygeoapi.provider.base_mvt import BaseMVTProvider
 from pygeoapi.provider.tile import ProviderTileNotFoundError
 from starlette.testclient import TestClient
 
-from app.provider.base import AsyncProviderMixin
-from app.pygeoapi.factory import build_openapi, build_pygeoapi_subapp
+from fastgeoapi.provider.base import AsyncProviderMixin
+from fastgeoapi.pygeoapi.factory import build_openapi, build_pygeoapi_subapp
 from tests.loop_guard import loop_guard
 
 TILE = b"\x1a\x03pbf"

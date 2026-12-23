@@ -1,6 +1,6 @@
 """The server's limits on map sizes, the limits of each collection, and where they are published.
 
-``app.*`` is imported inside the tests, nowhere else.
+``fastgeoapi.*`` is imported inside the tests, nowhere else.
 """
 
 import pytest
@@ -31,8 +31,8 @@ def _size_schemas(document: dict, path: str) -> dict[str, dict]:
 
 
 def test_the_server_limits_default_to_2048_and_no_pixel_limit(tmp_path):
-    from app.config.app import ProdConfig
-    from app.pygeoapi.factory import build_openapi
+    from fastgeoapi.config.app import ProdConfig
+    from fastgeoapi.pygeoapi.factory import build_openapi
 
     document = build_openapi(_roads(tmp_path), settings=ProdConfig.model_construct())
 
@@ -40,8 +40,8 @@ def test_the_server_limits_default_to_2048_and_no_pixel_limit(tmp_path):
 
 
 def test_the_server_limits_are_published_in_the_info(tmp_path):
-    from app.config.app import ProdConfig
-    from app.pygeoapi.factory import build_openapi
+    from fastgeoapi.config.app import ProdConfig
+    from fastgeoapi.pygeoapi.factory import build_openapi
 
     settings = ProdConfig.model_construct(
         FASTGEOAPI_MAPS_MAX_WIDTH=1500,
@@ -57,7 +57,7 @@ def test_the_server_limits_are_published_in_the_info(tmp_path):
 
 
 def test_a_document_without_maps_publishes_no_map_limits():
-    from app.pygeoapi.factory import build_openapi
+    from fastgeoapi.pygeoapi.factory import build_openapi
 
     document = build_openapi(_config({}))
 
@@ -65,7 +65,7 @@ def test_a_document_without_maps_publishes_no_map_limits():
 
 
 def test_each_map_operation_publishes_the_limits_of_its_collection(tmp_path):
-    from app.pygeoapi.factory import build_openapi
+    from fastgeoapi.pygeoapi.factory import build_openapi
 
     document = build_openapi(_roads(tmp_path, max_size=1024))
 
@@ -77,10 +77,10 @@ def test_each_map_operation_publishes_the_limits_of_its_collection(tmp_path):
 
 
 def test_a_collection_above_the_server_limits_is_clamped_to_them(tmp_path):
-    from app.config.app import ProdConfig
-    from app.interfaces.providers import MapLimits
-    from app.pygeoapi.factory import build_openapi
-    from app.pygeoapi.map_limits import clamp_provider_map_limits
+    from fastgeoapi.config.app import ProdConfig
+    from fastgeoapi.interfaces.providers import MapLimits
+    from fastgeoapi.pygeoapi.factory import build_openapi
+    from fastgeoapi.pygeoapi.map_limits import clamp_provider_map_limits
 
     messages: list[str] = []
     sink = logger.add(lambda message: messages.append(str(message)), level="WARNING")
@@ -99,8 +99,8 @@ def test_a_collection_above_the_server_limits_is_clamped_to_them(tmp_path):
 
 
 def test_the_smaller_pixel_limit_wins():
-    from app.interfaces.providers import MapLimits
-    from app.pygeoapi.map_limits import clamp_provider_map_limits
+    from fastgeoapi.interfaces.providers import MapLimits
+    from fastgeoapi.pygeoapi.map_limits import clamp_provider_map_limits
 
     limits = MapLimits(1024, 1024, 500_000)
 
@@ -110,8 +110,8 @@ def test_the_smaller_pixel_limit_wins():
 
 
 def test_the_settings_reach_the_published_limits(monkeypatch, tmp_path):
-    from app.config.app import DevConfig
-    from app.pygeoapi.factory import build_openapi
+    from fastgeoapi.config.app import DevConfig
+    from fastgeoapi.pygeoapi.factory import build_openapi
 
     monkeypatch.setenv("DEV_FASTGEOAPI_MAPS_MAX_WIDTH", "1000")
     monkeypatch.setenv("DEV_FASTGEOAPI_MAPS_MAX_PIXELS", "640000")
@@ -124,8 +124,8 @@ def test_the_settings_reach_the_published_limits(monkeypatch, tmp_path):
 
 
 def test_without_settings_the_document_takes_those_of_the_running_server(tmp_path):
-    from app.config.app import configuration
-    from app.pygeoapi.factory import build_openapi
+    from fastgeoapi.config.app import configuration
+    from fastgeoapi.pygeoapi.factory import build_openapi
 
     document = build_openapi(_roads(tmp_path))
 
@@ -138,21 +138,21 @@ def test_without_settings_the_document_takes_those_of_the_running_server(tmp_pat
 def test_without_a_configured_server_the_default_limits_apply(monkeypatch, unavailable):
     import sys
 
-    from app.pygeoapi.map_limits import get_server_map_limits
+    from fastgeoapi.pygeoapi.map_limits import get_server_map_limits
 
     if unavailable == "unimportable":
-        monkeypatch.setitem(sys.modules, "app.config.app", None)
+        monkeypatch.setitem(sys.modules, "fastgeoapi.config.app", None)
     else:
-        import app.config.app
+        import fastgeoapi.config.app
 
-        monkeypatch.setattr(app.config.app, "configuration", None)
+        monkeypatch.setattr(fastgeoapi.config.app, "configuration", None)
 
     assert get_server_map_limits(None) == (2048, 2048, None)
 
 
 def test_the_settings_passed_give_the_server_limits():
-    from app.config.app import ProdConfig
-    from app.pygeoapi.map_limits import get_server_map_limits
+    from fastgeoapi.config.app import ProdConfig
+    from fastgeoapi.pygeoapi.map_limits import get_server_map_limits
 
     settings = ProdConfig.model_construct(
         FASTGEOAPI_MAPS_MAX_WIDTH=1500, FASTGEOAPI_MAPS_MAX_PIXELS=1_000_000

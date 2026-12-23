@@ -6,8 +6,8 @@ import pytest
 from PIL import Image
 from pmtiles.tile import TileType
 
-from app.provider.dem import check_dem
-from app.provider.pmtiles_types import tile_width, tiles_problem
+from fastgeoapi.provider.dem import check_dem
+from fastgeoapi.provider.pmtiles_types import tile_width, tiles_problem
 from tests.pmtiles_fixtures import raster_tile
 
 

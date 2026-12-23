@@ -19,7 +19,7 @@ asynchronous itself. Why it is shaped this way is in
 ```python
 from pygeoapi.provider.base_mvt import BaseMVTProvider
 
-from app.provider.base import AsyncProviderMixin, StorageBackedMixin
+from fastgeoapi.provider.base import AsyncProviderMixin, StorageBackedMixin
 
 
 class ArchiveTiles(AsyncProviderMixin, StorageBackedMixin, BaseMVTProvider):
@@ -67,7 +67,7 @@ then the tile data.
 ```python
 import struct
 
-from app.provider.sansio import Core
+from fastgeoapi.provider.sansio import Core
 
 RECORD = struct.Struct(">IIIII")
 
@@ -96,7 +96,7 @@ accident; ruff's `return-in-generator` check does not know that, hence
 the suppressions. A core is driven by one of two ten-line drivers:
 
 ```python
-from app.provider.sansio import drive, drive_sync
+from fastgeoapi.provider.sansio import drive, drive_sync
 
 index = drive_sync(read_index(), ranges)          # synchronous reads
 index = await drive(read_index(), ranges)         # awaited reads, no thread
@@ -256,7 +256,7 @@ Nothing changes for pygeoapi, and the provider is still awaitable
 wherever a uniform surface is wanted:
 
 ```python
-from app.provider.base import async_view
+from fastgeoapi.provider.base import async_view
 
 features = await async_view(provider).query(limit=10, bbox=bbox)
 ```
@@ -327,7 +327,7 @@ from async_geotiff import GeoTIFF, Window
 from pygeoapi.models.provider.base import TileMatrixSetEnum
 from pygeoapi.provider.tile import BaseTileProvider, ProviderTileNotFoundError
 
-from app.provider.base import AsyncProviderMixin, StorageBackedMixin
+from fastgeoapi.provider.base import AsyncProviderMixin, StorageBackedMixin
 
 HALF_WORLD = 20037508.342789244        # WebMercatorQuad extent, metres
 Z0_RESOLUTION = 2 * HALF_WORLD / 256   # metres per pixel at zoom 0, 256-pixel tiles
@@ -476,7 +476,7 @@ client.
 import pytest
 from blockbuster import blockbuster_ctx
 
-from app.provider.base import async_view
+from fastgeoapi.provider.base import async_view
 
 
 @pytest.mark.asyncio

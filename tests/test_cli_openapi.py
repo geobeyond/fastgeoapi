@@ -19,12 +19,12 @@ def test_openapi_command_writes_document_from_source(tmp_path, monkeypatch):
     monkeypatch.setenv("DEV_PYGEOAPI_OPENAPI", str(out))
 
     for key in list(sys.modules):
-        if key.startswith("app."):
+        if key.startswith("fastgeoapi."):
             del sys.modules[key]
-    from app.config.app import FactoryConfig
+    from fastgeoapi.config.app import FactoryConfig
 
     FactoryConfig.get_config.cache_clear()
-    from app.cli import app as cli_app
+    from fastgeoapi.cli import app as cli_app
 
     result = CliRunner().invoke(cli_app, ["openapi"])
     assert result.exit_code == 0, result.output
@@ -49,12 +49,12 @@ def test_openapi_command_reads_config_from_url_source(tmp_path, monkeypatch):
     monkeypatch.setenv("DEV_PYGEOAPI_OPENAPI", str(out))
 
     for key in list(sys.modules):
-        if key.startswith("app."):
+        if key.startswith("fastgeoapi."):
             del sys.modules[key]
-    from app.config.app import FactoryConfig
+    from fastgeoapi.config.app import FactoryConfig
 
     FactoryConfig.get_config.cache_clear()
-    from app.cli import app as cli_app
+    from fastgeoapi.cli import app as cli_app
 
     result = CliRunner().invoke(cli_app, ["openapi"])
     assert result.exit_code == 0, result.output
@@ -76,12 +76,12 @@ def test_openapi_command_writes_to_url_target(tmp_path, monkeypatch):
     monkeypatch.setenv("DEV_PYGEOAPI_OPENAPI", f"file://{out}")
 
     for key in list(sys.modules):
-        if key.startswith("app."):
+        if key.startswith("fastgeoapi."):
             del sys.modules[key]
-    from app.config.app import FactoryConfig
+    from fastgeoapi.config.app import FactoryConfig
 
     FactoryConfig.get_config.cache_clear()
-    from app.cli import app as cli_app
+    from fastgeoapi.cli import app as cli_app
 
     result = CliRunner().invoke(cli_app, ["openapi"])
     assert result.exit_code == 0, result.output

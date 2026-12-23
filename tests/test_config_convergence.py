@@ -23,8 +23,8 @@ from pathlib import Path
 
 import pytest
 
-from app.interfaces.reload import ReloadManager
-from app.pygeoapi.holder import PygeoapiHolder
+from fastgeoapi.interfaces.reload import ReloadManager
+from fastgeoapi.pygeoapi.holder import PygeoapiHolder
 
 
 async def _asgi(scope, receive, send) -> None:
@@ -94,7 +94,7 @@ class TestSetting:
         and polling would add a HEAD every few seconds for nothing."""
         from unittest import mock
 
-        from app.config.app import DevConfig
+        from fastgeoapi.config.app import DevConfig
 
         with mock.patch.dict(os.environ, {}, clear=False):
             os.environ.pop("DEV_FASTGEOAPI_CONFIG_POLL_SECONDS", None)
@@ -103,7 +103,7 @@ class TestSetting:
     def test_the_environment_sets_the_interval(self):
         from unittest import mock
 
-        from app.config.app import DevConfig
+        from fastgeoapi.config.app import DevConfig
 
         with mock.patch.dict(os.environ, {"DEV_FASTGEOAPI_CONFIG_POLL_SECONDS": "3"}):
             assert DevConfig().FASTGEOAPI_CONFIG_POLL_SECONDS == 3
@@ -170,7 +170,7 @@ class TestCli:
     """
 
     def _run(self, runner, monkeypatch, args: list[str]) -> None:
-        import app.cli as cli_module
+        import fastgeoapi.cli as cli_module
 
         monkeypatch.setattr(cli_module.uvicorn, "run", lambda *a, **k: None)
         result = runner.invoke(cli_module.app, ["run", *args])

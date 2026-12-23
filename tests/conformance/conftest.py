@@ -77,7 +77,7 @@ def build_served(name: str) -> Served:
     """
     import duckdb
 
-    from app.pygeoapi.factory import build_openapi, build_pygeoapi_subapp
+    from fastgeoapi.pygeoapi.factory import build_openapi, build_pygeoapi_subapp
 
     config = load_config(name)
     try:

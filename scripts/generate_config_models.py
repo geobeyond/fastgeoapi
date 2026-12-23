@@ -37,7 +37,7 @@ err_console = Console(stderr=True, style="bold red")
 
 app = typer.Typer(add_completion=False)
 
-PACKAGE = Path("app/pygeoapi/config_models")
+PACKAGE = Path("fastgeoapi/pygeoapi/config_models")
 GENERATED = PACKAGE / "_generated.py"
 SCHEMA_COPY = PACKAGE / "pygeoapi-config-schema.yml"
 DIGEST = PACKAGE / "schema_digest.py"

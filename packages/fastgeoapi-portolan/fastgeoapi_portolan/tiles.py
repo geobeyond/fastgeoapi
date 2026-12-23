@@ -41,7 +41,7 @@ from fastgeoapi_portolan.handlers import (
 from fastgeoapi_portolan.reader import Collection
 from fastgeoapi_portolan.storage import read_bytes, read_range
 
-PROVIDER = "app.provider.pmtiles.PMTilesProvider"
+PROVIDER = "fastgeoapi.provider.pmtiles.PMTilesProvider"
 PMTILES = "application/vnd.pmtiles"
 HEADER_LENGTH = 127
 FORMATS = {

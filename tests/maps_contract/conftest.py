@@ -5,7 +5,7 @@ entry builds the definition of a provider over a PMTiles archive, and the
 tests ask the served collection what any client may ask. A new native map
 provider joins the suite with one entry.
 
-``app.*`` is imported inside the functions, nowhere else.
+``fastgeoapi.*`` is imported inside the functions, nowhere else.
 """
 
 from __future__ import annotations
@@ -23,7 +23,7 @@ from tests.maps_fixtures import map_provider
 from tests.mvt_fixtures import land_archive
 from tests.test_tiles_async_route import _collection, _config
 
-REAL_RENDERER = "app.maps.mlnative.create_renderer"
+REAL_RENDERER = "fastgeoapi.maps.mlnative.create_renderer"
 NIGHT = '{"version": 8, "sources": {}, "layers": [{"id": "night", "type": "background"}]}'
 
 
@@ -99,8 +99,8 @@ class Contract:
 
     def open_client(self, definition: dict) -> TestClient:
         """A client over one collection served by ``definition``; it becomes the current one."""
-        from app.pygeoapi.api_async.caching import HttpCache
-        from app.pygeoapi.factory import build_openapi, build_pygeoapi_subapp
+        from fastgeoapi.pygeoapi.api_async.caching import HttpCache
+        from fastgeoapi.pygeoapi.factory import build_openapi, build_pygeoapi_subapp
 
         config = _config({"under_test": _collection("Under test", [definition])})
         app = build_pygeoapi_subapp(

@@ -4,7 +4,7 @@ import { defineConfig } from "vite";
 
 /**
  * The page is built into the package, not served from a dev server in
- * production: `app/editor/static` is what the authoring role mounts, and
+ * production: `fastgeoapi/editor/static` is what the authoring role mounts, and
  * what the wheel ships as package data (ADR-0008).
  */
 export default defineConfig({
@@ -14,7 +14,7 @@ export default defineConfig({
   resolve: { alias: { "@": new URL("./src", import.meta.url).pathname } },
   plugins: [react(), tailwindcss()],
   build: {
-    outDir: "../app/editor/static",
+    outDir: "../fastgeoapi/editor/static",
     emptyOutDir: true,
   },
   test: {

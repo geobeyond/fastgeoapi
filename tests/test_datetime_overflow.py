@@ -7,7 +7,7 @@ inside ``dateutil.parser.parse``. pygeoapi's ``validate_datetime`` and
 its callers only catch ``ValueError`` — dateutil documents that its
 parser raises ``OverflowError`` too — so the request crashes with a 500
 instead of the invalid-parameter 400. Patched locally in
-``app/pygeoapi/patches.py`` until fixed upstream.
+``fastgeoapi/pygeoapi/patches.py`` until fixed upstream.
 """
 
 from __future__ import annotations

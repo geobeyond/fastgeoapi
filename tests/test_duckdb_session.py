@@ -4,8 +4,8 @@ Local sources are read directly by DuckDB; cloud sources go through the
 obstore filesystem (ADR-0003's layer stays the only place that knows
 about credentials and endpoints).
 
-Every app import stays at module level ON PURPOSE. Other test modules
-purge ``app.*`` from ``sys.modules`` in their fixtures, so an import
+Every fastgeoapi import stays at module level ON PURPOSE. Other test modules
+purge ``fastgeoapi.*`` from ``sys.modules`` in their fixtures, so an import
 inside a test would bind a SECOND ``DuckDBUnavailableError`` class and
 ``pytest.raises`` would not catch the one ``connect`` actually raises.
 """
@@ -14,7 +14,7 @@ import sys
 
 import pytest
 
-from app.provider.duckdb_ import (
+from fastgeoapi.provider.duckdb_ import (
     _CLOUD_SCHEMES,
     DuckDBUnavailableError,
     connect,

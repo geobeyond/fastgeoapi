@@ -9,7 +9,7 @@ from tests.test_tiles_async_route import _collection, _config
 
 @pytest.fixture(scope="module")
 def document(tmp_path_factory):
-    from app.pygeoapi.factory import build_openapi
+    from fastgeoapi.pygeoapi.factory import build_openapi
 
     folder = tmp_path_factory.mktemp("openapi-maps")
     archive = write_archive(folder / "roads.pmtiles", {(0, 0, 0): TILE_BYTES(0, 0, 0)})

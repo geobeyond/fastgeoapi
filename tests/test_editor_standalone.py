@@ -6,7 +6,7 @@ data sources, which nothing upstream offers. That only holds if the
 command runs **without fastgeoapi being configured at all** — no
 `HOST`, no `PORT`, no authentication chain, no `.env`.
 
-It did not. `app/cli.py` imported fastgeoapi's settings at module level,
+It did not. `fastgeoapi/cli.py` imported fastgeoapi's settings at module level,
 pydantic-settings built them eagerly, and the command died on two
 missing variables before it had even looked at its arguments.
 
@@ -32,7 +32,7 @@ from unittest import mock
 from typer.testing import CliRunner
 
 with mock.patch("uvicorn.run") as run:
-    from app.cli import app
+    from fastgeoapi.cli import app
     result = CliRunner().invoke(app, ["config", "edit", "--source", sys.argv[1]])
 
 if result.exit_code != 0:
@@ -48,7 +48,7 @@ if not hasattr(served.state, "editor_token"):
 # API and reads each source. Nothing upstream offers it, and it is the
 # reason someone with only pygeoapi would install this.
 from starlette.testclient import TestClient
-from app.editor.app import EDITOR_TOKEN_HEADER
+from fastgeoapi.editor.app import EDITOR_TOKEN_HEADER
 
 with TestClient(served) as client:
     client.headers[EDITOR_TOKEN_HEADER] = served.state.editor_token
@@ -120,8 +120,8 @@ def test_the_settings_are_not_imported_to_reach_the_editor(plain_config):
     """
     probe = (
         "import sys;"
-        " import app.cli;"
-        " print('imported' if 'app.config.app' not in sys.modules else 'settings were built')"
+        " import fastgeoapi.cli;"
+        " print('imported' if 'fastgeoapi.config.app' not in sys.modules else 'settings were built')"
     )
     result = subprocess.run(  # ruff: ignore[subprocess-without-shell-equals-true]
         [sys.executable, "-c", probe],

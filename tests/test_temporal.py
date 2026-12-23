@@ -5,7 +5,7 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from pydantic import BaseModel, TypeAdapter, ValidationError
 
-from app.schemas.temporal import OgcDatetime, TimeInterval
+from fastgeoapi.schemas.temporal import OgcDatetime, TimeInterval
 
 ADAPTER = TypeAdapter(OgcDatetime)
 

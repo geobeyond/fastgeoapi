@@ -116,7 +116,7 @@ jobs:
         run: |
           set -euo pipefail
           wheel=$(ls dist/*.whl)
-          if ! python -m zipfile -l "$wheel" | grep -q "app/editor/static/index.html"; then
+          if ! python -m zipfile -l "$wheel" | grep -q "fastgeoapi/editor/static/index.html"; then
             echo "::error::$wheel carries no editor page — the frontend build did not run"
             exit 1
           fi

@@ -1,6 +1,6 @@
 """The page of one item: its properties, its map, its JSON-LD.
 
-``app.*`` is imported inside ``tests.html_fixtures.native_client``, and nowhere else here.
+``fastgeoapi.*`` is imported inside ``tests.html_fixtures.native_client``, and nowhere else here.
 """
 
 import pytest

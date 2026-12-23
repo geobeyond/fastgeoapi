@@ -6,7 +6,7 @@ from starlette.applications import Starlette
 from starlette.responses import JSONResponse
 from starlette.routing import Route
 
-from app.pygeoapi.holder import PygeoapiHolder
+from fastgeoapi.pygeoapi.holder import PygeoapiHolder
 
 
 def _app(tag: str) -> Starlette:

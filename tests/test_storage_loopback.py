@@ -23,8 +23,8 @@ class _NoEtag(CountingStore):
 
 
 async def _serve(origin=None):
-    from app.provider.storage import CachedRanges
-    from app.provider.storage.loopback import RangeServer, RangeSources
+    from fastgeoapi.provider.storage import CachedRanges
+    from fastgeoapi.provider.storage.loopback import RangeServer, RangeSources
 
     if origin is None:
         origin = CountingStore(memory_store())
@@ -51,7 +51,7 @@ async def _raw_get(port, path, range_header):
 
 
 def test_a_range_request_is_parsed():
-    from app.provider.storage.loopback import RangeRequest, parse_request
+    from fastgeoapi.provider.storage.loopback import RangeRequest, parse_request
 
     assert parse_request("GET", "/tok/src/ver", "bytes=0-126", token="tok") == RangeRequest(
         "src", "ver", 0, 126
@@ -75,13 +75,13 @@ def test_a_range_request_is_parsed():
     ],
 )
 def test_what_the_server_refuses(method, target, header, status):
-    from app.provider.storage.loopback import Refusal, parse_request
+    from fastgeoapi.provider.storage.loopback import Refusal, parse_request
 
     assert parse_request(method, target, header, token="tok") == Refusal(status)
 
 
 def test_a_range_of_64_mib_is_served():
-    from app.provider.storage.loopback import RangeRequest, parse_request
+    from fastgeoapi.provider.storage.loopback import RangeRequest, parse_request
 
     asked = parse_request("GET", "/tok/src/ver", "bytes=0-67108863", token="tok")
 
@@ -89,14 +89,14 @@ def test_a_range_of_64_mib_is_served():
 
 
 def test_a_range_past_the_end_is_cut_or_refused():
-    from app.provider.storage.loopback import RangeRequest, clamp
+    from fastgeoapi.provider.storage.loopback import RangeRequest, clamp
 
     assert clamp(RangeRequest("s", "v", 90, 200), size=100) == (90, 10)
     assert clamp(RangeRequest("s", "v", 100, 200), size=100) is None
 
 
 def test_the_partial_headers_describe_the_range():
-    from app.provider.storage.loopback import build_partial_headers
+    from fastgeoapi.provider.storage.loopback import build_partial_headers
 
     headers = dict(build_partial_headers(10, 5, 100))
     assert headers["content-range"] == "bytes 10-14/100"
@@ -132,7 +132,7 @@ async def test_the_server_listens_on_loopback_only():
 
 @pytest.mark.asyncio
 async def test_a_wrong_token_an_unknown_source_and_an_unknown_version_get_the_same_404():
-    from app.provider.storage.cache import version_of
+    from fastgeoapi.provider.storage.cache import version_of
 
     server, cached, _ = await _serve()
     version = version_of(await cached.ameta())
@@ -250,8 +250,8 @@ async def test_the_token_never_reaches_the_log():
 
 @pytest.mark.asyncio
 async def test_serving_a_range_never_blocks_the_loop(tmp_path):
-    from app.provider.storage import CachedRanges, RangeCache, load_store
-    from app.provider.storage.loopback import RangeServer, RangeSources
+    from fastgeoapi.provider.storage import CachedRanges, RangeCache, load_store
+    from fastgeoapi.provider.storage.loopback import RangeServer, RangeSources
     from tests.loop_guard import loop_guard
 
     (tmp_path / "data").mkdir()
@@ -281,7 +281,7 @@ async def test_serving_a_range_never_blocks_the_loop(tmp_path):
 
 @pytest.mark.asyncio
 async def test_one_server_per_loop_until_it_is_closed():
-    from app.provider.storage.loopback import close_range_server, ensure_range_server
+    from fastgeoapi.provider.storage.loopback import close_range_server, ensure_range_server
 
     first = await ensure_range_server()
     assert await ensure_range_server() is first
@@ -296,7 +296,7 @@ async def test_one_server_per_loop_until_it_is_closed():
 async def test_the_app_lifespan_closes_the_loopback_server():
     from unittest.mock import AsyncMock, patch
 
-    from app import main
+    from fastgeoapi import main
 
     app = main.create_app()
     # The loopback module main itself imported: after a purge of sys.modules

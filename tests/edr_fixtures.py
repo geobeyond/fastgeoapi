@@ -8,7 +8,7 @@ from typing import Any, ClassVar
 
 from pygeoapi.provider.base import BaseProvider
 
-from app.interfaces.providers import (
+from fastgeoapi.interfaces.providers import (
     AreaQuery,
     DataTooLarge,
     EdrCapabilities,

@@ -2,7 +2,7 @@
 
 Imports stay at module level and the spy is installed with
 ``monkeypatch.setattr`` on the module object: other test modules purge
-``app.*`` from ``sys.modules``, and a patch by dotted string would land
+``fastgeoapi.*`` from ``sys.modules``, and a patch by dotted string would land
 on a re-imported module the code under test never sees.
 """
 
@@ -10,9 +10,9 @@ from pathlib import Path
 
 import pytest
 
-import app.provider.base as provider_base
-from app.provider.base import AsyncProviderMixin, StorageBackedMixin
-from app.provider.storage import ByteRanges, load_store
+import fastgeoapi.provider.base as provider_base
+from fastgeoapi.provider.base import AsyncProviderMixin, StorageBackedMixin
+from fastgeoapi.provider.storage import ByteRanges, load_store
 
 BLOB = bytes(range(256))
 

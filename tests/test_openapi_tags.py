@@ -27,7 +27,7 @@ def config_dict() -> dict:
 def _dropped(doc: dict) -> dict:
     from openapi_pydantic.v3.v3_0 import OpenAPI
 
-    from app.pygeoapi.openapi import drop_unused_tags, dump_openapi
+    from fastgeoapi.pygeoapi.openapi import drop_unused_tags, dump_openapi
 
     return dump_openapi(drop_unused_tags(OpenAPI.model_validate(doc)))
 
@@ -90,7 +90,7 @@ def test_a_document_without_tags_is_left_alone():
 
 def test_the_built_document_declares_no_tag_it_does_not_use(config_dict):
     """The end to end: what `build_openapi` hands to a consumer."""
-    from app.pygeoapi.factory import build_openapi
+    from fastgeoapi.pygeoapi.factory import build_openapi
 
     doc = build_openapi(config_dict)
     used = {

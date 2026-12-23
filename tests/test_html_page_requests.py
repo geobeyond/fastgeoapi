@@ -1,6 +1,6 @@
 """Pages that ask more than their route: empty fields, related routes, a 400 shown again.
 
-``app.*`` is imported at the top of this module.
+``fastgeoapi.*`` is imported at the top of this module.
 """
 
 import asyncio
@@ -12,8 +12,8 @@ from starlette.responses import JSONResponse
 from starlette.routing import Route
 from starlette.testclient import TestClient
 
-from app.html.pages import NativePages, Page, Related, without_query
-from app.pygeoapi.factory import build_api, build_openapi
+from fastgeoapi.html.pages import NativePages, Page, Related, without_query
+from fastgeoapi.pygeoapi.factory import build_api, build_openapi
 from tests.html_fixtures import SERVER_URL, config
 
 TEMPLATE = (

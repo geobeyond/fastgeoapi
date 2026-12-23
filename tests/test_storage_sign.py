@@ -5,7 +5,7 @@ from datetime import timedelta
 import pytest
 from obstore.store import S3Store
 
-from app.provider.storage import ObstoreStore
+from fastgeoapi.provider.storage import ObstoreStore
 
 
 def _s3() -> ObstoreStore:
@@ -29,7 +29,7 @@ def test_an_s3_store_signs_a_get_for_the_object():
 
 
 def test_a_provider_signs_its_own_data_object():
-    from app.provider.base import AsyncProviderMixin, StorageBackedMixin
+    from fastgeoapi.provider.base import AsyncProviderMixin, StorageBackedMixin
 
     class _Root:
         def __init__(self, provider_def):
@@ -57,7 +57,7 @@ def test_a_provider_signs_its_own_data_object():
 
 
 def test_a_store_that_cannot_sign_says_so():
-    from app.provider.base import AsyncProviderMixin, StorageBackedMixin
+    from fastgeoapi.provider.base import AsyncProviderMixin, StorageBackedMixin
 
     class _Root:
         def __init__(self, provider_def):

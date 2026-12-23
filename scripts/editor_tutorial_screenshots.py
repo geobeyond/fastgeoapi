@@ -62,7 +62,7 @@ def serve(source: Path, port: int) -> str:
     """Start the editor in a background thread and return its session token."""
     import uvicorn
 
-    from app.editor.app import build_authoring_app
+    from fastgeoapi.editor.app import build_authoring_app
 
     editor = build_authoring_app(host="127.0.0.1", source=str(source), augmented=True)
     server = uvicorn.Server(

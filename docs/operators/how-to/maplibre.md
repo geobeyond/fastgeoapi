@@ -55,7 +55,7 @@ them:
 ```yaml
 providers:
   - type: map
-    name: app.provider.maplibre.MapLibreMapProvider
+    name: fastgeoapi.provider.maplibre.MapLibreMapProvider
     data: s3://my-bucket/tiles/roads.pmtiles
     storage_crs: http://www.opengis.net/def/crs/EPSG/0/3857
     store_options:
@@ -72,23 +72,23 @@ providers:
 
 `storage_crs` must be EPSG:3857: maps are drawn in Web Mercator only.
 
-| Option          | Default                                  | Meaning                                                                                                                                             |
-| --------------- | ---------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `max_size`      | 2048                                     | The largest `width` or `height`; larger answers 413, and below 1 answers 400.                                                                       |
-| `queue`         | 8                                        | Maps that may wait for the renderer; one more answers 503.                                                                                          |
-| `timeout`       | 30                                       | Seconds a map may take, the wait for the renderer included; longer answers 504.                                                                     |
-| `render_limit`  | four times `timeout`                     | Seconds a render goes on after its map answered 504, so the tiles it reads stay cached; past it the renderer is replaced.                           |
-| `max_rss_mb`    | 600                                      | Memory of the renderer process after a map; above it the process is replaced.                                                                       |
-| `styles`        | none                                     | Style names mapped to MapLibre style files, local or in a bucket.                                                                                   |
-| `default_style` | none                                     | The style drawn when a request names none, one of `styles`; without it, a plain style of the archive's vector layers or raster tiles.               |
-| `style_source`  | `archive`                                | The name the styles give the collection's source in their `sources`.                                                                                |
-| `data_url`      | none                                     | The https address of the data in a public bucket; needed only when the range cache is off and the bucket is read with `skip_signature`.             |
-| `sign_ttl`      | 3600                                     | Seconds a presigned data URL lasts; it is renewed when a fifth is left.                                                                             |
-| `range_cache`   | true                                     | Read a remote archive through the range cache; `false` gives the renderer the public or signed URL instead.                                         |
-| `renderer`      | `app.maps.mlnative.create_renderer`      | The function that builds the renderer from these options; another engine plugs in here.                                                             |
-| `tile_size`     | the first tile's width                   | The width in pixels of the tiles of a raster archive.                                                                                               |
-| `dem`           | none                                     | `terrarium` or `mapbox` for a raster archive of elevations: without a configured style, the relief is drawn as a hillshade.                         |
-| `style_factory` | `app.maps.styles.create_maplibre_styles` | The function that builds the styles from the source, the style documents and these options; it must give styles in the language the renderer reads. |
+| Option          | Default                                         | Meaning                                                                                                                                             |
+| --------------- | ----------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `max_size`      | 2048                                            | The largest `width` or `height`; larger answers 413, and below 1 answers 400.                                                                       |
+| `queue`         | 8                                               | Maps that may wait for the renderer; one more answers 503.                                                                                          |
+| `timeout`       | 30                                              | Seconds a map may take, the wait for the renderer included; longer answers 504.                                                                     |
+| `render_limit`  | four times `timeout`                            | Seconds a render goes on after its map answered 504, so the tiles it reads stay cached; past it the renderer is replaced.                           |
+| `max_rss_mb`    | 600                                             | Memory of the renderer process after a map; above it the process is replaced.                                                                       |
+| `styles`        | none                                            | Style names mapped to MapLibre style files, local or in a bucket.                                                                                   |
+| `default_style` | none                                            | The style drawn when a request names none, one of `styles`; without it, a plain style of the archive's vector layers or raster tiles.               |
+| `style_source`  | `archive`                                       | The name the styles give the collection's source in their `sources`.                                                                                |
+| `data_url`      | none                                            | The https address of the data in a public bucket; needed only when the range cache is off and the bucket is read with `skip_signature`.             |
+| `sign_ttl`      | 3600                                            | Seconds a presigned data URL lasts; it is renewed when a fifth is left.                                                                             |
+| `range_cache`   | true                                            | Read a remote archive through the range cache; `false` gives the renderer the public or signed URL instead.                                         |
+| `renderer`      | `fastgeoapi.maps.mlnative.create_renderer`      | The function that builds the renderer from these options; another engine plugs in here.                                                             |
+| `tile_size`     | the first tile's width                          | The width in pixels of the tiles of a raster archive.                                                                                               |
+| `dem`           | none                                            | `terrarium` or `mapbox` for a raster archive of elevations: without a configured style, the relief is drawn as a hillshade.                         |
+| `style_factory` | `fastgeoapi.maps.styles.create_maplibre_styles` | The function that builds the styles from the source, the style documents and these options; it must give styles in the language the renderer reads. |
 
 Each style is read at its first map. A style file that cannot be read
 answers 500 "style ... could not be read" for that style only; the other

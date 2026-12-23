@@ -197,7 +197,7 @@ def upload(source: Path, dest: str) -> None:
     import obstore
     from obstore.store import from_url
 
-    from app.provider.storage.factory import split_source
+    from fastgeoapi.provider.storage.factory import split_source
 
     base, key = split_source(dest)
     store = from_url(base, client_options={"timeout": "600s"})

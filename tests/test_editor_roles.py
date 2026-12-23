@@ -17,7 +17,7 @@ nobody able to connect cause to effect.
 import pytest
 from starlette.testclient import TestClient
 
-from app.editor.app import EDITOR_TOKEN_HEADER, build_authoring_app
+from fastgeoapi.editor.app import EDITOR_TOKEN_HEADER, build_authoring_app
 
 
 def _paths(app) -> set[str]:

@@ -16,7 +16,7 @@ for the deployment — a confinement the header does not have.
 import pytest
 from starlette.testclient import TestClient
 
-from app.editor.app import EDITOR_TOKEN_COOKIE, EDITOR_TOKEN_HEADER, build_authoring_app
+from fastgeoapi.editor.app import EDITOR_TOKEN_COOKIE, EDITOR_TOKEN_HEADER, build_authoring_app
 
 
 @pytest.fixture

@@ -6,7 +6,7 @@ from unittest import mock
 import pytest
 from typer.testing import CliRunner
 
-from app.cli import app
+from fastgeoapi.cli import app
 
 
 def test_openapi_succeeds(runner: CliRunner) -> None:

@@ -1,6 +1,6 @@
 """Links behind a proxy that forwards another host name.
 
-``app.*`` is imported at the top of this module.
+``fastgeoapi.*`` is imported at the top of this module.
 """
 
 from starlette.applications import Starlette
@@ -8,7 +8,7 @@ from starlette.responses import HTMLResponse, JSONResponse
 from starlette.routing import Route
 from starlette.testclient import TestClient
 
-from app.middleware import proxy
+from fastgeoapi.middleware import proxy
 
 INTERNAL = "http://internal.example:5000"
 FORWARDED = {"x-forwarded-proto": "https", "x-forwarded-host": "public.example"}

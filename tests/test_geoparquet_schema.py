@@ -61,7 +61,7 @@ def _refuse(*args, **kwargs):
 
 
 def test_a_remote_schema_is_read_through_the_store(bucket, tmp_path):
-    from app.provider.geoparquet_schema import remote_schema
+    from fastgeoapi.provider.geoparquet_schema import remote_schema
 
     types = remote_schema(
         f"s3://{BUCKET}/single/lakes.parquet", store_options=_options(bucket), cache_dir=tmp_path
@@ -73,7 +73,7 @@ def test_a_remote_schema_is_read_through_the_store(bucket, tmp_path):
 
 
 def test_a_prefix_is_described_from_its_objects(bucket, tmp_path):
-    from app.provider.geoparquet_schema import remote_schema
+    from fastgeoapi.provider.geoparquet_schema import remote_schema
 
     types = remote_schema(
         f"s3://{BUCKET}/prefix/", store_options=_options(bucket), cache_dir=tmp_path
@@ -84,7 +84,7 @@ def test_a_prefix_is_described_from_its_objects(bucket, tmp_path):
 
 
 def test_unchanged_objects_are_not_described_again(bucket, tmp_path):
-    from app.provider import geoparquet_schema
+    from fastgeoapi.provider import geoparquet_schema
 
     data = f"s3://{BUCKET}/single/lakes.parquet"
     first = geoparquet_schema.remote_schema(
@@ -102,7 +102,7 @@ def test_unchanged_objects_are_not_described_again(bucket, tmp_path):
 
 
 def test_a_changed_object_is_described_again(bucket, tmp_path):
-    from app.provider.geoparquet_schema import remote_schema
+    from fastgeoapi.provider.geoparquet_schema import remote_schema
 
     data = f"s3://{BUCKET}/changing/lakes.parquet"
     client = _client(bucket)
@@ -121,7 +121,7 @@ def test_a_changed_object_is_described_again(bucket, tmp_path):
 
 
 def test_a_broken_cache_entry_is_read_again_and_replaced(bucket, tmp_path):
-    from app.provider.geoparquet_schema import remote_schema
+    from fastgeoapi.provider.geoparquet_schema import remote_schema
 
     data = f"s3://{BUCKET}/single/lakes.parquet"
     remote_schema(data, store_options=_options(bucket), cache_dir=tmp_path)
@@ -136,7 +136,7 @@ def test_a_broken_cache_entry_is_read_again_and_replaced(bucket, tmp_path):
 
 
 def test_without_a_cache_directory_the_schema_is_still_read(bucket):
-    from app.provider.geoparquet_schema import remote_schema
+    from fastgeoapi.provider.geoparquet_schema import remote_schema
 
     types = remote_schema(
         f"s3://{BUCKET}/single/lakes.parquet", store_options=_options(bucket), cache_dir=None
@@ -148,7 +148,7 @@ def test_without_a_cache_directory_the_schema_is_still_read(bucket):
 
 def test_an_endpoint_from_the_environment_leaves_the_schema_to_duckdb(monkeypatch, tmp_path):
     """The store would list wherever the environment points; DuckDB's secret stays scoped."""
-    from app.provider.geoparquet_schema import remote_schema
+    from fastgeoapi.provider.geoparquet_schema import remote_schema
 
     monkeypatch.setenv("AWS_ENDPOINT_URL_S3", "http://127.0.0.1:1")
 
@@ -162,7 +162,7 @@ def test_an_endpoint_from_the_environment_leaves_the_schema_to_duckdb(monkeypatc
 
 
 def test_a_store_that_cannot_be_listed_leaves_the_schema_to_duckdb(bucket, tmp_path):
-    from app.provider import geoparquet_schema
+    from fastgeoapi.provider import geoparquet_schema
 
     def unreachable(*args, **kwargs):
         raise OSError("connection refused")
@@ -178,10 +178,10 @@ def test_a_store_that_cannot_be_listed_leaves_the_schema_to_duckdb(bucket, tmp_p
 
 
 def test_the_provider_takes_an_unchanged_remote_schema_from_the_cache(bucket, tmp_path):
-    from app.provider import geoparquet, geoparquet_schema
+    from fastgeoapi.provider import geoparquet, geoparquet_schema
 
     definition = {
-        "name": "app.provider.geoparquet.GeoParquetProvider",
+        "name": "fastgeoapi.provider.geoparquet.GeoParquetProvider",
         "type": "feature",
         "data": f"s3://{BUCKET}/single/lakes.parquet",
         "id_field": "id",

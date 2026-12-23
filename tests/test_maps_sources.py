@@ -9,8 +9,8 @@ from unittest import mock
 
 import pytest
 
-from app.maps.contract import MapSource, SourceContent, SourceNotDrawableError
-from app.maps.sources import ObjectUrl, PMTilesSource
+from fastgeoapi.maps.contract import MapSource, SourceContent, SourceNotDrawableError
+from fastgeoapi.maps.sources import ObjectUrl, PMTilesSource
 from tests.pmtiles_fixtures import TILE_BYTES, raster_archive, write_archive
 
 
@@ -102,20 +102,20 @@ def test_the_tile_size_option_spares_the_read_of_a_tile(tmp_path):
     "data", ["roads.pmtiles", "s3://bucket/tiles/Roads.PMTiles", "https://host/a.pmtiles?x=1"]
 )
 def test_a_pmtiles_archive_finds_its_source(data):
-    from app.maps.sources import source_for
+    from fastgeoapi.maps.sources import source_for
 
     assert source_for(data).format == "pmtiles"
 
 
 def test_data_that_no_source_reads_is_refused():
-    from app.maps.sources import source_for
+    from fastgeoapi.maps.sources import source_for
 
     with pytest.raises(LookupError, match=r"roads\.parquet"):
         source_for("s3://bucket/roads.parquet")
 
 
 def test_a_registered_source_is_found_by_its_data():
-    from app.maps import sources
+    from fastgeoapi.maps import sources
 
     with mock.patch.dict(sources._REGISTRY):
         sources.register_source(
@@ -132,7 +132,7 @@ def test_the_map_provider_imports_without_the_pmtiles_extra():
         "import sys;"
         "sys.modules['pmtiles'] = None;"
         "sys.modules['pmtiles.reader'] = None;"
-        "import app.provider.maplibre"
+        "import fastgeoapi.provider.maplibre"
     )
     result = subprocess.run(  # ruff: ignore[subprocess-without-shell-equals-true]
         [sys.executable, "-c", code], capture_output=True, text=True, check=False

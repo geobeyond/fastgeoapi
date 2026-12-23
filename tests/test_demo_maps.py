@@ -17,7 +17,7 @@ def test_the_lazio_roads_tiles_have_a_map_on_the_same_archive(providers):
     (map_provider,) = [p for p in providers if p["type"] == "map"]
     tiles = next(p for p in providers if p["type"] == "tile")
 
-    assert map_provider["name"] == "app.provider.maplibre.MapLibreMapProvider"
+    assert map_provider["name"] == "fastgeoapi.provider.maplibre.MapLibreMapProvider"
     assert map_provider["data"] == tiles["data"]
     assert map_provider["storage_crs"] == "http://www.opengis.net/def/crs/EPSG/0/3857"
     assert map_provider["options"]["data_url"] == (
@@ -26,7 +26,7 @@ def test_the_lazio_roads_tiles_have_a_map_on_the_same_archive(providers):
 
 
 def test_the_demo_map_provider_is_built_without_touching_the_network(providers):
-    from app.provider.maplibre import MapLibreMapProvider
+    from fastgeoapi.provider.maplibre import MapLibreMapProvider
 
     (map_provider,) = [p for p in providers if p["type"] == "map"]
     provider = MapLibreMapProvider(map_provider)

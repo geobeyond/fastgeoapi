@@ -1,14 +1,14 @@
 """The bounds of Web Mercator, and how a bbox is held within them.
 
-``app.*`` is imported at the top of this module, nowhere else.
+``fastgeoapi.*`` is imported at the top of this module, nowhere else.
 """
 
 import math
 
 import pytest
 
-from app.interfaces.ogc import OGC_CRS_WEB_MERCATOR
-from app.maps.web_mercator import (
+from fastgeoapi.interfaces.ogc import OGC_CRS_WEB_MERCATOR
+from fastgeoapi.maps.web_mercator import (
     WEB_MERCATOR_EDGE,
     WEB_MERCATOR_MAX_LATITUDE,
     clip_web_mercator_bbox,

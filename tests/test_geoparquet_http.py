@@ -1,6 +1,6 @@
 """A GeoParquet file at an http(s) URL, read by DuckDB itself.
 
-``app.*`` is imported at the top of this module, nowhere else.
+``fastgeoapi.*`` is imported at the top of this module, nowhere else.
 """
 
 import io
@@ -12,8 +12,8 @@ from pathlib import Path
 
 import pytest
 
-from app.provider.duckdb_ import DuckDBUnavailableError, protocol_for
-from app.provider.geoparquet import GeoParquetProvider
+from fastgeoapi.provider.duckdb_ import DuckDBUnavailableError, protocol_for
+from fastgeoapi.provider.geoparquet import GeoParquetProvider
 
 DATA = Path(__file__).parent / "data"
 

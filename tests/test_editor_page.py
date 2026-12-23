@@ -16,7 +16,7 @@ import pytest
 from starlette.staticfiles import StaticFiles
 from starlette.testclient import TestClient
 
-from app.editor.app import EDITOR_TOKEN_HEADER, build_authoring_app
+from fastgeoapi.editor.app import EDITOR_TOKEN_HEADER, build_authoring_app
 
 PAGE = "<!doctype html><title>fastgeoapi editor</title>"
 

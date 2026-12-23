@@ -23,7 +23,7 @@ resources:
     overture-places:
         type: collection
         providers:
-            - name: app.provider.geoparquet.GeoParquetProvider
+            - name: fastgeoapi.provider.geoparquet.GeoParquetProvider
               store_options:
                   skip_signature: true
 `;

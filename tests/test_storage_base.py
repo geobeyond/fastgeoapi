@@ -10,7 +10,7 @@ from datetime import UTC, datetime
 
 import pytest
 
-from app.provider.storage.base import ObjectMeta, ObjectStore
+from fastgeoapi.provider.storage.base import ObjectMeta, ObjectStore
 
 
 class _FakeStore:

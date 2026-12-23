@@ -18,13 +18,13 @@ def _archive(path, tiles):
 
 
 def _provider(origin, cache, zoom=(0, 1)):
-    from app.provider.pmtiles import PMTilesProvider
-    from app.provider.storage import CachedRanges
+    from fastgeoapi.provider.pmtiles import PMTilesProvider
+    from fastgeoapi.provider.storage import CachedRanges
 
     provider = PMTilesProvider(
         {
             "type": "tile",
-            "name": "app.provider.pmtiles.PMTilesProvider",
+            "name": "fastgeoapi.provider.pmtiles.PMTilesProvider",
             "data": DATA,
             "options": {"zoom": {"min": zoom[0], "max": zoom[1]}, "schemes": ["WebMercatorQuad"]},
             "format": {"name": "pbf", "mimetype": "application/vnd.mapbox-vector-tile"},
@@ -71,7 +71,7 @@ def test_two_threads_open_one_version_once(origin):
     import time
     from unittest.mock import patch
 
-    from app.provider import pmtiles
+    from fastgeoapi.provider import pmtiles
 
     provider = _provider(origin, range_cache(memory_store()))
     opened = []
@@ -178,7 +178,7 @@ async def test_a_cold_tile_under_a_leaf_blocks_nothing_on_the_loop(tmp_path):
     """Opening the archive, reading a leaf and the tile, and filling the cache are all awaited."""
     from loguru import logger
 
-    from app.provider.storage import RangeCache, load_store
+    from fastgeoapi.provider.storage import RangeCache, load_store
 
     (tmp_path / "origin").mkdir()
     leafy_archive(tmp_path / "origin" / KEY)

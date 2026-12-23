@@ -1,13 +1,13 @@
 """The compiled assets of the pages: the manifest's URLs and their cache.
 
-``app.*`` is imported at the top of this module.
+``fastgeoapi.*`` is imported at the top of this module.
 """
 
 from starlette.applications import Starlette
 from starlette.routing import Mount
 from starlette.testclient import TestClient
 
-from app.html.assets import IMMUTABLE, STYLE, Assets, ImmutableFiles
+from fastgeoapi.html.assets import IMMUTABLE, STYLE, Assets, ImmutableFiles
 from tests.html_fixtures import fake_build
 
 SERVER = "http://example.org/geoapi"

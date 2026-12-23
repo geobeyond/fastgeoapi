@@ -8,7 +8,7 @@ BLOB = bytes(range(256))
 
 @pytest.fixture(params=["local", "memory"])
 def store(request, tmp_path):
-    from app.provider.storage import ObstoreStore, load_store
+    from fastgeoapi.provider.storage import ObstoreStore, load_store
 
     store = load_store(str(tmp_path)) if request.param == "local" else ObstoreStore(MemoryStore())
     store.put("a/blob.bin", BLOB)
@@ -27,7 +27,7 @@ async def test_the_async_conditional_read_returns_the_bytes_too(store):
 
 
 def test_a_conditional_read_at_another_etag_says_the_object_changed(store):
-    from app.provider.storage import ObjectChangedError
+    from fastgeoapi.provider.storage import ObjectChangedError
 
     with pytest.raises(ObjectChangedError):
         store.get_range("a/blob.bin", 0, 4, if_match='"another"')
@@ -35,7 +35,7 @@ def test_a_conditional_read_at_another_etag_says_the_object_changed(store):
 
 @pytest.mark.asyncio
 async def test_the_async_conditional_read_says_the_object_changed_too(store):
-    from app.provider.storage import ObjectChangedError
+    from fastgeoapi.provider.storage import ObjectChangedError
 
     with pytest.raises(ObjectChangedError):
         await store.aget_range("a/blob.bin", 0, 4, if_match='"another"')
@@ -72,7 +72,7 @@ async def test_deleting_a_missing_object_is_not_an_error(store):
 
 
 def test_is_remote_names_buckets_and_http_urls_only():
-    from app.provider.storage import is_remote
+    from fastgeoapi.provider.storage import is_remote
 
     assert is_remote("s3://bucket/tiles/a.pmtiles")
     assert is_remote("https://example.org/a.pmtiles")

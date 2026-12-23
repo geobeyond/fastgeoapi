@@ -1,6 +1,6 @@
 """The package of the HTML pages: where its files are, and the version it shares.
 
-No ``app.*`` import in this module.
+No ``fastgeoapi.*`` import in this module.
 """
 
 import tomllib

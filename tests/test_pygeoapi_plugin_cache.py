@@ -19,7 +19,7 @@ import threading
 
 import pytest
 
-from app.pygeoapi.plugin import (
+from fastgeoapi.pygeoapi.plugin import (
     invalidate_plugin_cache,
     patch_load_plugin,
     plugin_cache_stats,
@@ -27,13 +27,13 @@ from app.pygeoapi.plugin import (
 
 FEATURE_DEF = {
     "type": "feature",
-    "name": "app.provider.geoparquet.GeoParquetProvider",
+    "name": "fastgeoapi.provider.geoparquet.GeoParquetProvider",
 }
 
 
 @pytest.fixture
 def dataset(tmp_path_factory) -> str:
-    from app.provider.duckdb_ import connect
+    from fastgeoapi.provider.duckdb_ import connect
 
     root = tmp_path_factory.mktemp("plugincache")
     con = connect(str(root))
@@ -87,7 +87,7 @@ def test_a_thread_safe_plugin_is_shared_across_threads(dataset):
     """Declaring THREAD_SAFE is what buys process-wide reuse."""
     from pygeoapi.plugin import load_plugin
 
-    from app.provider.geoparquet import GeoParquetProvider
+    from fastgeoapi.provider.geoparquet import GeoParquetProvider
 
     assert GeoParquetProvider.THREAD_SAFE is True
     definition = _definition(dataset)

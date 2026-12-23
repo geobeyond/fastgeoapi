@@ -1,6 +1,6 @@
 """The contract a native map provider meets, and the configurations that break it.
 
-``app.*`` is imported inside the tests, nowhere else. The two providers below
+``fastgeoapi.*`` is imported inside the tests, nowhere else. The two providers below
 are loaded by their dotted path, as a configuration names them.
 """
 
@@ -42,7 +42,7 @@ class Explicit(BaseProvider):
     received: ClassVar[list[dict]] = []
 
     async def arender_map(self, parameters):
-        from app.interfaces.providers import RenderedMap
+        from fastgeoapi.interfaces.providers import RenderedMap
 
         Explicit.received.append(parameters)
         return RenderedMap(content=tiny_png(parameters.width, parameters.height), version=None)
@@ -52,13 +52,13 @@ class Explicit(BaseProvider):
 
     @property
     def limits(self):
-        from app.interfaces.providers import MapLimits
+        from fastgeoapi.interfaces.providers import MapLimits
 
         return MapLimits(64, 64, None)
 
     @property
     def capabilities(self):
-        from app.interfaces.providers import MapCapabilities
+        from fastgeoapi.interfaces.providers import MapCapabilities
 
         return MapCapabilities(
             crs=(WEB_MERCATOR,), default_crs=WEB_MERCATOR, formats=("png",), styles=()
@@ -73,7 +73,7 @@ def _build_capabilities_property(crs, formats, default_crs=None):
 
     @property
     def capabilities(self):
-        from app.interfaces.providers import MapCapabilities
+        from fastgeoapi.interfaces.providers import MapCapabilities
 
         return MapCapabilities(
             crs=crs, default_crs=default_crs or crs[0], formats=formats, styles=()
@@ -131,7 +131,7 @@ class Wider(Explicit):
 
     @property
     def limits(self):
-        from app.interfaces.providers import MapLimits
+        from fastgeoapi.interfaces.providers import MapLimits
 
         return MapLimits(128, 128, None)
 
@@ -149,7 +149,7 @@ class NoCapabilities(BaseProvider):
 
     @property
     def limits(self):
-        from app.interfaces.providers import MapLimits
+        from fastgeoapi.interfaces.providers import MapLimits
 
         return MapLimits(64, 64, None)
 
@@ -183,7 +183,7 @@ def _archive(tmp_path):
 
 
 def test_a_native_map_provider_without_aget_version_is_refused():
-    from app.pygeoapi.factory import ConfigValidationError, normalize_config
+    from fastgeoapi.pygeoapi.factory import ConfigValidationError, normalize_config
 
     config = _config(
         {"lakes": _collection("Lakes", [_definition("tests.test_map_contract.NoVersion")])}
@@ -203,7 +203,7 @@ def test_a_native_map_provider_without_aget_version_is_refused():
 def test_a_native_map_provider_without_a_member_of_the_contract_is_refused(member, monkeypatch):
     import sys
 
-    from app.pygeoapi.factory import ConfigValidationError, normalize_config
+    from fastgeoapi.pygeoapi.factory import ConfigValidationError, normalize_config
 
     members = {k: v for k, v in vars(Explicit).items() if not k.startswith("__") and k != member}
     cls = type(f"Without_{member}", (BaseProvider,), members)
@@ -217,7 +217,7 @@ def test_a_native_map_provider_without_a_member_of_the_contract_is_refused(membe
 
 
 def test_a_native_map_provider_without_capabilities_is_refused():
-    from app.pygeoapi.factory import ConfigValidationError, normalize_config
+    from fastgeoapi.pygeoapi.factory import ConfigValidationError, normalize_config
 
     config = _config(
         {"lakes": _collection("Lakes", [_definition("tests.test_map_contract.NoCapabilities")])}
@@ -232,8 +232,8 @@ def test_a_native_map_provider_without_capabilities_is_refused():
 
 
 def test_the_maplibre_capabilities_are_web_mercator_and_png(tmp_path):
-    from app.interfaces.providers import MapCapabilities
-    from app.provider.maplibre import MapLibreMapProvider
+    from fastgeoapi.interfaces.providers import MapCapabilities
+    from fastgeoapi.provider.maplibre import MapLibreMapProvider
 
     provider = MapLibreMapProvider(map_provider(_archive(tmp_path)))
 
@@ -243,7 +243,7 @@ def test_the_maplibre_capabilities_are_web_mercator_and_png(tmp_path):
 
 
 def test_the_maplibre_capabilities_name_the_configured_styles(tmp_path):
-    from app.provider.maplibre import MapLibreMapProvider
+    from fastgeoapi.provider.maplibre import MapLibreMapProvider
 
     styles = {"night": "night.json", "day": "day.json"}
     provider = MapLibreMapProvider(map_provider(_archive(tmp_path), styles=styles))
@@ -252,21 +252,21 @@ def test_the_maplibre_capabilities_name_the_configured_styles(tmp_path):
 
 
 def test_capabilities_name_the_styles_a_provider_draws():
-    from app.interfaces.providers import MapCapabilities
+    from fastgeoapi.interfaces.providers import MapCapabilities
 
     with pytest.raises(TypeError, match="styles"):
         MapCapabilities(crs=(WEB_MERCATOR,), default_crs=WEB_MERCATOR, formats=("png",))
 
 
 def test_capabilities_name_the_default_crs():
-    from app.interfaces.providers import MapCapabilities
+    from fastgeoapi.interfaces.providers import MapCapabilities
 
     with pytest.raises(TypeError, match="default_crs"):
         MapCapabilities(crs=(WEB_MERCATOR,), formats=("png",), styles=())
 
 
 def test_a_drawn_map_carries_its_image_and_version():
-    from app.interfaces.providers import RenderedMap
+    from fastgeoapi.interfaces.providers import RenderedMap
 
     drawn = RenderedMap(content=b"png", version="v1")
 
@@ -276,7 +276,7 @@ def test_a_drawn_map_carries_its_image_and_version():
 
 
 def test_a_drawn_map_has_no_extra_headers_unless_the_provider_gives_them():
-    from app.interfaces.providers import RenderedMap
+    from fastgeoapi.interfaces.providers import RenderedMap
 
     plain = RenderedMap(content=b"png", version="v1")
     tagged = RenderedMap(content=b"png", version="v1", extra_headers={"X-Engine": "fake"})
@@ -286,7 +286,7 @@ def test_a_drawn_map_has_no_extra_headers_unless_the_provider_gives_them():
 
 
 def test_map_parameters_carry_the_vendor_parameters():
-    from app.interfaces.providers import MapParameters
+    from fastgeoapi.interfaces.providers import MapParameters
 
     with pytest.raises(TypeError, match="vendor_params"):
         MapParameters(
@@ -305,7 +305,7 @@ def test_map_parameters_carry_the_vendor_parameters():
 def test_a_map_not_drawn_carries_its_status_and_when_to_retry():
     from http import HTTPStatus
 
-    from app.interfaces.providers import NotRenderedMap
+    from fastgeoapi.interfaces.providers import NotRenderedMap
 
     busy = NotRenderedMap(status=HTTPStatus.SERVICE_UNAVAILABLE, message="busy", retry_after=5)
 
@@ -317,8 +317,8 @@ def test_a_map_not_drawn_carries_its_status_and_when_to_retry():
 def test_the_maplibre_provider_meets_the_contract(tmp_path):
     import pygeoapi.plugin
 
-    from app.interfaces.providers import AsyncMapProvider
-    from app.pygeoapi.factory import normalize_config
+    from fastgeoapi.interfaces.providers import AsyncMapProvider
+    from fastgeoapi.pygeoapi.factory import normalize_config
 
     definition = map_provider(_archive(tmp_path))
     normalize_config(_config({"roads": _collection("Roads", [definition])}))
@@ -327,8 +327,8 @@ def test_the_maplibre_provider_meets_the_contract(tmp_path):
 
 
 def test_the_route_passes_one_parameters_object():
-    from app.interfaces.providers import MapParameters
-    from app.pygeoapi.factory import (
+    from fastgeoapi.interfaces.providers import MapParameters
+    from fastgeoapi.pygeoapi.factory import (
         build_openapi,
         build_pygeoapi_subapp,
         normalize_config,
@@ -359,8 +359,8 @@ def test_the_route_passes_one_parameters_object():
 
 
 def test_a_map_provider_that_is_not_native_is_left_to_pygeoapi():
-    from app.pygeoapi.api_async.maps import find_native_map_provider
-    from app.pygeoapi.factory import build_api, build_openapi, normalize_config
+    from fastgeoapi.pygeoapi.api_async.maps import find_native_map_provider
+    from fastgeoapi.pygeoapi.factory import build_api, build_openapi, normalize_config
 
     config = _config(
         {"lakes": _collection("Lakes", [_definition("tests.test_map_contract.Threaded")])}
@@ -371,8 +371,8 @@ def test_a_map_provider_that_is_not_native_is_left_to_pygeoapi():
 
 
 def test_the_maplibre_limits_come_from_its_options(tmp_path):
-    from app.interfaces.providers import MapLimits
-    from app.provider.maplibre import MapLibreMapProvider
+    from fastgeoapi.interfaces.providers import MapLimits
+    from fastgeoapi.provider.maplibre import MapLibreMapProvider
 
     provider = MapLibreMapProvider(
         map_provider(_archive(tmp_path), max_size=1024, queue=3, timeout=12)
@@ -382,17 +382,19 @@ def test_the_maplibre_limits_come_from_its_options(tmp_path):
 
 
 def test_the_map_family_protocol_is_exported():
-    import app.interfaces
-    import app.interfaces.providers
+    import fastgeoapi.interfaces
+    import fastgeoapi.interfaces.providers
 
-    assert app.interfaces.AsyncMapProvider is app.interfaces.providers.AsyncMapProvider
+    assert (
+        fastgeoapi.interfaces.AsyncMapProvider is fastgeoapi.interfaces.providers.AsyncMapProvider
+    )
 
 
 MAPS = "http://www.opengis.net/spec/ogcapi-maps-1/1.0/conf"
 
 
 def test_the_map_formats_are_the_encodings_of_the_standard():
-    from app.interfaces.providers import MapFormat
+    from fastgeoapi.interfaces.providers import MapFormat
 
     assert {member.value for member in MapFormat} == {
         "png",
@@ -418,7 +420,7 @@ def test_the_map_formats_are_the_encodings_of_the_standard():
     ],
 )
 def test_each_map_format_has_its_media_type(format_, media_type):
-    from app.interfaces.providers import MapFormat
+    from fastgeoapi.interfaces.providers import MapFormat
 
     assert MapFormat(format_).media_type == media_type
 
@@ -439,7 +441,7 @@ def test_each_map_format_has_its_media_type(format_, media_type):
     ],
 )
 def test_a_native_map_provider_with_capabilities_outside_the_standard_is_refused(provider, message):
-    from app.pygeoapi.factory import ConfigValidationError, normalize_config
+    from fastgeoapi.pygeoapi.factory import ConfigValidationError, normalize_config
 
     name = f"tests.test_map_contract.{provider}"
     config = _config({"lakes": _collection("Lakes", [_definition(name)])})
@@ -457,8 +459,8 @@ def test_the_editor_refuses_the_map_providers_the_start_refuses(provider):
 
     import yaml
 
-    from app.editor.inspect import validation_problems
-    from app.pygeoapi.factory import ConfigValidationError, normalize_config
+    from fastgeoapi.editor.inspect import validation_problems
+    from fastgeoapi.pygeoapi.factory import ConfigValidationError, normalize_config
 
     name = f"tests.test_map_contract.{provider}"
     config = _config({"lakes": _collection("Lakes", [_definition(name)])})
@@ -471,7 +473,7 @@ def test_the_editor_refuses_the_map_providers_the_start_refuses(provider):
 
 
 def test_the_conformance_classes_come_from_the_capabilities():
-    from app.pygeoapi.factory import build_openapi, build_pygeoapi_subapp
+    from fastgeoapi.pygeoapi.factory import build_openapi, build_pygeoapi_subapp
 
     config = _config(
         {"lakes": _collection("Lakes", [_definition("tests.test_map_contract.TwoFormats")])}
@@ -492,7 +494,7 @@ def test_the_conformance_classes_come_from_the_capabilities():
 
 
 def _serve(collection: dict) -> TestClient:
-    from app.pygeoapi.factory import (
+    from fastgeoapi.pygeoapi.factory import (
         build_openapi,
         build_pygeoapi_subapp,
         normalize_config,
@@ -563,7 +565,7 @@ def test_a_browser_that_opens_the_map_gets_the_image():
 
 
 def test_the_map_responses_list_every_format_drawn():
-    from app.pygeoapi.factory import build_openapi
+    from fastgeoapi.pygeoapi.factory import build_openapi
 
     config = _config(
         {"lakes": _collection("Lakes", [_definition("tests.test_map_contract.TwoFormats")])}
@@ -575,7 +577,7 @@ def test_the_map_responses_list_every_format_drawn():
 
 
 def test_the_published_limits_are_those_of_the_provider_the_route_serves():
-    from app.pygeoapi.factory import build_openapi
+    from fastgeoapi.pygeoapi.factory import build_openapi
 
     first = _definition("tests.test_map_contract.Explicit")
     second = _definition("tests.test_map_contract.Wider")
@@ -650,7 +652,7 @@ def test_a_map_without_crs_is_drawn_in_the_default_crs_of_the_provider():
 
 
 def test_the_crs_parameter_publishes_the_default_crs_of_the_provider():
-    from app.pygeoapi.factory import build_openapi
+    from fastgeoapi.pygeoapi.factory import build_openapi
 
     name = "tests.test_map_contract.Crs84ByDefault"
     document = build_openapi(_config({"lakes": _collection("Lakes", [_definition(name)])}))

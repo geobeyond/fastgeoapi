@@ -14,7 +14,7 @@ per-run secret.
 import pytest
 from typer.testing import CliRunner
 
-from app.cli import app as cli
+from fastgeoapi.cli import app as cli
 
 
 @pytest.fixture
@@ -82,7 +82,7 @@ def test_it_never_serves_the_reload_webhook(served, tmp_path):
 
 def test_it_says_where_to_open_the_page(served, tmp_path, monkeypatch):
     """The address, and still never the token in it."""
-    import app.editor.app as editor_app
+    import fastgeoapi.editor.app as editor_app
 
     page = tmp_path / "static"
     page.mkdir()
@@ -106,7 +106,7 @@ def test_it_says_when_the_page_was_never_built(served, tmp_path, monkeypatch):
     with no node has a working editor and no page — and should learn that
     from the command rather than from a puzzling browser tab.
     """
-    import app.editor.app as editor_app
+    import fastgeoapi.editor.app as editor_app
 
     monkeypatch.setattr(editor_app, "DEFAULT_PAGE", tmp_path / "never-built")
     source = tmp_path / "pygeoapi-config.yml"

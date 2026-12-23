@@ -36,7 +36,7 @@ resources:
         crs: http://www.opengis.net/def/crs/OGC/1.3/CRS84
     providers:
       - type: tile
-        name: app.provider.pmtiles.PMTilesProvider
+        name: fastgeoapi.provider.pmtiles.PMTilesProvider
         data: s3://overturemaps-extras-us-west-2/tiles/2026-11-18.0/places.pmtiles
         store_options:
           region: us-west-2

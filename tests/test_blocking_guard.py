@@ -6,7 +6,7 @@ import time
 import pytest
 from blockbuster import BlockingError, blockbuster_ctx
 
-from app.provider.base import AsyncProviderMixin, async_view
+from fastgeoapi.provider.base import AsyncProviderMixin, async_view
 
 
 class _Root:

@@ -214,7 +214,7 @@ def create_opa_protected_app(mock_opa_server, mock_oidc_authenticate):
 
     def _create_app():
         # Remove all app modules to ensure clean reload with new environment
-        modules_to_remove = [key for key in sys.modules.keys() if key.startswith("app.")]
+        modules_to_remove = [key for key in sys.modules.keys() if key.startswith("fastgeoapi.")]
         for module in modules_to_remove:
             del sys.modules[module]
 
@@ -238,11 +238,11 @@ def create_opa_protected_app(mock_opa_server, mock_oidc_authenticate):
 
         with mock.patch.dict(os.environ, env_vars, clear=False):
             # Clear the configuration cache inside the context
-            from app.config.app import FactoryConfig
+            from fastgeoapi.config.app import FactoryConfig
 
             FactoryConfig.get_config.cache_clear()
 
-            from app.main import app
+            from fastgeoapi.main import app
 
             return app
 
@@ -356,7 +356,7 @@ def test_api_with_opa_deny(mock_opa_deny_server, mock_oidc_authenticate):
     }
 
     # Remove all app modules to ensure clean reload with new environment
-    modules_to_remove = [key for key in sys.modules.keys() if key.startswith("app.")]
+    modules_to_remove = [key for key in sys.modules.keys() if key.startswith("fastgeoapi.")]
     for module in modules_to_remove:
         del sys.modules[module]
 
@@ -372,11 +372,11 @@ def test_api_with_opa_deny(mock_opa_deny_server, mock_oidc_authenticate):
         ),
     ):
         # Clear the configuration cache inside the context
-        from app.config.app import FactoryConfig
+        from fastgeoapi.config.app import FactoryConfig
 
         FactoryConfig.get_config.cache_clear()
 
-        from app.main import app as opa_deny_app
+        from fastgeoapi.main import app as opa_deny_app
 
         with TestClient(opa_deny_app) as client:
             # Test a protected endpoint - should return 401 (OPA denies access)

@@ -11,7 +11,7 @@ def _parameters(client) -> tuple[dict, dict[str, dict]]:
 
 
 def test_the_published_maximum_is_the_one_applied(contract):
-    from app.pygeoapi.map_limits import get_server_map_limits
+    from fastgeoapi.pygeoapi.map_limits import get_server_map_limits
 
     document, schemas = _parameters(contract.client)
     width, height = schemas["width"]["maximum"], schemas["height"]["maximum"]

@@ -1,6 +1,6 @@
 """The tilesets of a collection, and one tileset with its template and its TileJSON.
 
-``app.*`` is imported inside ``tests.html_fixtures.native_client``, and nowhere else here.
+``fastgeoapi.*`` is imported inside ``tests.html_fixtures.native_client``, and nowhere else here.
 """
 
 import pytest

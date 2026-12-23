@@ -49,7 +49,7 @@ own toolchain and its own formatter; see
 ## The HTML pages
 
 The [native HTML pages](../../operators/how-to/html-pages.md) live in two
-places. The code that renders them is in `app/html`. Their files are in
+places. The code that renders them is in `fastgeoapi/html`. Their files are in
 the `fastgeoapi-html` package under `packages/fastgeoapi-html`: the Jinja
 templates, the message catalogs, and the compiled assets. The package is
 a member of the uv workspace, and the `html` extra installs it from

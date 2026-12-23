@@ -43,8 +43,8 @@ def _resolves(schema: dict, ref: str) -> bool:
 async def test_every_reference_in_a_tool_schema_resolves_in_that_schema():
     from pygeoapi.util import yaml_load
 
-    from app.mcp.tools import refresh_tools
-    from app.pygeoapi.factory import build_openapi
+    from fastgeoapi.mcp.tools import refresh_tools
+    from fastgeoapi.pygeoapi.factory import build_openapi
 
     with open("tests/data/pygeoapi-config.yml") as fh:
         config = yaml_load(fh)

@@ -1,6 +1,6 @@
 """The parameters the document publishes for a native map, exactly those the route applies.
 
-``app.*`` is imported inside the tests, nowhere else.
+``fastgeoapi.*`` is imported inside the tests, nowhere else.
 """
 
 import pytest
@@ -27,7 +27,7 @@ def _roads(folder, **extents) -> dict:
 
 
 def _document(folder, **extents) -> dict:
-    from app.pygeoapi.factory import build_openapi
+    from fastgeoapi.pygeoapi.factory import build_openapi
 
     return build_openapi(_roads(folder, **extents))
 
@@ -115,7 +115,7 @@ def test_subset_is_published_only_with_additional_dimensions(document, tmp_path,
 
 
 def test_a_collection_that_is_not_native_keeps_pygeoapis_parameters():
-    from app.pygeoapi.factory import build_openapi
+    from fastgeoapi.pygeoapi.factory import build_openapi
 
     sync = {
         "type": "map",

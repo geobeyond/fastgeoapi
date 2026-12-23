@@ -11,7 +11,7 @@ KEY = "tiles/roads.pmtiles"
 
 
 def _cached(origin, cache=None, clock=None):
-    from app.provider.storage import CachedRanges
+    from fastgeoapi.provider.storage import CachedRanges
 
     cache = cache or range_cache(memory_store(), clock=clock)
     return CachedRanges(origin, KEY, cache, source=f"s3://bucket/{KEY}")
@@ -90,7 +90,7 @@ async def test_a_new_version_reads_the_object_again_under_new_keys(origin):
 
 @pytest.mark.asyncio
 async def test_a_miss_that_finds_the_object_changed_raises_and_forgets_the_version(origin):
-    from app.provider.storage import ObjectChangedError
+    from fastgeoapi.provider.storage import ObjectChangedError
 
     cached = _cached(origin)
     pinned = cached.at(await cached.ameta())
@@ -104,8 +104,8 @@ async def test_a_miss_that_finds_the_object_changed_raises_and_forgets_the_versi
 
 @pytest.mark.asyncio
 async def test_an_object_without_etag_is_read_through_and_never_kept(origin):
-    from app.provider.storage import ObjectMeta
-    from app.provider.storage.cache import UNVERSIONED, version_of
+    from fastgeoapi.provider.storage import ObjectMeta
+    from fastgeoapi.provider.storage.cache import UNVERSIONED, version_of
 
     cached = _cached(origin)
     unversioned = ObjectMeta(path=KEY, size=len(BLOB), etag=None, last_modified=None)
@@ -119,7 +119,7 @@ async def test_an_object_without_etag_is_read_through_and_never_kept(origin):
 
 @pytest.mark.asyncio
 async def test_the_last_two_versions_are_known_by_their_digest(origin):
-    from app.provider.storage.cache import version_of
+    from fastgeoapi.provider.storage.cache import version_of
 
     clock = Clock()
     cached = _cached(origin, clock=clock)

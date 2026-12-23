@@ -12,7 +12,7 @@ import os
 
 import pytest
 
-from app.provider.storage import load_store
+from fastgeoapi.provider.storage import load_store
 
 boto3 = pytest.importorskip("boto3")
 

@@ -8,8 +8,8 @@ not just the provider API — is what gets checked.
 import pytest
 from starlette.testclient import TestClient
 
-from app.provider.duckdb_ import connect
-from app.pygeoapi.factory import build_openapi, build_pygeoapi_subapp
+from fastgeoapi.provider.duckdb_ import connect
+from fastgeoapi.pygeoapi.factory import build_openapi, build_pygeoapi_subapp
 
 
 def _dataset(root) -> str:
@@ -71,7 +71,7 @@ def _config(dataset: str) -> dict:
                 "providers": [
                     {
                         "type": "feature",
-                        "name": "app.provider.geoparquet.GeoParquetProvider",
+                        "name": "fastgeoapi.provider.geoparquet.GeoParquetProvider",
                         "data": dataset,
                         "id_field": "id",
                         "geometry_column": "geom",
@@ -348,13 +348,13 @@ def test_the_provider_is_not_rebuilt_per_request(client, monkeypatch):
     query itself takes 3 ms.
 
     The assertion is "at most one build", not "exactly one": other test
-    modules purge ``app.*`` from ``sys.modules``, so the invalidation
+    modules purge ``fastgeoapi.*`` from ``sys.modules``, so the invalidation
     call below may reach a second copy of the cache module while the
     running app keeps the instance it already had. Zero builds is the
     same evidence of reuse; five would mean the cache is gone.
     """
-    from app.provider import geoparquet
-    from app.pygeoapi.plugin import invalidate_plugin_cache
+    from fastgeoapi.provider import geoparquet
+    from fastgeoapi.pygeoapi.plugin import invalidate_plugin_cache
 
     invalidate_plugin_cache()
     built = []

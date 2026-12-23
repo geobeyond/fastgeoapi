@@ -3,9 +3,9 @@
 import pytest
 from fastmcp import Client, FastMCP
 
-from app.mcp.instructions import SERVER_INSTRUCTIONS, build_server_instructions
-from app.mcp.skills.provider import OgcApiSkillProvider
-from app.mcp.skills.requirements import SKILLS_DIRECTORY
+from fastgeoapi.mcp.instructions import SERVER_INSTRUCTIONS, build_server_instructions
+from fastgeoapi.mcp.skills.provider import OgcApiSkillProvider
+from fastgeoapi.mcp.skills.requirements import SKILLS_DIRECTORY
 
 
 def _spec(*paths: str) -> dict:

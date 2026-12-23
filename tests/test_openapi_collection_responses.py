@@ -14,7 +14,7 @@ from pathlib import Path
 import pytest
 from pygeoapi.util import yaml_load
 
-from app.pygeoapi.factory import build_openapi
+from fastgeoapi.pygeoapi.factory import build_openapi
 
 
 @pytest.fixture(scope="module")

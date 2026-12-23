@@ -1,11 +1,11 @@
 """The catalogs of the pages, read from their source.
 
-``app.*`` is imported at the top of this module.
+``fastgeoapi.*`` is imported at the top of this module.
 """
 
 import gettext
 
-from app.html.i18n import translations
+from fastgeoapi.html.i18n import translations
 
 CATALOG = (
     'msgid ""\nmsgstr ""\n"Content-Type: text/plain; charset=UTF-8\\n"\n\n'

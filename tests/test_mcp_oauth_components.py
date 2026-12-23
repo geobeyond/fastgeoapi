@@ -266,7 +266,7 @@ class TestResourceParameterFiltering:
         override with the public `forward_resource` flag of fastmcp 3.x.
         Unlike the other tests in this class — which exercise a locally
         defined `CustomOIDCProxy` mock — this one exercises the real
-        subclass shipped in `app.auth.mcp_auth_provider`.
+        subclass shipped in `fastgeoapi.auth.mcp_auth_provider`.
 
         In production, `configure_mcp_auth` passes
         `extra_authorize_params={"scope": ...}` (no `resource` key); the
@@ -414,7 +414,7 @@ class TestTrustingUpstreamTokenVerifier:
     @pytest.fixture
     def verifier(self):
         """Create TrustingUpstreamTokenVerifier instance."""
-        from app.auth.mcp_auth_provider import TrustingUpstreamTokenVerifier
+        from fastgeoapi.auth.mcp_auth_provider import TrustingUpstreamTokenVerifier
 
         return TrustingUpstreamTokenVerifier(
             client_id="test-client-id",
@@ -424,7 +424,7 @@ class TestTrustingUpstreamTokenVerifier:
 
     def test_trusting_verifier_class_exists(self):
         """Test that TrustingUpstreamTokenVerifier class exists."""
-        from app.auth.mcp_auth_provider import TrustingUpstreamTokenVerifier
+        from fastgeoapi.auth.mcp_auth_provider import TrustingUpstreamTokenVerifier
 
         assert TrustingUpstreamTokenVerifier is not None
 
@@ -521,7 +521,7 @@ class TestOIDCProxyWithTrustingVerifier:
 
         from fastmcp.server.auth.oidc_proxy import OIDCProxy
 
-        from app.auth.mcp_auth_provider import TrustingUpstreamTokenVerifier
+        from fastgeoapi.auth.mcp_auth_provider import TrustingUpstreamTokenVerifier
 
         mock_oidc_config = {
             "issuer": "https://example.logto.app/oidc",
@@ -622,7 +622,7 @@ class TestMCPRemoteOAuthFlow:
                 from starlette.applications import Starlette
                 from starlette.routing import Mount
 
-                from app.auth.mcp_auth_provider import (
+                from fastgeoapi.auth.mcp_auth_provider import (
                     TrustingUpstreamTokenVerifier,
                 )
 
@@ -729,7 +729,7 @@ class TestMCPRemoteOAuthFlow:
                 from starlette.applications import Starlette
                 from starlette.routing import Mount
 
-                from app.auth.mcp_auth_provider import (
+                from fastgeoapi.auth.mcp_auth_provider import (
                     TrustingUpstreamTokenVerifier,
                 )
 
@@ -832,11 +832,11 @@ class TestCustomOIDCProxyIntegration:
 
         with mock.patch.dict(os.environ, env_vars, clear=False):
             # Clean app modules
-            modules_to_remove = [key for key in sys.modules.keys() if key.startswith("app.")]
+            modules_to_remove = [key for key in sys.modules.keys() if key.startswith("fastgeoapi.")]
             for module in modules_to_remove:
                 del sys.modules[module]
 
-            from app.config.app import FactoryConfig
+            from fastgeoapi.config.app import FactoryConfig
 
             FactoryConfig.get_config.cache_clear()
 
@@ -850,7 +850,7 @@ class TestCustomOIDCProxyIntegration:
                     "fastmcp.server.auth.oidc_proxy.httpx2.get",
                     return_value=mock_response,
                 ):
-                    from app.main import create_mcp_server
+                    from fastgeoapi.main import create_mcp_server
 
                     mcp_server, mcp_app, well_known_routes, _ = create_mcp_server()
 
@@ -897,11 +897,11 @@ class TestCustomOIDCProxyIntegration:
         }
 
         with mock.patch.dict(os.environ, env_vars, clear=False):
-            modules_to_remove = [key for key in sys.modules.keys() if key.startswith("app.")]
+            modules_to_remove = [key for key in sys.modules.keys() if key.startswith("fastgeoapi.")]
             for module in modules_to_remove:
                 del sys.modules[module]
 
-            from app.config.app import FactoryConfig
+            from fastgeoapi.config.app import FactoryConfig
 
             FactoryConfig.get_config.cache_clear()
 
@@ -979,7 +979,7 @@ class TestOAuthEndpointURLConsistency:
                 from starlette.applications import Starlette
                 from starlette.routing import Mount
 
-                from app.auth.mcp_auth_provider import (
+                from fastgeoapi.auth.mcp_auth_provider import (
                     configure_mcp_auth,
                 )
 
@@ -1049,7 +1049,7 @@ class TestOAuthEndpointURLConsistency:
                 from starlette.applications import Starlette
                 from starlette.routing import Mount
 
-                from app.auth.mcp_auth_provider import (
+                from fastgeoapi.auth.mcp_auth_provider import (
                     configure_mcp_auth,
                 )
 
@@ -1103,7 +1103,7 @@ class TestOAuthEndpointURLConsistency:
         from starlette.routing import Mount
         from starlette.testclient import TestClient
 
-        from app.auth.mcp_auth_provider import configure_mcp_auth
+        from fastgeoapi.auth.mcp_auth_provider import configure_mcp_auth
 
         mock_response = MagicMock()
         mock_response.json.return_value = mock_oidc_config
@@ -1129,7 +1129,7 @@ class TestOAuthEndpointURLConsistency:
         A client whose JWKS holds keys of several types picks its signing
         key from this list; without it, it can only guess.
         """
-        from app.auth.mcp_auth_provider import CLIENT_ASSERTION_SIGNING_ALGS
+        from fastgeoapi.auth.mcp_auth_provider import CLIENT_ASSERTION_SIGNING_ALGS
 
         response = self._server_client(mock_oidc_config).get(
             "/.well-known/oauth-authorization-server/mcp"
@@ -1402,7 +1402,7 @@ class TestOAuthEndpointURLConsistency:
         """fastmcp checks a private_key_jwt assertion with its JWT verifier's default algorithm."""
         from fastmcp.server.auth.providers.jwt import JWTVerifier
 
-        from app.auth.mcp_auth_provider import CLIENT_ASSERTION_SIGNING_ALGS
+        from fastgeoapi.auth.mcp_auth_provider import CLIENT_ASSERTION_SIGNING_ALGS
 
         verifier = JWTVerifier(jwks_uri="https://client.example/jwks.json")
 
@@ -1436,7 +1436,7 @@ class TestOAuthEndpointURLConsistency:
                 from starlette.applications import Starlette
                 from starlette.routing import Mount
 
-                from app.auth.mcp_auth_provider import (
+                from fastgeoapi.auth.mcp_auth_provider import (
                     configure_mcp_auth,
                 )
 
@@ -1558,13 +1558,13 @@ class TestConsentMode:
     )
     def test_coerce_consent_mode(self, consent_mode, expected):
         """The env string is mapped to FastMCP's expected union type."""
-        from app.auth.mcp_auth_provider import _coerce_consent_mode
+        from fastgeoapi.auth.mcp_auth_provider import _coerce_consent_mode
 
         assert _coerce_consent_mode(consent_mode) == expected
 
     def test_configure_mcp_auth_defaults_to_remember(self, mock_oidc_config):
         """`configure_mcp_auth` defaults the proxy to 'remember' consent."""
-        from app.auth.mcp_auth_provider import configure_mcp_auth
+        from fastgeoapi.auth.mcp_auth_provider import configure_mcp_auth
 
         mock_response = MagicMock()
         mock_response.json.return_value = mock_oidc_config
@@ -1587,7 +1587,7 @@ class TestConsentMode:
 
     def test_configure_mcp_auth_respects_explicit_consent_mode(self, mock_oidc_config):
         """An explicit ``consent_mode`` is honored on the built proxy."""
-        from app.auth.mcp_auth_provider import configure_mcp_auth
+        from fastgeoapi.auth.mcp_auth_provider import configure_mcp_auth
 
         mock_response = MagicMock()
         mock_response.json.return_value = mock_oidc_config
@@ -1617,7 +1617,7 @@ class TestConsentMode:
         on every access-token expiry — reopening the consent page every few
         minutes and breaking MCP session continuity mid-conversation.
         """
-        from app.auth.mcp_auth_provider import configure_mcp_auth
+        from fastgeoapi.auth.mcp_auth_provider import configure_mcp_auth
 
         mock_response = MagicMock()
         mock_response.json.return_value = mock_oidc_config
@@ -1678,7 +1678,7 @@ class TestAccessTokenTTL:
 
     def _configure(self, mock_oidc_config, **kwargs):
         """Run ``configure_mcp_auth`` with mocked OIDC discovery."""
-        from app.auth.mcp_auth_provider import configure_mcp_auth
+        from fastgeoapi.auth.mcp_auth_provider import configure_mcp_auth
 
         mock_response = MagicMock()
         mock_response.json.return_value = mock_oidc_config

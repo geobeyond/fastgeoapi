@@ -18,15 +18,15 @@ BOOT = {
 
 @pytest.fixture(name="main_without_skills")
 def boot_main_without_skills():
-    """Boot fastgeoapi with MCP on and the skills off; yield app.main."""
+    """Boot fastgeoapi with MCP on and the skills off; yield fastgeoapi.main."""
     with mock.patch.dict(os.environ, {**BOOT, "DEV_FASTGEOAPI_MCP_SKILLS": "false"}, clear=False):
         for key in list(sys.modules):
-            if key.startswith("app."):
+            if key.startswith("fastgeoapi."):
                 del sys.modules[key]
-        from app.config.app import FactoryConfig
+        from fastgeoapi.config.app import FactoryConfig
 
         FactoryConfig.get_config.cache_clear()
-        import app.main as main_mod
+        import fastgeoapi.main as main_mod
 
         yield main_mod
 
@@ -42,7 +42,7 @@ async def _skill_uris_and_instructions(server) -> tuple[set[str], str]:
 
 @pytest.mark.asyncio
 async def test_the_mcp_server_serves_skills_by_default(mcp_main):
-    from app.mcp.instructions import SKILLS_INSTRUCTIONS
+    from fastgeoapi.mcp.instructions import SKILLS_INSTRUCTIONS
 
     uris, instructions = await _skill_uris_and_instructions(mcp_main.mcp)
 
@@ -53,7 +53,7 @@ async def test_the_mcp_server_serves_skills_by_default(mcp_main):
 
 @pytest.mark.asyncio
 async def test_the_setting_turns_the_skills_off(main_without_skills):
-    from app.mcp.instructions import SERVER_INSTRUCTIONS
+    from fastgeoapi.mcp.instructions import SERVER_INSTRUCTIONS
 
     uris, instructions = await _skill_uris_and_instructions(main_without_skills.mcp)
 

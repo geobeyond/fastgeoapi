@@ -1,8 +1,8 @@
 """The version of a tile provider's answer, known before a tile is read.
 
-``app.*`` is imported inside the tests, as in the range cache tests, so
+``fastgeoapi.*`` is imported inside the tests, as in the range cache tests, so
 each test gets the classes in ``sys.modules`` even after another module
-purged ``app.*``.
+purged ``fastgeoapi.*``.
 """
 
 import gzip
@@ -23,7 +23,7 @@ MVT = "application/vnd.mapbox-vector-tile"
 def _definition(data, **options):
     return {
         "type": "tile",
-        "name": "app.provider.pmtiles.PMTilesProvider",
+        "name": "fastgeoapi.provider.pmtiles.PMTilesProvider",
         "data": str(data),
         "options": {"zoom": {"min": 0, "max": 2}, "schemes": ["WebMercatorQuad"], **options},
         "format": {"name": "pbf", "mimetype": MVT},
@@ -31,7 +31,7 @@ def _definition(data, **options):
 
 
 def _provider(definition):
-    from app.provider.pmtiles import PMTilesProvider
+    from fastgeoapi.provider.pmtiles import PMTilesProvider
 
     return PMTilesProvider(definition)
 
@@ -41,7 +41,7 @@ def _archive(path, label=b"tile"):
 
 
 def test_a_tile_provider_is_a_versioned_provider(tmp_path):
-    from app.interfaces.providers import VersionedProvider
+    from fastgeoapi.interfaces.providers import VersionedProvider
 
     provider = _provider(_definition(_archive(tmp_path / "roads.pmtiles")))
 
@@ -110,7 +110,7 @@ async def test_a_tile_outside_the_limits_has_no_version(tmp_path):
 
 @pytest.mark.asyncio
 async def test_a_bucket_archive_has_the_etag_the_range_cache_knows(tmp_path):
-    from app.provider.storage import CachedRanges
+    from fastgeoapi.provider.storage import CachedRanges
 
     clock = Clock()
     origin = CountingStore(memory_store())

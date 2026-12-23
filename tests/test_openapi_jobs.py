@@ -48,7 +48,7 @@ def config_with_a_process() -> dict:
 
 def test_without_a_manager_the_job_endpoints_are_undocumented(config_with_a_process):
     """The gap this configuration block exists to close."""
-    from app.pygeoapi.factory import build_openapi
+    from fastgeoapi.pygeoapi.factory import build_openapi
 
     doc = build_openapi(config_with_a_process)
 
@@ -56,7 +56,7 @@ def test_without_a_manager_the_job_endpoints_are_undocumented(config_with_a_proc
 
 
 def test_a_manager_that_is_async_documents_them(config_with_a_process, tmp_path):
-    from app.pygeoapi.factory import build_openapi
+    from fastgeoapi.pygeoapi.factory import build_openapi
 
     config = copy.deepcopy(config_with_a_process)
     config["server"]["manager"] = {

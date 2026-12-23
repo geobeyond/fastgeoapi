@@ -1,6 +1,6 @@
 """Every string of the pages has its Italian translation.
 
-No ``app.*`` import in this module: it reads the sources of ``app/html``.
+No ``fastgeoapi.*`` import in this module: it reads the sources of ``fastgeoapi/html``.
 """
 
 from importlib import import_module
@@ -19,7 +19,7 @@ def _strings():
         [("**.html", JINJA)],
         options_map={"**.html": {"extensions": "jinja2.ext.i18n"}},
     )
-    code = extract_from_dir(str(Path("app/html")), [("**.py", "python")])
+    code = extract_from_dir(str(Path("fastgeoapi/html")), [("**.py", "python")])
     return {message[2] for message in [*templates, *code]}
 
 

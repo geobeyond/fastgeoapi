@@ -30,7 +30,7 @@ SYNC_STORE_METHODS = (
 def loop_guard() -> Generator[BlockBuster]:
     """Fail on any blocking call made on the event loop, the storage layer's included."""
     # The live class: another test module may have purged app.* and imported it again.
-    store = importlib.import_module("app.provider.storage.obstore_").ObstoreStore
+    store = importlib.import_module("fastgeoapi.provider.storage.obstore_").ObstoreStore
     with blockbuster_ctx() as blockbuster:
         watched = [BlockBusterFunction(store, name).activate() for name in SYNC_STORE_METHODS]
         try:

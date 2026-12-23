@@ -25,7 +25,7 @@ OIDC_CONFIG = {
 
 
 def _proxy():
-    from app.auth.mcp_auth_provider import configure_mcp_auth
+    from fastgeoapi.auth.mcp_auth_provider import configure_mcp_auth
 
     response = MagicMock()
     response.json.return_value = OIDC_CONFIG

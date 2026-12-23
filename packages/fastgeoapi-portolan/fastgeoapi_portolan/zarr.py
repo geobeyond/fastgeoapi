@@ -31,7 +31,7 @@ from fastgeoapi_portolan.geoparquet import (
 from fastgeoapi_portolan.handlers import IngestOptions, ProviderMatch, Refusal
 from fastgeoapi_portolan.reader import Collection
 
-PROVIDER = "app.provider.geozarr.GeoZarrEdrProvider"
+PROVIDER = "fastgeoapi.provider.geozarr.GeoZarrEdrProvider"
 ZARR = "application/vnd.zarr"
 GEOGRAPHIC_CODES = frozenset({"4326", "EPSG:4326", "OGC:CRS84"})
 """Upper-case codes of the grids the provider can read, EPSG:4326 and CRS84."""

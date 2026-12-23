@@ -17,9 +17,9 @@ from zarr.core.array import AsyncArray
 from zarr.core.buffer import default_buffer_prototype
 from zarr.storage import MemoryStore
 
-from app.interfaces.providers import PositionQuery, RetrievedData
-from app.provider import geozarr
-from app.provider.geozarr import GeoZarrEdrProvider, GridAxes, LimitedStore
+from fastgeoapi.interfaces.providers import PositionQuery, RetrievedData
+from fastgeoapi.provider import geozarr
+from fastgeoapi.provider.geozarr import GeoZarrEdrProvider, GridAxes, LimitedStore
 from tests.zarr_fixtures import compute_value, find_cell_centre, write_grid
 
 CRS84 = "http://www.opengis.net/def/crs/OGC/1.3/CRS84"
@@ -30,7 +30,7 @@ def _provider(grid, **options) -> GeoZarrEdrProvider:
     return GeoZarrEdrProvider(
         {
             "type": "edr",
-            "name": "app.provider.geozarr.GeoZarrEdrProvider",
+            "name": "fastgeoapi.provider.geozarr.GeoZarrEdrProvider",
             "data": str(grid),
             "options": {"parameters": {"t2m": {"label": "Temperature", "unit": "K"}}, **options},
         }
@@ -237,7 +237,7 @@ def test_a_changed_parameter_definition_changes_the_version(grid):
     changed = GeoZarrEdrProvider(
         {
             "type": "edr",
-            "name": "app.provider.geozarr.GeoZarrEdrProvider",
+            "name": "fastgeoapi.provider.geozarr.GeoZarrEdrProvider",
             "data": str(grid),
             "options": {"parameters": {"t2m": {"label": "Air temperature", "unit": "K"}}},
         }

@@ -7,8 +7,8 @@ import pytest
 from obstore.exceptions import GenericError
 from obstore.store import HTTPStore
 
-from app.provider.storage import load_store, split_source
-from app.provider.storage.base import ObjectMeta, ObjectStore
+from fastgeoapi.provider.storage import load_store, split_source
+from fastgeoapi.provider.storage.base import ObjectMeta, ObjectStore
 
 
 @pytest.fixture

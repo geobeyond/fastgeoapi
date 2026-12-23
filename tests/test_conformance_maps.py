@@ -13,7 +13,7 @@ MAPS = "http://www.opengis.net/spec/ogcapi-maps-1/1.0/conf"
 def served(tmp_path_factory):
     from starlette.testclient import TestClient
 
-    from app.pygeoapi.factory import build_openapi, build_pygeoapi_subapp
+    from fastgeoapi.pygeoapi.factory import build_openapi, build_pygeoapi_subapp
 
     archive = write_archive(
         tmp_path_factory.mktemp("conformance-maps") / "roads.pmtiles",
@@ -54,9 +54,9 @@ def test_the_validator_finds_every_declared_class_described(served):
 
 
 def test_a_short_pygeoapi_name_is_not_imported():
-    from app.pygeoapi.plugin import resolve_provider_class
+    from fastgeoapi.pygeoapi.plugin import resolve_provider_class
 
     assert resolve_provider_class("GeoJSON") is None
-    assert resolve_provider_class("app.provider.maplibre.MapLibreMapProvider").__name__ == (
+    assert resolve_provider_class("fastgeoapi.provider.maplibre.MapLibreMapProvider").__name__ == (
         "MapLibreMapProvider"
     )

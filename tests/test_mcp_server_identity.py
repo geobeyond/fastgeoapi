@@ -9,7 +9,7 @@ handshake reported FastMCP's own version and no instructions.
 import pytest
 from fastmcp import Client
 
-from app.mcp.card import fastgeoapi_version
+from fastgeoapi.mcp.card import fastgeoapi_version
 
 
 @pytest.mark.asyncio

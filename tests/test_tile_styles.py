@@ -1,6 +1,6 @@
 """The styles a page draws a collection's tiles with.
 
-``app.*`` is imported at the top of this module, nowhere else.
+``fastgeoapi.*`` is imported at the top of this module, nowhere else.
 """
 
 import json
@@ -10,10 +10,10 @@ from pathlib import Path
 import pytest
 from pygeoapi.provider.base import ProviderGenericError
 
-import app.provider.tile_styles as tile_styles_module
-from app.provider.pmtiles import PMTilesProvider
-from app.provider.tile_styles import DEFAULT_SOURCE, tile_source, tile_styles
-from app.tiles.contract import TileContent, VectorLayer
+import fastgeoapi.provider.tile_styles as tile_styles_module
+from fastgeoapi.provider.pmtiles import PMTilesProvider
+from fastgeoapi.provider.tile_styles import DEFAULT_SOURCE, tile_source, tile_styles
+from fastgeoapi.tiles.contract import TileContent, VectorLayer
 from tests.pmtiles_fixtures import TILE_BYTES, write_archive
 
 TILEJSON = "https://example.org/geoapi/collections/roads/tiles/WebMercatorQuad/metadata?f=tilejson"
@@ -67,11 +67,19 @@ def _collection(*providers) -> dict:
 
 
 def _map_provider(**options) -> dict:
-    return {"type": "map", "name": "app.provider.maplibre.MapLibreMapProvider", "options": options}
+    return {
+        "type": "map",
+        "name": "fastgeoapi.provider.maplibre.MapLibreMapProvider",
+        "options": options,
+    }
 
 
 def _tile_provider(**options) -> dict:
-    return {"type": "tile", "name": "app.provider.pmtiles.PMTilesProvider", "options": options}
+    return {
+        "type": "tile",
+        "name": "fastgeoapi.provider.pmtiles.PMTilesProvider",
+        "options": options,
+    }
 
 
 @pytest.fixture(autouse=True)
@@ -403,7 +411,7 @@ def test_when_no_configured_style_can_be_read_one_is_made_from_the_tiles(tmp_pat
 def _tile_definition(path, **options) -> dict:
     return {
         "type": "tile",
-        "name": "app.provider.pmtiles.PMTilesProvider",
+        "name": "fastgeoapi.provider.pmtiles.PMTilesProvider",
         "data": str(path),
         "options": {"zoom": {"min": 0, "max": 2}, "schemes": ["WebMercatorQuad"], **options},
         "format": {"name": "pbf", "mimetype": MVT},

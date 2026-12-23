@@ -1,6 +1,6 @@
 """Which skills an OpenAPI document selects."""
 
-from app.mcp.skills.selection import (
+from fastgeoapi.mcp.skills.selection import (
     FileRequirement,
     Operation,
     SkillRequirement,

@@ -1,6 +1,6 @@
 """Which pages the sub-app serves: pygeoapi's by default, fastgeoapi's when asked.
 
-``app.*`` is imported at the top of this module.
+``fastgeoapi.*`` is imported at the top of this module.
 """
 
 import importlib
@@ -11,11 +11,11 @@ from types import SimpleNamespace
 import pytest
 from starlette.testclient import TestClient
 
-from app.config.app import DevConfig, ProdConfig
-from app.html import activation
-from app.html.package import HtmlPagesUnavailableError
-from app.html.pages import NativePages
-from app.pygeoapi.factory import build_openapi, build_pygeoapi_subapp
+from fastgeoapi.config.app import DevConfig, ProdConfig
+from fastgeoapi.html import activation
+from fastgeoapi.html.package import HtmlPagesUnavailableError
+from fastgeoapi.html.pages import NativePages
+from fastgeoapi.pygeoapi.factory import build_openapi, build_pygeoapi_subapp
 from tests.html_fixtures import config, fake_build, native_client
 
 
@@ -62,9 +62,9 @@ def test_the_package_readme_names_the_variable_as_it_is_set():
 
 def test_the_default_follows_fastgeoapis_settings(monkeypatch):
     # ``default_pages`` imports the settings when it runs; after a module that
-    # purges ``app.*``, that is a fresh module, not the one this file bound at
+    # purges ``fastgeoapi.*``, that is a fresh module, not the one this file bound at
     # import. Patch the live one.
-    live = importlib.import_module("app.config.app").configuration
+    live = importlib.import_module("fastgeoapi.config.app").configuration
     monkeypatch.setattr(live, "FASTGEOAPI_HTML_PAGES", "native")
 
     assert isinstance(activation.default_pages(), NativePages)

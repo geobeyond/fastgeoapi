@@ -1,11 +1,11 @@
 """What a page's map shows first, and the configuration of its island.
 
-``app.*`` is imported at the top of this module.
+``fastgeoapi.*`` is imported at the top of this module.
 """
 
 import pytest
 
-from app.html.maps import (
+from fastgeoapi.html.maps import (
     MAP_IMAGE_MIN_ZOOM,
     basemap,
     camera,
@@ -17,7 +17,7 @@ from app.html.maps import (
     image_island,
     tiles_island,
 )
-from app.provider.tile_styles import TileStyle
+from fastgeoapi.provider.tile_styles import TileStyle
 
 ROME = {"extents": {"spatial": {"bbox": [12.2, 41.7, 12.7, 42.1]}}}
 

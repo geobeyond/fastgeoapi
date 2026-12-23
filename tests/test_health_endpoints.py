@@ -40,12 +40,12 @@ BASE_ENV = {
 
 def _reload_app(env: dict[str, str]):
     for key in list(sys.modules):
-        if key.startswith("app."):
+        if key.startswith("fastgeoapi."):
             del sys.modules[key]
-    from app.config.app import FactoryConfig
+    from fastgeoapi.config.app import FactoryConfig
 
     FactoryConfig.get_config.cache_clear()
-    import app.main as main_mod
+    import fastgeoapi.main as main_mod
 
     return main_mod.app
 
@@ -148,7 +148,7 @@ def _access_record(path: str, status: int = 200) -> logging.LogRecord:
     )
 
 
-# `_reload_app` purges `app.*` from sys.modules, so a module-level import of
+# `_reload_app` purges `fastgeoapi.*` from sys.modules, so a module-level import of
 # the filter would go stale and break `isinstance` against the app's own copy.
 # Every test below imports it fresh.
 
@@ -156,7 +156,7 @@ def _access_record(path: str, status: int = 200) -> logging.LogRecord:
 @pytest.mark.parametrize("path", ["/healthz", "/readyz", "/readyz?verbose=1"])
 def test_probe_access_records_are_dropped(path):
     """Probe requests never reach the log handlers."""
-    from app.config.logging import ProbeAccessLogFilter
+    from fastgeoapi.config.logging import ProbeAccessLogFilter
 
     assert ProbeAccessLogFilter().filter(_access_record(path)) is False
 
@@ -164,14 +164,14 @@ def test_probe_access_records_are_dropped(path):
 @pytest.mark.parametrize("path", ["/mcp", "/geoapi/", "/healthzz", "/x/healthz"])
 def test_non_probe_access_records_survive(path):
     """Everything else is logged, including near-misses on the probe paths."""
-    from app.config.logging import ProbeAccessLogFilter
+    from fastgeoapi.config.logging import ProbeAccessLogFilter
 
     assert ProbeAccessLogFilter().filter(_access_record(path)) is True
 
 
 def test_filter_passes_records_it_does_not_understand():
     """A record that is not a uvicorn access line is left alone."""
-    from app.config.logging import ProbeAccessLogFilter
+    from fastgeoapi.config.logging import ProbeAccessLogFilter
 
     record = logging.LogRecord(
         name="uvicorn.error",
@@ -187,7 +187,7 @@ def test_filter_passes_records_it_does_not_understand():
 
 def test_installing_the_filter_is_idempotent():
     """Repeated startups must not stack duplicate filters."""
-    from app.config.logging import ProbeAccessLogFilter, silence_probe_access_logs
+    from fastgeoapi.config.logging import ProbeAccessLogFilter, silence_probe_access_logs
 
     access_logger = logging.getLogger("uvicorn.access")
     original = list(access_logger.filters)
@@ -203,7 +203,7 @@ def test_installing_the_filter_is_idempotent():
 
 def test_app_startup_installs_the_filter(app_no_auth):
     """The filter is attached by the lifespan, not merely importable."""
-    from app.config.logging import ProbeAccessLogFilter
+    from fastgeoapi.config.logging import ProbeAccessLogFilter
 
     access_logger = logging.getLogger("uvicorn.access")
     access_logger.filters = [

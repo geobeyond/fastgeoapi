@@ -15,7 +15,7 @@ from pathlib import Path
 import pytest
 from starlette.testclient import TestClient
 
-from app.editor.app import EDITOR_TOKEN_HEADER, build_authoring_app
+from fastgeoapi.editor.app import EDITOR_TOKEN_HEADER, build_authoring_app
 
 SOURCE = Path("tests/data/pygeoapi-config.yml").read_text()
 

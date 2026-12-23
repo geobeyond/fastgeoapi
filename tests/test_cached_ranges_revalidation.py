@@ -33,7 +33,7 @@ class GatedStore(CountingStore):
 
 
 def _cached(store, clock):
-    from app.provider.storage import CachedRanges
+    from fastgeoapi.provider.storage import CachedRanges
 
     return CachedRanges(
         store, KEY, range_cache(memory_store(), clock=clock), source="s3://b/" + KEY

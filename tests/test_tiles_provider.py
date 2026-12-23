@@ -1,6 +1,6 @@
 """The generic tile provider: its bases, a backend composed in, and what it refuses.
 
-Imports stay inside the tests: other modules purge ``app.*`` from
+Imports stay inside the tests: other modules purge ``fastgeoapi.*`` from
 ``sys.modules``, and the provider, the registry and the contract a test
 uses must come from the same import.
 """
@@ -17,7 +17,7 @@ PNG = {"name": "png", "mimetype": "image/png"}
 def _definition(data, format_=PNG, **options) -> dict:
     return {
         "type": "tile",
-        "name": "app.provider.tiles.TilesProvider",
+        "name": "fastgeoapi.provider.tiles.TilesProvider",
         "data": str(data),
         "options": {"zoom": {"min": 0, "max": 5}, "schemes": ["WebMercatorQuad"], **options},
         "format": format_,
@@ -33,7 +33,7 @@ class _Grid:
         self.context = context
 
     def content(self):
-        from app.tiles.contract import TileContent
+        from fastgeoapi.tiles.contract import TileContent
 
         return TileContent(
             "map",
@@ -51,7 +51,7 @@ class _Grid:
         return self.content()
 
     def tile(self, z, x, y):
-        from app.tiles.contract import TileOutsideError
+        from fastgeoapi.tiles.contract import TileOutsideError
 
         if z > 2:
             raise TileOutsideError(f"zoom {z} is deeper than the grid")
@@ -64,9 +64,9 @@ class _Grid:
 def test_the_tile_provider_is_one_line_of_bases_like_the_others():
     from pygeoapi.provider.tile import BaseTileProvider
 
-    from app.provider.base import AsyncProviderMixin, StorageBackedMixin
-    from app.provider.pmtiles import PMTilesProvider, PMTilesTiles
-    from app.provider.tiles import TilesProvider
+    from fastgeoapi.provider.base import AsyncProviderMixin, StorageBackedMixin
+    from fastgeoapi.provider.pmtiles import PMTilesProvider, PMTilesTiles
+    from fastgeoapi.provider.tiles import TilesProvider
 
     assert TilesProvider.__bases__ == (AsyncProviderMixin, StorageBackedMixin, BaseTileProvider)
     assert PMTilesProvider.__bases__ == (TilesProvider,)
@@ -74,8 +74,8 @@ def test_the_tile_provider_is_one_line_of_bases_like_the_others():
 
 
 def test_another_backend_serves_tiles_by_composing_the_provider(tmp_path):
-    from app.provider.tiles import TilesProvider
-    from app.tiles import sources
+    from fastgeoapi.provider.tiles import TilesProvider
+    from fastgeoapi.tiles import sources
 
     with mock.patch.dict(sources._REGISTRY):
         sources.register_tile_source(
@@ -99,8 +99,8 @@ def test_another_backend_serves_tiles_by_composing_the_provider(tmp_path):
 def test_outside_the_zooms_of_the_data_or_of_the_configuration_is_not_found(tmp_path):
     from pygeoapi.provider.tile import ProviderTileNotFoundError
 
-    from app.provider.tiles import TilesProvider
-    from app.tiles import sources
+    from fastgeoapi.provider.tiles import TilesProvider
+    from fastgeoapi.tiles import sources
 
     with mock.patch.dict(sources._REGISTRY):
         sources.register_tile_source(
@@ -120,8 +120,8 @@ def test_outside_the_zooms_of_the_data_or_of_the_configuration_is_not_found(tmp_
     ids=["configured from 1", "configured up to 1"],
 )
 def test_the_tilejson_zooms_are_the_datas_within_the_configured_ones(tmp_path, zoom, expected):
-    from app.provider.tiles import TilesProvider
-    from app.tiles import sources
+    from fastgeoapi.provider.tiles import TilesProvider
+    from fastgeoapi.tiles import sources
 
     with mock.patch.dict(sources._REGISTRY):
         sources.register_tile_source(
@@ -141,7 +141,7 @@ def test_the_tilejson_zooms_are_the_datas_within_the_configured_ones(tmp_path, z
 def test_data_no_backend_reads_is_refused_at_construction(tmp_path):
     from pygeoapi.provider.base import ProviderGenericError
 
-    from app.provider.tiles import TilesProvider
+    from fastgeoapi.provider.tiles import TilesProvider
 
     with pytest.raises(ProviderGenericError) as error:
         TilesProvider(_definition(tmp_path / "dem.tif"))
@@ -154,7 +154,7 @@ def test_data_no_backend_reads_is_refused_at_construction(tmp_path):
 def test_an_unknown_dem_encoding_is_refused_before_any_read(tmp_path):
     from pygeoapi.provider.base import ProviderGenericError
 
-    from app.provider.pmtiles import PMTilesProvider
+    from fastgeoapi.provider.pmtiles import PMTilesProvider
 
     with pytest.raises(ProviderGenericError) as error:
         PMTilesProvider(_definition(tmp_path / "not-there.pmtiles", dem="srtm"))

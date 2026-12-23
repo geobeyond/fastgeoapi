@@ -11,7 +11,7 @@ MVT = "application/vnd.mapbox-vector-tile"
 def _pmtiles(path, *, name: str = "pbf", mimetype: str = MVT) -> dict:
     return {
         "type": "tile",
-        "name": "app.provider.pmtiles.PMTilesProvider",
+        "name": "fastgeoapi.provider.pmtiles.PMTilesProvider",
         "data": str(path),
         "options": {"zoom": {"min": 0, "max": 0}, "schemes": ["WebMercatorQuad"]},
         "format": {"name": name, "mimetype": mimetype},

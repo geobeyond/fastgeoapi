@@ -1,6 +1,6 @@
 """Index of the files of a GeoParquet dataset, and the files a bbox meets.
 
-Every app import stays at module level: other test modules purge ``app.*``
+Every fastgeoapi import stays at module level: other test modules purge ``fastgeoapi.*``
 from ``sys.modules`` in their fixtures, and an import inside a test would
 bind a second ``FileIndexError`` that ``pytest.raises`` does not catch.
 """
@@ -11,9 +11,9 @@ from unittest.mock import patch
 import pytest
 from loguru import logger
 
-from app.provider import file_index as file_index_module
-from app.provider.duckdb_ import connect, scan_files
-from app.provider.file_index import (
+from fastgeoapi.provider import file_index as file_index_module
+from fastgeoapi.provider.duckdb_ import connect, scan_files
+from fastgeoapi.provider.file_index import (
     FileEntry,
     FileIndexError,
     count_rows,
@@ -24,7 +24,7 @@ from app.provider.file_index import (
     select_files,
     select_page,
 )
-from app.provider.storage.cache import digest
+from fastgeoapi.provider.storage.cache import digest
 
 #: One point per file, in three boxes that do not touch.
 BOXES = {"a": (0.0, 0.0, 1.0, 1.0), "b": (10.0, 10.0, 11.0, 11.0), "c": (20.0, 20.0, 21.0, 21.0)}

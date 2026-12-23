@@ -36,14 +36,14 @@ MCP_HEADERS = {
 
 
 def _reload_app_main(extra_env: dict[str, str]):
-    """Reload ``app.main`` under the given environment."""
+    """Reload ``fastgeoapi.main`` under the given environment."""
     for key in list(sys.modules):
-        if key.startswith("app."):
+        if key.startswith("fastgeoapi."):
             del sys.modules[key]
-    from app.config.app import FactoryConfig
+    from fastgeoapi.config.app import FactoryConfig
 
     FactoryConfig.get_config.cache_clear()
-    import app.main as main_mod
+    import fastgeoapi.main as main_mod
 
     return main_mod
 

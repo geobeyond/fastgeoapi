@@ -34,12 +34,12 @@ BASE_ENV = {
 
 def _reload_app(env: dict[str, str]):
     for key in list(sys.modules):
-        if key.startswith("app."):
+        if key.startswith("fastgeoapi."):
             del sys.modules[key]
-    from app.config.app import FactoryConfig
+    from fastgeoapi.config.app import FactoryConfig
 
     FactoryConfig.get_config.cache_clear()
-    import app.main as main_mod
+    import fastgeoapi.main as main_mod
 
     return main_mod.app
 
@@ -99,7 +99,7 @@ def test_applied_is_reported_once_the_artifact_is_written(tmp_path):
     target = tmp_path / "pygeoapi-openapi.yml"
     with _boot(tmp_path, str(target)) as (app, config_path, base):
         # Imported after the boot: it purged app.* and imported them again.
-        from app.provider import storage
+        from fastgeoapi.provider import storage
 
         write = storage.StorageBridge.awrite
 

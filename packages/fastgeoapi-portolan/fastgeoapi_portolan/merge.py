@@ -29,6 +29,8 @@ from fastgeoapi_portolan.resources import IngestedResource
 # The keys of a resource the ingest owns; any other key is kept as written.
 GENERATED = ("type", "title", "description", "keywords", "links", "extents", "providers", "ingest")
 OUR_PROVIDERS = (geoparquet.PROVIDER, tiles.PROVIDER, zarr.PROVIDER)
+# The package prefix of the provider names written before fastgeoapi took its own name.
+LEGACY_PREFIX = "app."
 # The keys of each of our providers the ingest owns; any other key is kept as written.
 GENERATED_PROVIDER_KEYS = {
     geoparquet.PROVIDER: (
@@ -127,17 +129,26 @@ def _ours(resource: Any, root: str) -> dict[str, Any] | None:
     return ingest
 
 
+def _read_name(provider: Any) -> Any:
+    """Return the provider name, with the ``app.`` package read as ``fastgeoapi.``."""
+    name = provider.get("name") if isinstance(provider, dict) else None
+    if isinstance(name, str) and name.startswith(LEGACY_PREFIX):
+        return "fastgeoapi." + name.removeprefix(LEGACY_PREFIX)
+    return name
+
+
 def _is_ours(provider: Any) -> bool:
-    return isinstance(provider, dict) and provider.get("name") in OUR_PROVIDERS
+    return _read_name(provider) in OUR_PROVIDERS
 
 
 def _update_providers(current: list[Any], built: Sequence[Mapping[str, Any]]) -> list[Any]:
     """Update the providers of a resource with the ones the ingest built.
 
     A current provider of ours with the same name is the twin of a built
-    one. The keys the ingest writes come from ``built``, so one it no longer
-    writes goes away; any other key, a tuning option for one, stays. A
-    provider of ours with no twin in ``built`` is dropped.
+    one, and a name under the old ``app`` package counts as the same. The
+    keys the ingest writes come from ``built``, so one it no longer writes
+    goes away; any other key, a tuning option for one, stays. A provider of
+    ours with no twin in ``built`` is dropped.
 
     Parameters
     ----------
@@ -155,12 +166,12 @@ def _update_providers(current: list[Any], built: Sequence[Mapping[str, Any]]) ->
     twins = [provider for provider in current if _is_ours(provider)]
     providers = []
     for provider in built:
-        twin = next((p for p in twins if p.get("name") == provider.get("name")), None)
+        twin = next((p for p in twins if _read_name(p) == provider.get("name")), None)
         if twin is None:
             providers.append(dict(provider))
             continue
         twins.remove(twin)
-        generated = GENERATED_PROVIDER_KEYS[twin["name"]]
+        generated = GENERATED_PROVIDER_KEYS[_read_name(twin)]
         kept = {
             key: value
             for key, value in twin.items()
