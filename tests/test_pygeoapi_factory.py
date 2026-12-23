@@ -18,8 +18,8 @@ def config_dict() -> dict:
 def test_factory_imports_without_pygeoapi_env():
     """The module must NOT depend on PYGEOAPI_CONFIG/PYGEOAPI_OPENAPI.
 
-    An import of ``pygeoapi.starlette_app`` (even an indirect one)
-    would blow up here: that module runs ``get_config()`` at import time.
+    An import that reads the configuration at import time, direct or
+    indirect, fails here.
     """
     code = (
         "import os;"
