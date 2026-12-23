@@ -46,7 +46,7 @@ resources:
     overture-places:
         type: collection
         providers:
-            - name: app.provider.geoparquet.GeoParquetProvider
+            - name: fastgeoapi.provider.geoparquet.GeoParquetProvider
               data: s3://overturemaps-us-west-2/release/
               store_options:
                   region: us-west-2

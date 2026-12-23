@@ -30,7 +30,7 @@ def test_dev_config_loads_env_variables():
     os.environ["DEV_OPA_ENABLED"] = "false"
     os.environ["DEV_PYGEOAPI_CONFIG"] = "test-config.yml"
 
-    from app.config.app import DevConfig, GlobalConfig
+    from fastgeoapi.config.app import DevConfig, GlobalConfig
 
     # Test GlobalConfig loads ENV_STATE
     global_config = GlobalConfig()
@@ -53,7 +53,7 @@ def test_prod_config_loads_env_variables():
     os.environ["PROD_API_KEY_ENABLED"] = "false"
     os.environ["PROD_JWKS_ENABLED"] = "true"
 
-    from app.config.app import GlobalConfig, ProdConfig
+    from fastgeoapi.config.app import GlobalConfig, ProdConfig
 
     # Test GlobalConfig loads ENV_STATE
     global_config = GlobalConfig()
@@ -72,14 +72,14 @@ def test_factory_config_returns_correct_config():
 
     # Clear the module cache to ensure fresh imports
     for module in list(sys.modules.keys()):
-        if module.startswith("app.config"):
+        if module.startswith("fastgeoapi.config"):
             del sys.modules[module]
 
     # Test dev configuration
     os.environ["ENV_STATE"] = "dev"
     os.environ["DEV_ROOT_PATH"] = "/dev/root"
 
-    from app.config.app import DevConfig
+    from fastgeoapi.config.app import DevConfig
 
     config = DevConfig()
 
@@ -90,14 +90,14 @@ def test_factory_config_returns_correct_config():
 
     # Clear cache again
     for module in list(sys.modules.keys()):
-        if module.startswith("app.config"):
+        if module.startswith("fastgeoapi.config"):
             del sys.modules[module]
 
     # Test prod configuration
     os.environ["ENV_STATE"] = "prod"
     os.environ["PROD_ROOT_PATH"] = "/prod/root"
 
-    from app.config.app import ProdConfig
+    from fastgeoapi.config.app import ProdConfig
 
     config = ProdConfig()
 
@@ -115,7 +115,7 @@ def test_no_pydantic_deprecation_warnings():
     with warnings.catch_warnings(record=True) as w:
         warnings.simplefilter("always")
 
-        from app.config.app import DevConfig, GlobalConfig
+        from fastgeoapi.config.app import DevConfig, GlobalConfig
 
         GlobalConfig()
         DevConfig()

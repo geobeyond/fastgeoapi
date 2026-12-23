@@ -50,13 +50,13 @@ async def test_an_entry_of_the_wrong_length_is_a_miss_and_is_deleted():
 
 
 def test_a_key_names_the_source_the_version_and_the_range():
-    from app.provider.storage import RangeCache
+    from fastgeoapi.provider.storage import RangeCache
 
     assert RangeCache.build_key("src", "ver", 127, 42) == "src/ver/127-42"
 
 
 def test_digests_are_short_and_path_safe():
-    from app.provider.storage.cache import digest
+    from fastgeoapi.provider.storage.cache import digest
 
     value = digest('s3://bucket/a key/"etag"')
     assert len(value) == 32
@@ -65,8 +65,8 @@ def test_digests_are_short_and_path_safe():
 
 def _entry(index: int) -> str:
     """The key of an entry as the cache writes it; three-digit offsets sort like numbers."""
-    from app.provider.storage import RangeCache
-    from app.provider.storage.cache import digest
+    from fastgeoapi.provider.storage import RangeCache
+    from fastgeoapi.provider.storage.cache import digest
 
     return RangeCache.build_key(digest("s"), digest("v"), 100 + index, 10)
 
@@ -189,7 +189,7 @@ def test_warnings_about_the_same_failure_come_once_a_minute(warnings):
 
 
 def test_a_local_cache_directory_is_created_private_at_its_first_use(tmp_path):
-    from app.provider.storage import RangeCache
+    from fastgeoapi.provider.storage import RangeCache
 
     location = tmp_path / "cache" / "ranges"
     cache = RangeCache.at(str(location), max_bytes=1 << 20)
@@ -201,7 +201,7 @@ def test_a_local_cache_directory_is_created_private_at_its_first_use(tmp_path):
 
 
 def test_an_existing_cache_directory_is_made_private_at_its_first_use(tmp_path):
-    from app.provider.storage import RangeCache
+    from fastgeoapi.provider.storage import RangeCache
 
     location = tmp_path / "ranges"
     location.mkdir(mode=0o755)
@@ -215,7 +215,7 @@ def test_an_existing_cache_directory_is_made_private_at_its_first_use(tmp_path):
 
 def test_concurrent_writes_of_one_entry_never_show_a_partial_entry(tmp_path):
     """Two workers may write the same entry: a reader sees one whole write or the other."""
-    from app.provider.storage import load_store
+    from fastgeoapi.provider.storage import load_store
 
     store = load_store(str(tmp_path))
     size = 1 << 20

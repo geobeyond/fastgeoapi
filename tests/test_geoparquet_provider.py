@@ -12,12 +12,12 @@ import pytest
 from loguru import logger
 from pygeoapi.provider.base import BaseProvider, ProviderItemNotFoundError
 
-from app.interfaces import AsyncFeatureProvider
-from app.provider import geoparquet as geoparquet_module
-from app.provider import id_index as id_index_module
-from app.provider.base import AsyncProviderMixin, async_view
-from app.provider.duckdb_ import connect
-from app.provider.geoparquet import GeoParquetProvider
+from fastgeoapi.interfaces import AsyncFeatureProvider
+from fastgeoapi.provider import geoparquet as geoparquet_module
+from fastgeoapi.provider import id_index as id_index_module
+from fastgeoapi.provider.base import AsyncProviderMixin, async_view
+from fastgeoapi.provider.duckdb_ import connect
+from fastgeoapi.provider.geoparquet import GeoParquetProvider
 
 
 @pytest.fixture(scope="module")
@@ -43,7 +43,7 @@ def dataset(tmp_path_factory) -> str:
 def provider(dataset) -> GeoParquetProvider:
     return GeoParquetProvider(
         {
-            "name": "app.provider.geoparquet.GeoParquetProvider",
+            "name": "fastgeoapi.provider.geoparquet.GeoParquetProvider",
             "type": "feature",
             "data": dataset,
             "id_field": "id",
@@ -72,7 +72,7 @@ def test_missing_id_field_is_rejected(dataset):
     with pytest.raises(ProviderQueryError):
         GeoParquetProvider(
             {
-                "name": "app.provider.geoparquet.GeoParquetProvider",
+                "name": "fastgeoapi.provider.geoparquet.GeoParquetProvider",
                 "type": "feature",
                 "data": dataset,
             }
@@ -85,7 +85,7 @@ def test_unknown_geometry_column_is_rejected(dataset):
     with pytest.raises(ProviderQueryError, match="nope"):
         GeoParquetProvider(
             {
-                "name": "app.provider.geoparquet.GeoParquetProvider",
+                "name": "fastgeoapi.provider.geoparquet.GeoParquetProvider",
                 "type": "feature",
                 "data": dataset,
                 "id_field": "id",
@@ -213,7 +213,7 @@ def test_datetime_without_time_field_is_refused(dataset):
 
     without_time = GeoParquetProvider(
         {
-            "name": "app.provider.geoparquet.GeoParquetProvider",
+            "name": "fastgeoapi.provider.geoparquet.GeoParquetProvider",
             "type": "feature",
             "data": dataset,
             "id_field": "id",
@@ -337,7 +337,7 @@ def test_get_finds_a_text_identifier(tmp_path):
     )
     roads = GeoParquetProvider(
         {
-            "name": "app.provider.geoparquet.GeoParquetProvider",
+            "name": "fastgeoapi.provider.geoparquet.GeoParquetProvider",
             "type": "feature",
             "data": f"{tmp_path}/roads.parquet",
             "id_field": "id",
@@ -371,7 +371,7 @@ def test_concurrent_queries_are_correct(tmp_path_factory):
     )
     provider = GeoParquetProvider(
         {
-            "name": "app.provider.geoparquet.GeoParquetProvider",
+            "name": "fastgeoapi.provider.geoparquet.GeoParquetProvider",
             "type": "feature",
             "data": f"{root}/big.parquet",
             "id_field": "id",
@@ -429,7 +429,7 @@ def covered_dataset(tmp_path_factory) -> str:
 def covered_provider(covered_dataset) -> GeoParquetProvider:
     return GeoParquetProvider(
         {
-            "name": "app.provider.geoparquet.GeoParquetProvider",
+            "name": "fastgeoapi.provider.geoparquet.GeoParquetProvider",
             "type": "feature",
             "data": covered_dataset,
             "id_field": "id",
@@ -491,7 +491,7 @@ def test_count_can_be_disabled(covered_dataset):
     """``count: false`` skips the count: on a remote dataset it cost 15s."""
     provider = GeoParquetProvider(
         {
-            "name": "app.provider.geoparquet.GeoParquetProvider",
+            "name": "fastgeoapi.provider.geoparquet.GeoParquetProvider",
             "type": "feature",
             "data": covered_dataset,
             "id_field": "id",
@@ -518,7 +518,7 @@ def test_engine_options_reach_the_session(dataset):
     """
     provider = GeoParquetProvider(
         {
-            "name": "app.provider.geoparquet.GeoParquetProvider",
+            "name": "fastgeoapi.provider.geoparquet.GeoParquetProvider",
             "type": "feature",
             "data": dataset,
             "id_field": "id",
@@ -547,7 +547,7 @@ def test_the_committed_fixture_is_shaped_like_a_third_party_file():
     silently becomes DuckDB's own type, the WKB branch stops being
     covered, and nothing else would notice.
     """
-    from app.provider.duckdb_ import connect
+    from fastgeoapi.provider.duckdb_ import connect
 
     described = (
         connect(FIXTURE).execute(f"DESCRIBE SELECT * FROM read_parquet('{FIXTURE}')").fetchall()
@@ -678,7 +678,7 @@ def test_the_provider_module_imports_without_duckdb():
     import subprocess  # ruff: ignore[suspicious-subprocess-import]
     import sys
 
-    code = "import sys; sys.modules['duckdb'] = None; import app.provider.geoparquet"
+    code = "import sys; sys.modules['duckdb'] = None; import fastgeoapi.provider.geoparquet"
     result = subprocess.run(  # ruff: ignore[subprocess-without-shell-equals-true]
         [sys.executable, "-c", code], capture_output=True, text=True, check=False
     )  # nosec B603
@@ -699,7 +699,7 @@ def _two_schemas(root) -> str:
 @pytest.mark.parametrize(("union_by_name", "has_extra"), [(None, True), (False, False)])
 def test_union_by_name_decides_where_the_schema_comes_from(tmp_path, union_by_name, has_extra):
     definition = {
-        "name": "app.provider.geoparquet.GeoParquetProvider",
+        "name": "fastgeoapi.provider.geoparquet.GeoParquetProvider",
         "type": "feature",
         "data": _two_schemas(tmp_path),
         "id_field": "id",
@@ -737,7 +737,7 @@ def indexed(tmp_path):
 def _indexed_provider(root, **extra) -> GeoParquetProvider:
     return GeoParquetProvider(
         {
-            "name": "app.provider.geoparquet.GeoParquetProvider",
+            "name": "fastgeoapi.provider.geoparquet.GeoParquetProvider",
             "type": "feature",
             "data": f"{root}/*.parquet",
             "id_field": "id",
@@ -1143,7 +1143,7 @@ def covered_points(tmp_path):
     )
     return GeoParquetProvider(
         {
-            "name": "app.provider.geoparquet.GeoParquetProvider",
+            "name": "fastgeoapi.provider.geoparquet.GeoParquetProvider",
             "type": "feature",
             "data": f"{tmp_path}/*.parquet",
             "id_field": "id",
@@ -1205,7 +1205,7 @@ def test_a_float32_index_bbox_still_finds_a_double_covering(tmp_path):
     id_index = _write_id_index(tmp_path, [("1", "p1.parquet", (0.7, 0.7))], bbox_type="FLOAT")
     provider = GeoParquetProvider(
         {
-            "name": "app.provider.geoparquet.GeoParquetProvider",
+            "name": "fastgeoapi.provider.geoparquet.GeoParquetProvider",
             "type": "feature",
             "data": f"{tmp_path}/*.parquet",
             "id_field": "id",

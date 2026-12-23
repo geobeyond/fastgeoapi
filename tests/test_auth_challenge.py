@@ -18,10 +18,10 @@ from starlette.responses import JSONResponse
 from starlette.routing import Route
 from starlette.testclient import TestClient
 
-from app.auth.auth_interface import AuthInterface
-from app.auth.exceptions import Oauth2Error
-from app.auth.oauth2 import Oauth2Provider
-from app.middleware.oauth2 import Oauth2Middleware
+from fastgeoapi.auth.auth_interface import AuthInterface
+from fastgeoapi.auth.exceptions import Oauth2Error
+from fastgeoapi.auth.oauth2 import Oauth2Provider
+from fastgeoapi.middleware.oauth2 import Oauth2Middleware
 
 AUDIENCE = "https://example.org/geoapi/"
 
@@ -81,7 +81,7 @@ def test_the_challenge_names_the_audience_a_token_needs(client, monkeypatch):
     absence is the single most common reason a perfectly valid token is
     refused.
     """
-    import app.middleware.oauth2 as middleware
+    import fastgeoapi.middleware.oauth2 as middleware
 
     monkeypatch.setattr(middleware.cfg, "OAUTH2_EXPECTED_AUDIENCE", AUDIENCE, raising=False)
 

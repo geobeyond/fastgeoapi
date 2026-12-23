@@ -63,12 +63,12 @@ Changelog = "https://github.com/geobeyond/fastgeoapi/releases"
 allow-direct-references = true
 
 [project.scripts]
-fastgeoapi = "app.cli:app"
+fastgeoapi = "fastgeoapi.cli:app"
 
 # The editor's save rule, for `portolan fastgeoapi ingest`: the plugin finds
 # it here without importing fastgeoapi.
 [project.entry-points."fastgeoapi_portolan.validators"]
-fastgeoapi = "app.editor.inspect:validation_problems"
+fastgeoapi = "fastgeoapi.editor.inspect:validation_problems"
 
 [project.optional-dependencies]
 geoparquet = [
@@ -160,25 +160,25 @@ mlnative = [
 ]
 
 [tool.fastapi]
-entrypoint = "app.main:app"
+entrypoint = "fastgeoapi.main:app"
 
 [tool.hatch.build.targets.sdist]
 include = [
-    "app",
-    "app/**/*.py",
+    "fastgeoapi",
+    "fastgeoapi/**/*.py",
 ]
 # The editor's page: compiled from frontend/ by CI, and git-ignored on
 # purpose — the sources are versioned, the artefact is not. `include`
 # alone does not reach it, because hatchling honours .gitignore;
 # `artifacts` exists for exactly this and is the only thing that does.
-artifacts = ["app/editor/static/**"]
+artifacts = ["fastgeoapi/editor/static/**"]
 
 [tool.hatch.build.targets.wheel]
 include = [
-    "app",
-    "app/**/*.py",
+    "fastgeoapi",
+    "fastgeoapi/**/*.py",
 ]
-artifacts = ["app/editor/static/**"]
+artifacts = ["fastgeoapi/editor/static/**"]
 
 [build-system]
 requires = ["hatchling"]
@@ -205,11 +205,11 @@ python-version = "3.12"
 # as plain literals and URL fields as strings, which pydantic coerces at
 # runtime but a static checker reads as mismatches. Excluding a generated
 # artefact is not the same as silencing a rule on hand-written code — the
-# facade in front of it (`app/pygeoapi/config_models/__init__.py`) is
+# facade in front of it (`fastgeoapi/pygeoapi/config_models/__init__.py`) is
 # checked, and tests pin that the models accept the configurations we
 # actually ship.
 exclude = [
-    "app/pygeoapi/config_models/_generated.py",
+    "fastgeoapi/pygeoapi/config_models/_generated.py",
     # The document types of the Portolan reader, generated from the STAC
     # schemas: their `allOf` compositions redeclare fields, which is valid at
     # runtime and refused by a static checker. `catalog/types.py` and
@@ -238,7 +238,7 @@ extend-exclude = [
     # Machine-generated from pygeoapi's schema. Same reasoning as the ty
     # exclusion: restyling a generated artefact would break the check
     # that regenerating reproduces the committed file.
-    "app/pygeoapi/config_models/_generated.py",
+    "fastgeoapi/pygeoapi/config_models/_generated.py",
 ]
 
 [tool.ruff.lint]
@@ -280,12 +280,12 @@ convention = "numpy"
 # `hardcoded-sql-expression`: the GeoParquet tests build fixture datasets
 # and probe queries with f-string SQL over literals and tmp paths — no
 # request input is involved, and the provider's own SQL is reviewed at
-# the source (see app/provider/geoparquet.py).
+# the source (see fastgeoapi/provider/geoparquet.py).
 "tests/*" = ["assert", "hardcoded-bind-all-interfaces", "hardcoded-password-string", "hardcoded-password-func-arg", "hardcoded-temp-file", "hardcoded-sql-expression", "invalid-function-name", "D", "line-too-long"]
-"app/pygeoapi/*" = ["D", "DOC"]  # Temporarily ignored, tracked in #315
+"fastgeoapi/pygeoapi/*" = ["D", "DOC"]  # Temporarily ignored, tracked in #315
 # Mirrors upstream pygeoapi/api/__init__.py, where validate_datetime lives:
 # the patch must sit in the same-named module, which upstream made a package init.
-"app/pygeoapi/api/__init__.py" = ["non-empty-init-module"]
+"fastgeoapi/pygeoapi/api/__init__.py" = ["non-empty-init-module"]
 "packages/fastgeoapi-html/fastgeoapi_html/__init__.py" = ["non-empty-init-module"]  # the package is its paths
 "noxfile.py" = ["suspicious-subprocess-import", "subprocess-without-shell-equals-true", "start-process-with-partial-path"]  # subprocess calls to git are safe
 

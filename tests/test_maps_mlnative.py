@@ -13,13 +13,13 @@ DAY = {"version": 8, "sources": {}, "layers": [{"id": "d", "type": "background"}
 
 
 def _request(bbox=SQUARE, width=64, height=64, style=DAY):
-    from app.maps.contract import MapRequest
+    from fastgeoapi.maps.contract import MapRequest
 
     return MapRequest(bbox=bbox, width=width, height=height, style=style)
 
 
 def test_without_mlnative_the_renderer_says_what_to_install(monkeypatch):
-    from app.maps.mlnative import create_renderer
+    from fastgeoapi.maps.mlnative import create_renderer
 
     monkeypatch.setitem(sys.modules, "mlnative", None)
     with pytest.raises(ImportError, match="maps dependency group"):
@@ -27,7 +27,7 @@ def test_without_mlnative_the_renderer_says_what_to_install(monkeypatch):
 
 
 def test_an_mlnative_without_its_binary_is_reported_as_missing(monkeypatch):
-    from app.maps.mlnative import create_renderer
+    from fastgeoapi.maps.mlnative import create_renderer
 
     def no_binary():
         raise RuntimeError("Native renderer binary not found")
@@ -39,8 +39,8 @@ def test_an_mlnative_without_its_binary_is_reported_as_missing(monkeypatch):
 
 @pytest.mark.asyncio
 async def test_the_renderer_builds_its_process_with_mlnative(monkeypatch):
-    from app.maps.mlnative import create_renderer
-    from app.maps.renderer import ProcessRenderer
+    from fastgeoapi.maps.mlnative import create_renderer
+    from fastgeoapi.maps.renderer import ProcessRenderer
 
     made = []
 
@@ -63,7 +63,7 @@ async def test_the_renderer_builds_its_process_with_mlnative(monkeypatch):
 
 @pytest.mark.asyncio
 async def test_the_process_waits_a_little_longer_than_the_provider(monkeypatch):
-    from app.maps.mlnative import create_renderer
+    from fastgeoapi.maps.mlnative import create_renderer
 
     made = []
 
@@ -84,7 +84,7 @@ async def test_the_process_waits_a_little_longer_than_the_provider(monkeypatch):
 
 
 def test_the_mlnative_loggers_cut_query_strings(monkeypatch):
-    from app.maps.mlnative import create_renderer
+    from fastgeoapi.maps.mlnative import create_renderer
 
     fake = SimpleNamespace(get_binary_path=lambda: "/bin/true", AsyncRenderer=FakeProcess)
     monkeypatch.setitem(sys.modules, "mlnative", fake)

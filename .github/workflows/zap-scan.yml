@@ -57,7 +57,7 @@ jobs:
           OPA_ENABLED=$OPA_ENABLED
           API_KEY_ENABLED=$API_KEY_ENABLED
           JWKS_ENABLED=$JWKS_ENABLED
-          uv run uvicorn app.main:app --host 0.0.0.0 --port 5002 --reload --loop asyncio &
+          uv run uvicorn fastgeoapi.main:app --host 0.0.0.0 --port 5002 --reload --loop asyncio &
 
       - name: Wait for server to be ready
         run: |

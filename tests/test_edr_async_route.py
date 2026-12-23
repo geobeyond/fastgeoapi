@@ -5,11 +5,11 @@ import logging
 import pytest
 from starlette.testclient import TestClient
 
-from app.config.app import ProdConfig
-from app.interfaces.providers import EdrLimits
-from app.pygeoapi.api_async.caching import HttpCache
-from app.pygeoapi.edr_limits import clamp_edr_limit
-from app.pygeoapi.factory import build_openapi, build_pygeoapi_subapp
+from fastgeoapi.config.app import ProdConfig
+from fastgeoapi.interfaces.providers import EdrLimits
+from fastgeoapi.pygeoapi.api_async.caching import HttpCache
+from fastgeoapi.pygeoapi.edr_limits import clamp_edr_limit
+from fastgeoapi.pygeoapi.factory import build_openapi, build_pygeoapi_subapp
 from tests.edr_fixtures import CRS84, FakeEdrProvider, edr_provider
 from tests.test_tiles_async_route import _collection, _config
 

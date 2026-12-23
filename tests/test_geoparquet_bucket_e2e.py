@@ -40,11 +40,11 @@ def bucket(s3_endpoint):
 
 
 def _provider(endpoint: str, data: str):
-    from app.provider.geoparquet import GeoParquetProvider
+    from fastgeoapi.provider.geoparquet import GeoParquetProvider
 
     return GeoParquetProvider(
         {
-            "name": "app.provider.geoparquet.GeoParquetProvider",
+            "name": "fastgeoapi.provider.geoparquet.GeoParquetProvider",
             "type": "feature",
             "data": data,
             "id_field": "id",

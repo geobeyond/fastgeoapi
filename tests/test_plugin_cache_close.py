@@ -12,7 +12,7 @@ class _Holder:
 
 
 def test_invalidation_closes_a_shared_instance():
-    import app.pygeoapi.plugin as plugin
+    import fastgeoapi.pygeoapi.plugin as plugin
 
     holder = _Holder({})
     with plugin._shared_lock:
@@ -25,7 +25,7 @@ def test_invalidation_closes_a_shared_instance():
 
 
 def test_a_failing_close_does_not_stop_the_invalidation():
-    import app.pygeoapi.plugin as plugin
+    import fastgeoapi.pygeoapi.plugin as plugin
 
     class _Broken(_Holder):
         def close(self):

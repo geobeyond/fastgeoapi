@@ -17,7 +17,7 @@ shape of a provider and the mixins.
 ## What the provider gives
 
 The contract is the Protocol `AsyncMapProvider` in
-`app/interfaces/providers.py`. A provider class that sets
+`fastgeoapi/interfaces/providers.py`. A provider class that sets
 `native_async = True` must define all of its members. When one is missing,
 the configuration is refused at startup and at every reload, with an error
 that names the class and the member. A reload keeps the old configuration in
@@ -26,7 +26,7 @@ service.
 ```python
 from pygeoapi.provider.base import BaseProvider
 
-from app.interfaces.providers import (
+from fastgeoapi.interfaces.providers import (
     MapCapabilities,
     MapFormat,
     MapLimits,
@@ -34,7 +34,7 @@ from app.interfaces.providers import (
     NotRenderedMap,
     RenderedMap,
 )
-from app.provider.base import AsyncProviderMixin, StorageBackedMixin
+from fastgeoapi.provider.base import AsyncProviderMixin, StorageBackedMixin
 
 WEB_MERCATOR = "http://www.opengis.net/def/crs/EPSG/0/3857"
 
@@ -178,7 +178,7 @@ style named `night`, `max_size` 1024 and the HTTP cache on:
 def _my_provider(archive: Path, **options: Any) -> dict:
     return {
         "type": "map",
-        "name": "app.provider.my_maps.MyMapProvider",
+        "name": "fastgeoapi.provider.my_maps.MyMapProvider",
         "data": str(archive),
         "storage_crs": "http://www.opengis.net/def/crs/EPSG/0/3857",
         "options": options,

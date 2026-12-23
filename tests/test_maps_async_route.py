@@ -36,7 +36,7 @@ def _sync_provider() -> dict:
 
 @pytest.fixture(scope="module")
 def client(tmp_path_factory):
-    from app.pygeoapi.factory import build_openapi, build_pygeoapi_subapp
+    from fastgeoapi.pygeoapi.factory import build_openapi, build_pygeoapi_subapp
 
     folder = tmp_path_factory.mktemp("maps")
     archive = write_archive(
@@ -189,7 +189,7 @@ def test_the_route_refuses_before_the_provider(client):
 
 
 def test_without_storage_crs_the_map_is_drawn_in_the_first_crs(tmp_path):
-    from app.pygeoapi.factory import build_openapi, build_pygeoapi_subapp
+    from fastgeoapi.pygeoapi.factory import build_openapi, build_pygeoapi_subapp
 
     archive = write_archive(tmp_path / "roads.pmtiles", {(0, 0, 0): TILE_BYTES(0, 0, 0)})
     definition = map_provider(archive)
@@ -204,8 +204,8 @@ def test_without_storage_crs_the_map_is_drawn_in_the_first_crs(tmp_path):
 
 
 def test_the_route_applies_the_server_limits(tmp_path):
-    from app.config.app import ProdConfig
-    from app.pygeoapi.factory import build_openapi, build_pygeoapi_subapp
+    from fastgeoapi.config.app import ProdConfig
+    from fastgeoapi.pygeoapi.factory import build_openapi, build_pygeoapi_subapp
 
     archive = write_archive(tmp_path / "roads.pmtiles", {(0, 0, 0): TILE_BYTES(0, 0, 0)})
     config = _config({"roads": _collection("Roads", [map_provider(archive)])})
@@ -223,7 +223,7 @@ def test_the_route_applies_the_server_limits(tmp_path):
 
 def _gated_app(tmp_path, http_cache=None, **options):
     """A sub-app over one map collection whose fake renderer waits for its gate."""
-    from app.pygeoapi.factory import build_openapi, build_pygeoapi_subapp
+    from fastgeoapi.pygeoapi.factory import build_openapi, build_pygeoapi_subapp
 
     archive = write_archive(
         tmp_path / "gated.pmtiles",
@@ -313,7 +313,7 @@ async def test_a_map_whose_client_left_gives_its_place_in_the_queue_back(tmp_pat
 async def test_a_full_queue_answers_503_with_retry_after_and_no_cache_headers(tmp_path):
     import pygeoapi.plugin
 
-    from app.pygeoapi.api_async.caching import HttpCache
+    from fastgeoapi.pygeoapi.api_async.caching import HttpCache
 
     policy = HttpCache(max_age=300, protected=False, code="test")
     app, definition = _gated_app(tmp_path, http_cache=policy, queue=1, timeout=5)
@@ -382,7 +382,7 @@ def _behind_opa_and_the_proxy(app):
     then the proxy's BaseHTTPMiddleware, then the sub-app."""
     from fastapi_opa.opa.opa_middleware import OwnReceive
 
-    from app.middleware.proxy import ForwardedLinksMiddleware
+    from fastgeoapi.middleware.proxy import ForwardedLinksMiddleware
 
     proxied = ForwardedLinksMiddleware(app)
 
@@ -412,7 +412,7 @@ def test_the_native_provider_blocks_nothing_on_the_loop(client):
 
 
 def test_a_map_of_a_collection_with_time_has_content_datetime(tmp_path):
-    from app.pygeoapi.factory import build_openapi, build_pygeoapi_subapp
+    from fastgeoapi.pygeoapi.factory import build_openapi, build_pygeoapi_subapp
 
     archive = write_archive(tmp_path / "roads.pmtiles", {(0, 0, 0): TILE_BYTES(0, 0, 0)})
     collection = _collection("Roads", [map_provider(archive)])
@@ -454,8 +454,8 @@ def _cached_client(tmp_path):
     """A client of one map collection with an HTTP cache, and the provider that serves it."""
     import pygeoapi.plugin
 
-    from app.pygeoapi.api_async.caching import HttpCache
-    from app.pygeoapi.factory import build_openapi, build_pygeoapi_subapp
+    from fastgeoapi.pygeoapi.api_async.caching import HttpCache
+    from fastgeoapi.pygeoapi.factory import build_openapi, build_pygeoapi_subapp
 
     archive = write_archive(
         tmp_path / "cached.pmtiles",
@@ -496,7 +496,7 @@ def test_a_drawn_map_asks_its_version_once(tmp_path):
 
 
 def test_the_etag_names_the_version_the_map_was_drawn_from(tmp_path):
-    from app.interfaces.providers import RenderedMap
+    from fastgeoapi.interfaces.providers import RenderedMap
 
     client, provider = _cached_client(tmp_path)
 
@@ -522,7 +522,7 @@ def test_the_etag_names_the_version_the_map_was_drawn_from(tmp_path):
 
 
 def test_a_map_drawn_from_an_unknown_version_has_no_cache_headers(tmp_path):
-    from app.interfaces.providers import RenderedMap
+    from fastgeoapi.interfaces.providers import RenderedMap
 
     client, provider = _cached_client(tmp_path)
 
@@ -539,7 +539,7 @@ def test_a_map_drawn_from_an_unknown_version_has_no_cache_headers(tmp_path):
 def test_a_map_not_drawn_answers_its_status_without_retry_after(tmp_path):
     from http import HTTPStatus
 
-    from app.interfaces.providers import NotRenderedMap
+    from fastgeoapi.interfaces.providers import NotRenderedMap
 
     client, provider = _cached_client(tmp_path)
 
@@ -558,7 +558,7 @@ def test_a_map_not_drawn_answers_its_status_without_retry_after(tmp_path):
 
 
 def _draw_with_extra_headers(extra_headers, version=None):
-    from app.interfaces.providers import RenderedMap
+    from fastgeoapi.interfaces.providers import RenderedMap
 
     async def draw(parameters):
         return RenderedMap(content=tiny_png(16, 16), version=version, extra_headers=extra_headers)
@@ -593,7 +593,7 @@ def test_the_route_keeps_its_own_headers_over_the_providers(tmp_path):
 
 
 def test_a_provider_cannot_make_an_unversioned_map_cacheable(tmp_path):
-    from app.pygeoapi.api_async import maps
+    from fastgeoapi.pygeoapi.api_async import maps
 
     client, provider = _cached_client(tmp_path)
     extra = {"Cache-Control": "max-age=3600", "ETag": '"mine"', "Vary": "Accept-Language"}
@@ -623,7 +623,7 @@ def test_a_vendor_parameter_reaches_the_provider_and_the_etag(tmp_path):
 
 
 def test_a_header_the_route_set_keeps_the_routes_value():
-    from app.pygeoapi.api_async import maps
+    from fastgeoapi.pygeoapi.api_async import maps
 
     headers = {"Content-Language": "en-US"}
 

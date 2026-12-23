@@ -13,8 +13,8 @@ import httpx2
 import pytest
 from fastmcp import FastMCP
 
-from app.mcp.route_maps import TILE_DATA_PATTERN, openapi_route_maps
-from app.pygeoapi.factory import build_openapi
+from fastgeoapi.mcp.route_maps import TILE_DATA_PATTERN, openapi_route_maps
+from fastgeoapi.pygeoapi.factory import build_openapi
 from tests.pmtiles_fixtures import TILE_BYTES, write_archive
 from tests.test_pmtiles_route import _provider
 from tests.test_tiles_async_route import _collection, _config

@@ -21,7 +21,7 @@ from tests.test_tiles_async_route import _collection, _config
 @pytest.fixture(scope="module")
 def served(tmp_path_factory):
     """The OpenAPI document and the pygeoapi sub-app of one tile collection."""
-    from app.pygeoapi.factory import build_openapi, build_pygeoapi_subapp
+    from fastgeoapi.pygeoapi.factory import build_openapi, build_pygeoapi_subapp
 
     archive = write_archive(
         tmp_path_factory.mktemp("tileset") / "places.pmtiles",
@@ -62,7 +62,7 @@ async def test_the_tileset_tool_answers_without_a_format(served):
     import httpx2
     from fastmcp import Client, FastMCP
 
-    from app.mcp.tools import refresh_tools
+    from fastgeoapi.mcp.tools import refresh_tools
 
     document, subapp = served
     async with httpx2.AsyncClient(

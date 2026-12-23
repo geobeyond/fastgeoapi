@@ -64,8 +64,8 @@ def build_example_document(config: Path = CONFIG, cache_dir: Path = CACHE_DIR) -
     """
     from pygeoapi.util import yaml_load
 
-    from app.pygeoapi.factory import build_openapi
-    from app.utils.openapi_resolver import resolve_external_refs
+    from fastgeoapi.pygeoapi.factory import build_openapi
+    from fastgeoapi.utils.openapi_resolver import resolve_external_refs
 
     with set_example_environment(), config.open() as handle:
         loaded = yaml_load(handle)

@@ -8,7 +8,7 @@ either inlined in the operation or left in ``components`` behind a local
 
 from openapi_pydantic.v3.v3_0 import OpenAPI
 
-from app.pygeoapi.openapi import type_execute_request_maps
+from fastgeoapi.pygeoapi.openapi import type_execute_request_maps
 
 EXECUTION = "/processes/hello-world/execution"
 A_MAP = {"additionalProperties": {"type": "string"}}

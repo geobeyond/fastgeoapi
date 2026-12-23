@@ -19,7 +19,7 @@ def _settings(**values):
 
 
 def _provider(data, **options):
-    from app.provider.base import AsyncProviderMixin, StorageBackedMixin
+    from fastgeoapi.provider.base import AsyncProviderMixin, StorageBackedMixin
 
     class _Root:
         def __init__(self, provider_def):
@@ -32,7 +32,7 @@ def _provider(data, **options):
 
 
 def test_unset_the_cache_lives_next_to_the_schema_cache(tmp_path):
-    from app.provider.storage.cache import build_range_cache
+    from fastgeoapi.provider.storage.cache import build_range_cache
 
     cache = build_range_cache(_settings(FASTGEOAPI_CACHE_DIR=str(tmp_path)))
     cache.put("s/v/0-1", b"x")
@@ -43,13 +43,13 @@ def test_unset_the_cache_lives_next_to_the_schema_cache(tmp_path):
 
 @pytest.mark.parametrize("value", ["off", "OFF", " Off "])
 def test_off_turns_the_cache_off(value):
-    from app.provider.storage.cache import build_range_cache
+    from fastgeoapi.provider.storage.cache import build_range_cache
 
     assert build_range_cache(_settings(FASTGEOAPI_RANGE_CACHE=value)) is None
 
 
 def test_a_directory_and_the_limits_come_from_the_settings(tmp_path):
-    from app.provider.storage.cache import build_range_cache
+    from fastgeoapi.provider.storage.cache import build_range_cache
 
     cache = build_range_cache(
         _settings(
@@ -65,7 +65,7 @@ def test_a_directory_and_the_limits_come_from_the_settings(tmp_path):
 
 
 def test_the_suite_runs_with_the_cache_off():
-    from app.provider.storage import cache as range_caches
+    from fastgeoapi.provider.storage import cache as range_caches
 
     range_caches.default_range_cache.cache_clear()
     assert range_caches.default_range_cache() is None
@@ -77,7 +77,7 @@ def test_local_data_is_never_read_through_the_cache(tmp_path):
 
 
 def test_range_cache_false_keeps_a_bucket_out_of_the_cache():
-    from app.provider.storage import cache as range_caches
+    from fastgeoapi.provider.storage import cache as range_caches
 
     with patch.object(
         range_caches, "default_range_cache", return_value=range_cache(memory_store())
@@ -86,8 +86,8 @@ def test_range_cache_false_keeps_a_bucket_out_of_the_cache():
 
 
 def test_a_bucket_reads_through_the_process_cache():
-    from app.provider.storage import CachedRanges
-    from app.provider.storage import cache as range_caches
+    from fastgeoapi.provider.storage import CachedRanges
+    from fastgeoapi.provider.storage import cache as range_caches
 
     cache = range_cache(memory_store())
     with patch.object(range_caches, "default_range_cache", return_value=cache):

@@ -8,8 +8,8 @@ from pmtiles.tile import Compression, TileType, deserialize_directory, deseriali
 from pygeoapi.provider.base import ProviderGenericError
 from starlette.testclient import TestClient
 
-from app.provider.pmtiles import PMTilesProvider
-from app.pygeoapi.factory import build_openapi, build_pygeoapi_subapp
+from fastgeoapi.provider.pmtiles import PMTilesProvider
+from fastgeoapi.pygeoapi.factory import build_openapi, build_pygeoapi_subapp
 from tests.pmtiles_fixtures import TILE_BYTES, raster_archive, raster_tile, write_archive
 from tests.test_tiles_async_route import _collection, _config
 
@@ -22,7 +22,7 @@ MVT = {"name": "pbf", "mimetype": "application/vnd.mapbox-vector-tile"}
 def _definition(path, format_=PNG, **options) -> dict:
     return {
         "type": "tile",
-        "name": "app.provider.pmtiles.PMTilesProvider",
+        "name": "fastgeoapi.provider.pmtiles.PMTilesProvider",
         "data": str(path),
         "options": {"zoom": {"min": 0, "max": 8}, "schemes": ["WebMercatorQuad"], **options},
         "format": format_,

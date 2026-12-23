@@ -9,12 +9,12 @@ import re
 import pytest
 from pygeoapi.provider.base import BaseProvider
 
-from app.interfaces.providers import EdrCapabilities, EdrFormat, EdrLimits, NoDataFound
-from app.pygeoapi.edr_contract import (
+from fastgeoapi.interfaces.providers import EdrCapabilities, EdrFormat, EdrLimits, NoDataFound
+from fastgeoapi.pygeoapi.edr_contract import (
     validate_edr_contract_or_problem,
     validate_edr_provider_or_problem,
 )
-from app.pygeoapi.factory import ConfigValidationError, normalize_config
+from fastgeoapi.pygeoapi.factory import ConfigValidationError, normalize_config
 from tests.test_tiles_async_route import _collection, _config
 
 CRS84 = "http://www.opengis.net/def/crs/OGC/1.3/CRS84"

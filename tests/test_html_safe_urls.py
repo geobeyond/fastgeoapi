@@ -1,6 +1,6 @@
 """A URL from the data is a link only when a browser would open it as a page.
 
-``app.*`` is imported at the top of this module.
+``fastgeoapi.*`` is imported at the top of this module.
 """
 
 import json
@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from app.html.pages import safe_url
+from fastgeoapi.html.pages import safe_url
 from tests.html_fixtures import config, fake_build, native_client
 
 TEMPLATES = Path("packages/fastgeoapi-html/fastgeoapi_html/templates")

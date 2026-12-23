@@ -15,7 +15,7 @@ NIGHT = {"version": 8, "sources": {}, "layers": [{"id": "n", "type": "background
 
 
 def _renderer(processes, **kwargs):
-    from app.maps.renderer import ProcessRenderer
+    from fastgeoapi.maps.renderer import ProcessRenderer
 
     def factory(width, height, style):
         process = FakeProcess(width, height, style)
@@ -27,7 +27,7 @@ def _renderer(processes, **kwargs):
 
 
 def _request(bbox=SQUARE, width=64, height=64, style=DAY):
-    from app.maps.contract import MapRequest
+    from fastgeoapi.maps.contract import MapRequest
 
     return MapRequest(bbox=bbox, width=width, height=height, style=style)
 
@@ -37,7 +37,7 @@ def _renders(process):
 
 
 def test_the_process_renderer_meets_the_renderer_contract():
-    from app.maps.contract import MapRenderer
+    from fastgeoapi.maps.contract import MapRenderer
 
     assert isinstance(_renderer([]), MapRenderer)
 
@@ -108,7 +108,7 @@ async def test_without_a_memory_reading_the_process_is_kept():
 
 @pytest.mark.asyncio
 async def test_a_failure_replaces_the_process_and_keeps_the_url_out_of_the_error():
-    from app.maps.contract import RenderError
+    from fastgeoapi.maps.contract import RenderError
 
     processes = []
     renderer = _renderer(processes)
@@ -128,7 +128,7 @@ async def test_a_failure_replaces_the_process_and_keeps_the_url_out_of_the_error
 
 @pytest.mark.asyncio
 async def test_a_process_that_fails_a_map_is_replaced_at_the_next():
-    from app.maps.contract import RenderError
+    from fastgeoapi.maps.contract import RenderError
 
     processes = []
     renderer = _renderer(processes)
@@ -167,14 +167,14 @@ async def test_aclose_stops_the_process():
 
 
 def test_redact_cuts_query_strings():
-    from app.maps.renderer import redact
+    from fastgeoapi.maps.renderer import redact
 
     text = "GET https://b.example/a.pmtiles?X-Amz-Signature=SECRET&x=1 failed"
     assert redact(text) == "GET https://b.example/a.pmtiles?<redacted> failed"
 
 
 def test_redact_cuts_the_path_of_a_loopback_url():
-    from app.maps.renderer import redact
+    from fastgeoapi.maps.renderer import redact
 
     text = "GET http://127.0.0.1:53211/TOKEN/source/version failed"
     assert redact(text) == "GET http://127.0.0.1:53211/<redacted> failed"
@@ -184,7 +184,7 @@ def test_redact_cuts_the_path_of_a_loopback_url():
 async def test_a_failure_keeps_the_token_of_a_loopback_url_out_of_the_log():
     from loguru import logger
 
-    from app.maps.contract import RenderError
+    from fastgeoapi.maps.contract import RenderError
 
     token = "Zm9vYmFy_-" * 4
     messages: list[str] = []

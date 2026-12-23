@@ -33,7 +33,7 @@ from fastgeoapi_portolan.handlers import (
 )
 from fastgeoapi_portolan.reader import Collection, read_items
 
-PROVIDER = "app.provider.geoparquet.GeoParquetProvider"
+PROVIDER = "fastgeoapi.provider.geoparquet.GeoParquetProvider"
 PARQUET = "application/vnd.apache.parquet"
 ID_NAMES = ("id", "fid", "objectid", "gid")
 GEOMETRY_NAMES = ("geometry", "geom", "wkb_geometry")

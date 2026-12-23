@@ -30,7 +30,7 @@ def served(tmp_path_factory) -> tuple[dict, dict]:
     """The document a client reads, and the classes the server claims."""
     from starlette.testclient import TestClient
 
-    from app.pygeoapi.factory import build_openapi, build_pygeoapi_subapp
+    from fastgeoapi.pygeoapi.factory import build_openapi, build_pygeoapi_subapp
 
     workdir = tmp_path_factory.mktemp("conformance")
     archive = write_archive(

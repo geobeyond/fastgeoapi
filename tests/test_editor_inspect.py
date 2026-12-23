@@ -20,7 +20,12 @@ from pathlib import Path
 import pytest
 import yaml
 
-from app.editor.inspect import dry_run, validate_effective, validate_source, validation_problems
+from fastgeoapi.editor.inspect import (
+    dry_run,
+    validate_effective,
+    validate_source,
+    validation_problems,
+)
 
 SOURCE = Path("pygeoapi-config.yml").read_text()
 TEST_SOURCE = Path("tests/data/pygeoapi-config.yml").read_text()

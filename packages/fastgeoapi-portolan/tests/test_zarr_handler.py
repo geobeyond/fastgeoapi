@@ -64,7 +64,7 @@ async def test_a_zarr_asset_becomes_a_native_edr_provider():
 
     assert isinstance(provided, ProviderMatch)
     assert provided.provider["type"] == "edr"
-    assert provided.provider["name"] == PROVIDER == "app.provider.geozarr.GeoZarrEdrProvider"
+    assert provided.provider["name"] == PROVIDER == "fastgeoapi.provider.geozarr.GeoZarrEdrProvider"
     assert provided.provider["data"] == HREF
     assert provided.provider["options"]["parameters"]["t2m"] == {
         "label": "2 metre temperature",

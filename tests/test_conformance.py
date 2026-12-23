@@ -13,7 +13,7 @@ from typing import Any
 import pytest
 from httpx import ASGITransport, AsyncClient
 
-from app.pygeoapi.api.conformance import (
+from fastgeoapi.pygeoapi.api.conformance import (
     ConformanceResponse,
     build_conformance_list,
 )
@@ -427,7 +427,7 @@ class TestBuildConformanceList:
 
     @staticmethod
     def _tiles(mimetype: str | None) -> dict:
-        provider = {"type": "tile", "name": "app.provider.pmtiles.PMTilesProvider"}
+        provider = {"type": "tile", "name": "fastgeoapi.provider.pmtiles.PMTilesProvider"}
         if mimetype is not None:
             provider["format"] = {"name": mimetype.split("/")[-1], "mimetype": mimetype}
         return {"type": "collection", "providers": [provider]}

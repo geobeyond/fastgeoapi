@@ -14,7 +14,7 @@ import httpx
 import httpx2
 import pytest
 
-from app.interfaces.http_client import AsyncHTTPClient
+from fastgeoapi.interfaces.http_client import AsyncHTTPClient
 
 
 class TestAsyncHTTPClientProtocol:
@@ -148,15 +148,15 @@ class TestMCPServerClientLifecycle:
 
         with mock.patch.dict(os.environ, mock_env_vars, clear=False):
             # Clean app modules
-            modules_to_remove = [key for key in sys.modules.keys() if key.startswith("app.")]
+            modules_to_remove = [key for key in sys.modules.keys() if key.startswith("fastgeoapi.")]
             for module in modules_to_remove:
                 del sys.modules[module]
 
-            from app.config.app import FactoryConfig
+            from fastgeoapi.config.app import FactoryConfig
 
             FactoryConfig.get_config.cache_clear()
 
-            from app.main import create_mcp_server
+            from fastgeoapi.main import create_mcp_server
 
             result = create_mcp_server()
 
@@ -185,15 +185,15 @@ class TestMCPServerClientLifecycle:
         from unittest import mock
 
         with mock.patch.dict(os.environ, mock_env_vars, clear=False):
-            modules_to_remove = [key for key in sys.modules.keys() if key.startswith("app.")]
+            modules_to_remove = [key for key in sys.modules.keys() if key.startswith("fastgeoapi.")]
             for module in modules_to_remove:
                 del sys.modules[module]
 
-            from app.config.app import FactoryConfig
+            from fastgeoapi.config.app import FactoryConfig
 
             FactoryConfig.get_config.cache_clear()
 
-            from app.main import create_mcp_server
+            from fastgeoapi.main import create_mcp_server
 
             with warnings.catch_warnings(record=True) as caught:
                 warnings.simplefilter("always")
@@ -209,15 +209,15 @@ class TestMCPServerClientLifecycle:
         from unittest import mock
 
         with mock.patch.dict(os.environ, mock_env_vars, clear=False):
-            modules_to_remove = [key for key in sys.modules.keys() if key.startswith("app.")]
+            modules_to_remove = [key for key in sys.modules.keys() if key.startswith("fastgeoapi.")]
             for module in modules_to_remove:
                 del sys.modules[module]
 
-            from app.config.app import FactoryConfig
+            from fastgeoapi.config.app import FactoryConfig
 
             FactoryConfig.get_config.cache_clear()
 
-            from app.main import create_mcp_server
+            from fastgeoapi.main import create_mcp_server
 
             # Create a custom client to inject
             custom_client = httpx2.AsyncClient(
@@ -242,15 +242,15 @@ class TestMCPServerClientLifecycle:
         from unittest import mock
 
         with mock.patch.dict(os.environ, mock_env_vars, clear=False):
-            modules_to_remove = [key for key in sys.modules.keys() if key.startswith("app.")]
+            modules_to_remove = [key for key in sys.modules.keys() if key.startswith("fastgeoapi.")]
             for module in modules_to_remove:
                 del sys.modules[module]
 
-            from app.config.app import FactoryConfig
+            from fastgeoapi.config.app import FactoryConfig
 
             FactoryConfig.get_config.cache_clear()
 
-            from app.main import create_mcp_server
+            from fastgeoapi.main import create_mcp_server
 
             _, _, _, api_client = create_mcp_server()
 
@@ -269,15 +269,15 @@ class TestMCPServerClientLifecycle:
         from unittest import mock
 
         with mock.patch.dict(os.environ, mock_env_vars, clear=False):
-            modules_to_remove = [key for key in sys.modules.keys() if key.startswith("app.")]
+            modules_to_remove = [key for key in sys.modules.keys() if key.startswith("fastgeoapi.")]
             for module in modules_to_remove:
                 del sys.modules[module]
 
-            from app.config.app import FactoryConfig
+            from fastgeoapi.config.app import FactoryConfig
 
             FactoryConfig.get_config.cache_clear()
 
-            from app.main import create_mcp_server
+            from fastgeoapi.main import create_mcp_server
 
             # Create and inject a client
             injected_client = httpx2.AsyncClient(
@@ -326,15 +326,15 @@ class TestAppLifespanClientCleanup:
         from unittest import mock
 
         with mock.patch.dict(os.environ, mock_env_vars_with_mcp, clear=False):
-            modules_to_remove = [key for key in sys.modules.keys() if key.startswith("app.")]
+            modules_to_remove = [key for key in sys.modules.keys() if key.startswith("fastgeoapi.")]
             for module in modules_to_remove:
                 del sys.modules[module]
 
-            from app.config.app import FactoryConfig
+            from fastgeoapi.config.app import FactoryConfig
 
             FactoryConfig.get_config.cache_clear()
 
-            from app.main import create_mcp_server
+            from fastgeoapi.main import create_mcp_server
 
             # Create MCP server and get the client
             _, _, _, api_client = create_mcp_server()
@@ -376,15 +376,15 @@ class TestAppLifespanClientCleanup:
         from unittest import mock
 
         with mock.patch.dict(os.environ, mock_env_vars_with_mcp, clear=False):
-            modules_to_remove = [key for key in sys.modules.keys() if key.startswith("app.")]
+            modules_to_remove = [key for key in sys.modules.keys() if key.startswith("fastgeoapi.")]
             for module in modules_to_remove:
                 del sys.modules[module]
 
-            from app.config.app import FactoryConfig
+            from fastgeoapi.config.app import FactoryConfig
 
             FactoryConfig.get_config.cache_clear()
 
-            from app.main import create_mcp_server
+            from fastgeoapi.main import create_mcp_server
 
             _, _, _, api_client = create_mcp_server()
 

@@ -140,7 +140,7 @@ export FASTGEOAPI_CONTEXT='/geoapi'
 Start fastgeoapi in development mode:
 
 ```shell
-uv run fastapi run app/main.py --app app --host 0.0.0.0 --port 5000 --reload
+uv run fastapi run fastgeoapi/main.py --app app --host 0.0.0.0 --port 5000 --reload
 ```
 
 #### Application workflow
@@ -178,7 +178,7 @@ fastgeoapi run --host 0.0.0.0 --port 5000 --reload
 Or using uvicorn directly:
 
 ```shell
-uvicorn app.main:app --host 0.0.0.0 --port 5000 --reload
+uvicorn fastgeoapi.main:app --host 0.0.0.0 --port 5000 --reload
 ```
 
 ##### Verifying the Setup
@@ -417,7 +417,7 @@ fastgeoapi run
 fastgeoapi run --host 0.0.0.0 --port 5000
 
 # Alternatively, using uvicorn directly
-uvicorn app.main:app --host 0.0.0.0 --port 5000
+uvicorn fastgeoapi.main:app --host 0.0.0.0 --port 5000
 ```
 
 ##### Step 6: Verify the endpoints

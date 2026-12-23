@@ -6,7 +6,7 @@ by :func:`tests.zarr_fixtures.write_grid`, and the tests ask the served
 collection what any client may ask. A new native EDR provider joins the
 suite with one entry.
 
-``app.*`` is imported inside the functions, nowhere else.
+``fastgeoapi.*`` is imported inside the functions, nowhere else.
 """
 
 from __future__ import annotations
@@ -32,7 +32,7 @@ TEMPERATURE = {"label": "Temperature", "unit": "K", "standard_name": "air_temper
 def _geozarr(grid: Path, **options: Any) -> dict:
     return {
         "type": "edr",
-        "name": "app.provider.geozarr.GeoZarrEdrProvider",
+        "name": "fastgeoapi.provider.geozarr.GeoZarrEdrProvider",
         "data": str(grid),
         "options": {"parameters": {"t2m": TEMPERATURE}, **options},
     }
@@ -41,7 +41,10 @@ def _geozarr(grid: Path, **options: Any) -> dict:
 def _xpublish(grid: Path, **options: Any) -> dict:
     # The provider needs the edr-xpublish extra; without it its cases skip.
     pytest.importorskip("xpublish_edr")
-    return {**_geozarr(grid, **options), "name": "app.provider.xpublish_edr.XpublishEdrProvider"}
+    return {
+        **_geozarr(grid, **options),
+        "name": "fastgeoapi.provider.xpublish_edr.XpublishEdrProvider",
+    }
 
 
 PROVIDERS: dict[str, Callable[..., dict]] = {
@@ -161,8 +164,8 @@ class Contract:
         TestClient
             The client, open until :meth:`close`.
         """
-        from app.pygeoapi.api_async.caching import HttpCache
-        from app.pygeoapi.factory import build_openapi, build_pygeoapi_subapp
+        from fastgeoapi.pygeoapi.api_async.caching import HttpCache
+        from fastgeoapi.pygeoapi.factory import build_openapi, build_pygeoapi_subapp
 
         config = _config({"under_test": _collection("Under test", [definition])})
         app = build_pygeoapi_subapp(
@@ -213,7 +216,7 @@ class Contract:
         """
         from shapely import wkt
 
-        from app.interfaces.providers import AreaQuery, EdrFormat, PositionQuery
+        from fastgeoapi.interfaces.providers import AreaQuery, EdrFormat, PositionQuery
 
         common = {
             "coords": wkt.loads(coords),

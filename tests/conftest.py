@@ -25,7 +25,7 @@ from typer.testing import CliRunner
 #: deployment reads and therefore names collections that live in buckets.
 TEST_CONFIG = "tests/data/pygeoapi-config.yml"
 
-# This has to happen BEFORE `app.config.app` is imported: settings are
+# This has to happen BEFORE `fastgeoapi.config.app` is imported: settings are
 # built once at import time and memoised, so a value set afterwards is
 # never seen. The CLI copies `cfg.PYGEOAPI_CONFIG` straight into the
 # environment, which is how the developer's own `.env` was reaching a
@@ -55,8 +55,8 @@ for _name in (
 ):
     os.environ[_name] = "off"
 
-from app.auth.models import TokenPayload  # ruff: ignore[module-import-not-at-top-of-file]
-from app.config.app import configuration as cfg  # ruff: ignore[module-import-not-at-top-of-file]
+from fastgeoapi.auth.models import TokenPayload  # ruff: ignore[module-import-not-at-top-of-file]
+from fastgeoapi.config.app import configuration as cfg  # ruff: ignore[module-import-not-at-top-of-file]
 
 # Set environment variables at module level for skipif decorators
 # These need to be set before test collection happens
@@ -148,16 +148,16 @@ def runner() -> CliRunner:
 def reload_app():
     """Reload the app with the test environment variables."""
     # Remove all app modules to ensure clean reload with new environment
-    modules_to_remove = [key for key in sys.modules.keys() if key.startswith("app.")]
+    modules_to_remove = [key for key in sys.modules.keys() if key.startswith("fastgeoapi.")]
     for module in modules_to_remove:
         del sys.modules[module]
 
     # Clear the configuration cache
-    from app.config.app import FactoryConfig
+    from fastgeoapi.config.app import FactoryConfig
 
     FactoryConfig.get_config.cache_clear()
 
-    from app.main import app
+    from fastgeoapi.main import app
 
     return app
 
@@ -598,13 +598,13 @@ def fastgeoapi_with_iam(
         # Force a fresh import so module-level `app = ...` is re-evaluated
         # under the patched env.
         for key in list(sys.modules):
-            if key.startswith("app."):
+            if key.startswith("fastgeoapi."):
                 del sys.modules[key]
-        from app.config.app import FactoryConfig
+        from fastgeoapi.config.app import FactoryConfig
 
         FactoryConfig.get_config.cache_clear()
 
-        from app.main import app
+        from fastgeoapi.main import app
 
         config = uvicorn.Config(
             app,
@@ -783,7 +783,7 @@ def s3_endpoint() -> Iterator[str]:
 
 @pytest.fixture
 def mcp_main():
-    """Boot fastgeoapi with MCP enabled and no auth; yield app.main."""
+    """Boot fastgeoapi with MCP enabled and no auth; yield fastgeoapi.main."""
     env = {
         "ENV_STATE": "dev",
         "DEV_FASTGEOAPI_WITH_MCP": "true",
@@ -794,11 +794,11 @@ def mcp_main():
     }
     with mock.patch.dict(os.environ, env, clear=False):
         for key in list(sys.modules):
-            if key.startswith("app."):
+            if key.startswith("fastgeoapi."):
                 del sys.modules[key]
-        from app.config.app import FactoryConfig
+        from fastgeoapi.config.app import FactoryConfig
 
         FactoryConfig.get_config.cache_clear()
-        import app.main as main_mod
+        import fastgeoapi.main as main_mod
 
         yield main_mod

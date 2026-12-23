@@ -19,7 +19,7 @@ from pathlib import Path
 
 import pytest
 
-from app.editor.inspect import dry_run
+from fastgeoapi.editor.inspect import dry_run
 
 SOURCE = Path("tests/data/pygeoapi-config.yml").read_text()
 
@@ -76,7 +76,7 @@ def test_what_cannot_be_answered_is_said_rather_than_raised(monkeypatch):
     # Another test purges `sys.modules`, so those are two different
     # module objects by the time this runs and the patch lands on the
     # one nobody calls. Fifth time this trap has been sprung.
-    import app.editor.inspect as inspect
+    import fastgeoapi.editor.inspect as inspect
 
     def unavailable(*args, **kwargs):
         raise ImportError("no fastmcp here")
@@ -96,7 +96,7 @@ def test_the_flag_reaches_the_endpoint(tmp_path):
     """Wired end to end, since a flag that stops at the CLI is no flag."""
     from starlette.testclient import TestClient
 
-    from app.editor.app import EDITOR_TOKEN_HEADER, build_authoring_app
+    from fastgeoapi.editor.app import EDITOR_TOKEN_HEADER, build_authoring_app
 
     target = tmp_path / "pygeoapi-config.yml"
     target.write_text(SOURCE)

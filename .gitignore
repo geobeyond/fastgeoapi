@@ -168,7 +168,7 @@ openlint-owasp-demo.json
 # The editor's page: sources in frontend/, compiled into the package.
 # The build artefact is shipped as package data from CI, never committed.
 frontend/node_modules/
-app/editor/static/
+fastgeoapi/editor/static/
 # The compiled assets of the HTML pages: Vite writes them, the wheel carries them.
 packages/fastgeoapi-html/fastgeoapi_html/static/
 

@@ -10,7 +10,7 @@ FastMCP turns ``nullable: true`` next to ``allOf`` into ``anyOf`` with
 
 from openapi_pydantic.v3.v3_0 import OpenAPI
 
-from app.pygeoapi.openapi import allow_unlocated_features, fix_resolved_document
+from fastgeoapi.pygeoapi.openapi import allow_unlocated_features, fix_resolved_document
 
 GEOMETRY = {"$ref": "#/components/schemas/ogcapi-features-1__geometryGeoJSON"}
 

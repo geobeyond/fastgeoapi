@@ -4,7 +4,7 @@ import ast
 from pathlib import Path
 
 PACKAGE = Path(__file__).parent.parent / "fastgeoapi_portolan"
-FORBIDDEN = ("app", "pygeoapi")
+FORBIDDEN = ("fastgeoapi", "pygeoapi")
 
 
 def _imported(tree: ast.AST) -> list[str]:

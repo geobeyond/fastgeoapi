@@ -1,6 +1,6 @@
 """fastgeoapi's own keys in a pygeoapi configuration: a collection's ``view``, the map's style.
 
-``app.*`` is imported at the top of this module, nowhere else.
+``fastgeoapi.*`` is imported at the top of this module, nowhere else.
 """
 
 import re
@@ -9,14 +9,14 @@ import pytest
 from pygeoapi.config import load_schema
 from pygeoapi.util import yaml_load
 
-from app.pygeoapi.config_extensions import (
+from fastgeoapi.pygeoapi.config_extensions import (
     INGEST_SCHEMA,
     MAP_STYLE_SCHEMA,
     VIEW_SCHEMA,
     extend_schema,
     extension_problem,
 )
-from app.pygeoapi.factory import ConfigValidationError, normalize_config
+from fastgeoapi.pygeoapi.factory import ConfigValidationError, normalize_config
 
 CONFIG_PATH = "tests/data/pygeoapi-config.yml"
 LIBERTY = "https://tiles.openfreemap.org/styles/liberty"

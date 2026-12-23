@@ -25,7 +25,7 @@ ROME = [1379000.0, 5140000.0, 1403000.0, 5160000.0]  # EPSG:3857 metres
 WEB_MERCATOR = "http://www.opengis.net/def/crs/EPSG/0/3857"
 # The default style fills the first layer with #e15759 at 0.3 over white.
 OPAQUE = (246, 205, 205)
-REAL = "app.maps.mlnative.create_renderer"
+REAL = "fastgeoapi.maps.mlnative.create_renderer"
 
 
 def _share(png: bytes, colour: tuple[int, ...], tolerance: int = 8) -> float:
@@ -44,7 +44,7 @@ def archive(tmp_path):
 
 
 def _provider(definition):
-    from app.provider.maplibre import MapLibreMapProvider
+    from fastgeoapi.provider.maplibre import MapLibreMapProvider
 
     return MapLibreMapProvider(definition)
 
@@ -55,9 +55,9 @@ async def _map(provider, **kwargs):
 
 
 def _request(archive, width, height, transparent=False):
-    from app.maps.contract import MapRequest
-    from app.maps.sources import ObjectUrl, PMTilesSource
-    from app.maps.styles import MapLibreStyles
+    from fastgeoapi.maps.contract import MapRequest
+    from fastgeoapi.maps.sources import ObjectUrl, PMTilesSource
+    from fastgeoapi.maps.styles import MapLibreStyles
 
     data = archive.read_bytes()
     source = PMTilesSource(ObjectUrl(local_path=archive), lambda o, n: data[o : o + n])
@@ -104,7 +104,7 @@ async def test_a_wide_image_of_a_square_bbox_is_stretched(archive):
 
 @pytest.mark.asyncio
 async def test_one_process_draws_every_size(archive):
-    from app.maps.mlnative import create_renderer
+    from fastgeoapi.maps.mlnative import create_renderer
 
     renderer = create_renderer({})
     try:
@@ -123,7 +123,7 @@ async def test_one_process_draws_every_size(archive):
 
 @pytest.mark.asyncio
 async def test_a_process_above_max_rss_is_replaced(archive):
-    from app.maps.mlnative import create_renderer
+    from fastgeoapi.maps.mlnative import create_renderer
 
     renderer = create_renderer({"max_rss_mb": 1})
     try:
@@ -136,7 +136,7 @@ async def test_a_process_above_max_rss_is_replaced(archive):
 
 @pytest.mark.asyncio
 async def test_a_killed_process_is_replaced_before_the_next_map(archive):
-    from app.maps.mlnative import create_renderer
+    from fastgeoapi.maps.mlnative import create_renderer
 
     renderer = create_renderer({})
     try:
@@ -202,7 +202,7 @@ async def test_no_blocking_call_reaches_the_loop_while_a_map_is_drawn(archive):
 
 @pytest.mark.asyncio
 async def test_the_whole_world_in_a_small_image_is_drawn(archive):
-    from app.maps.web_mercator import WEB_MERCATOR_EDGE
+    from fastgeoapi.maps.web_mercator import WEB_MERCATOR_EDGE
 
     # Smaller than the world at zoom 0, as a map asked for without a bbox.
     provider = _provider(map_provider(archive, renderer=REAL))

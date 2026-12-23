@@ -7,8 +7,8 @@ import pytest
 from fastmcp.skills import Skill
 from pygeofilter.parsers.cql2_text import parse as parse_cql2_text
 
-from app.mcp.skills.requirements import SKILL_REQUIREMENTS, SKILLS_DIRECTORY
-from app.mcp.skills.selection import FileRequirement
+from fastgeoapi.mcp.skills.requirements import SKILL_REQUIREMENTS, SKILLS_DIRECTORY
+from fastgeoapi.mcp.skills.selection import FileRequirement
 
 TOOL_NAME = re.compile(r"\b(get|execute|describe)[A-Z]\w*")
 OGC_QUERY_PARAMETERS = frozenset(

@@ -1,10 +1,10 @@
 """What the tests of the HTML pages share.
 
-``app.*`` is imported inside ``native_client``, and nowhere else here. The
+``fastgeoapi.*`` is imported inside ``native_client``, and nowhere else here. The
 sub-app is then built from the modules loaded at that moment, the same ones
 pygeoapi finds when it loads a provider by name. Imported at the top, the
 pages would keep the classes of the first load, and a test module that purges
-``app.*`` earlier in the run would leave them unlike the provider's.
+``fastgeoapi.*`` earlier in the run would leave them unlike the provider's.
 """
 
 import json
@@ -81,8 +81,8 @@ def fake_build(directory: Path) -> Path:
 
 def native_client(api_config: dict, static: Path) -> TestClient:
     """A client of the sub-app of ``api_config``, with fastgeoapi's pages and ``static`` assets."""
-    from app.html.activation import native_pages
-    from app.pygeoapi.factory import build_openapi, build_pygeoapi_subapp
+    from fastgeoapi.html.activation import native_pages
+    from fastgeoapi.pygeoapi.factory import build_openapi, build_pygeoapi_subapp
 
     pages = native_pages(static=static)
     subapp = build_pygeoapi_subapp(api_config, build_openapi(api_config), pages=pages)
@@ -125,7 +125,7 @@ def with_tiles(api_config: dict, directory: Path) -> dict:
         "providers": [
             {
                 "type": "tile",
-                "name": "app.provider.pmtiles.PMTilesProvider",
+                "name": "fastgeoapi.provider.pmtiles.PMTilesProvider",
                 "data": str(archive),
                 "options": {"zoom": {"min": 0, "max": 2}, "schemes": ["WebMercatorQuad"]},
                 "format": {"name": "pbf", "mimetype": "application/vnd.mapbox-vector-tile"},
@@ -261,7 +261,7 @@ def with_lost_tiles(api_config: dict, directory: Path) -> dict:
         "providers": [
             {
                 "type": "tile",
-                "name": "app.provider.pmtiles.PMTilesProvider",
+                "name": "fastgeoapi.provider.pmtiles.PMTilesProvider",
                 "data": str(archive),
                 "options": {"zoom": {"min": 0, "max": 2}, "schemes": ["WebMercatorQuad"]},
                 "format": {"name": "pbf", "mimetype": "application/vnd.mapbox-vector-tile"},
@@ -286,7 +286,7 @@ def with_parquet_lakes(api_config: dict) -> dict:
         "providers": [
             {
                 "type": "feature",
-                "name": "app.provider.geoparquet.GeoParquetProvider",
+                "name": "fastgeoapi.provider.geoparquet.GeoParquetProvider",
                 "data": "tests/data/lakes.parquet",
                 "id_field": "id",
                 "geometry_column": "geometry",

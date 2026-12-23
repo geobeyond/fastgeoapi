@@ -1,6 +1,6 @@
 """The map parameters the route checks and normalises before any provider sees them.
 
-``app.*`` is imported at the top of this module, nowhere else.
+``fastgeoapi.*`` is imported at the top of this module, nowhere else.
 """
 
 from datetime import UTC, datetime
@@ -10,19 +10,19 @@ import pytest
 from pygeoapi.api import APIRequest
 from starlette.requests import Request
 
-from app.interfaces.providers import MapCapabilities, MapLimits
-from app.provider.maps import (
+from fastgeoapi.interfaces.providers import MapCapabilities, MapLimits
+from fastgeoapi.provider.maps import (
     MapNotAcceptableError,
     MapParameterError,
     MapStyleNotFoundError,
     MapTooLargeError,
 )
-from app.pygeoapi.api_async.map_parameters import (
+from fastgeoapi.pygeoapi.api_async.map_parameters import (
     MapOutsideCrs,
     format_content_datetime,
     parse_map_parameters,
 )
-from app.schemas.temporal import TimeInterval
+from fastgeoapi.schemas.temporal import TimeInterval
 
 CRS84 = "http://www.opengis.net/def/crs/OGC/1.3/CRS84"
 CRS84H = "http://www.opengis.net/def/crs/OGC/0/CRS84h"

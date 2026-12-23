@@ -37,7 +37,7 @@ resources:
         crs: http://www.opengis.net/def/crs/OGC/1.3/CRS84
     providers:
       - type: feature
-        name: app.provider.geoparquet.GeoParquetProvider
+        name: fastgeoapi.provider.geoparquet.GeoParquetProvider
         data: s3://my-bucket/tenants/acme/lakes
         id_field: id
         geometry_column: geom
@@ -252,7 +252,7 @@ lacks a column of the others fails.
 ```yaml
 providers:
   - type: feature
-    name: app.provider.geoparquet.GeoParquetProvider
+    name: fastgeoapi.provider.geoparquet.GeoParquetProvider
     data: s3://overturemaps-us-west-2/release/2026-10-21.0/theme=buildings/type=building/*.parquet
     union_by_name: false
     file_index: indexes/portolan-building.parquet
@@ -279,7 +279,7 @@ Parquet files. The GERS registry of Overture Maps is one example. With
 ```yaml
 providers:
   - type: feature
-    name: app.provider.geoparquet.GeoParquetProvider
+    name: fastgeoapi.provider.geoparquet.GeoParquetProvider
     data: s3://overturemaps-us-west-2/release/2026-10-21.0/theme=buildings/type=building/*.parquet
     store_options:
       region: us-west-2

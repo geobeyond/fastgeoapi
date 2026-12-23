@@ -16,7 +16,7 @@ import copy
 import pytest
 from pygeoapi.util import yaml_load
 
-from app.pygeoapi.config_models import (
+from fastgeoapi.pygeoapi.config_models import (
     ProviderDefinition,
     PygeoapiConfig,
     ResourceDefinition,

@@ -35,7 +35,7 @@ resources:
         title: Overture places
         providers:
             - type: feature
-              name: app.provider.geoparquet.GeoParquetProvider
+              name: fastgeoapi.provider.geoparquet.GeoParquetProvider
               data: s3://overturemaps-us-west-2/release/
               # Neither of these is in pygeoapi's schema.
               store_options:

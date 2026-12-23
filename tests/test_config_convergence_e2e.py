@@ -45,7 +45,7 @@ def _free_port() -> int:
 
 
 def _etag_of(path: Path) -> str:
-    from app.config.source import astat_config_source
+    from fastgeoapi.config.source import astat_config_source
 
     etag = asyncio.run(astat_config_source(str(path))).etag
     assert etag is not None, "a local file always carries an ETag (inode-mtime-size)"
@@ -73,7 +73,7 @@ def _serve(tmp_path: Path, poll_seconds: str, workers: int = 2) -> Generator[tup
             sys.executable,
             "-m",
             "uvicorn",
-            "app.main:app",
+            "fastgeoapi.main:app",
             "--host",
             "127.0.0.1",
             "--port",

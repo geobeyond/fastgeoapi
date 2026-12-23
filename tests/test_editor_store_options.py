@@ -21,7 +21,7 @@ consumer of the same storage layer and inherited the same trap.
 
 import pytest
 
-from app.editor.inspect import _unreachable_sources, dry_run
+from fastgeoapi.editor.inspect import _unreachable_sources, dry_run
 
 BUCKET = "fastgeoapi-editor-options"
 KEY = "lakes/lakes.parquet"
@@ -64,7 +64,7 @@ def _document(endpoint: str) -> str:
                 crs: http://www.opengis.net/def/crs/OGC/1.3/CRS84
         providers:
             - type: feature
-              name: app.provider.geoparquet.GeoParquetProvider
+              name: fastgeoapi.provider.geoparquet.GeoParquetProvider
               data: s3://{BUCKET}/{KEY}
               id_field: id
               geometry_column: geometry

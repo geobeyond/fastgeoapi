@@ -48,7 +48,7 @@ Start the server with the usual command:
 <!-- termynal -->
 
 ```shell
-$ uvicorn app.main:app --host 0.0.0.0 --port 5000 --reload --loop asyncio
+$ uvicorn fastgeoapi.main:app --host 0.0.0.0 --port 5000 --reload --loop asyncio
 ...
 File "<frozen importlib._bootstrap>", line 1204, in _gcd_import
 File "<frozen importlib._bootstrap>", line 1176, in _find_and_load
@@ -77,9 +77,9 @@ and then start again the server:
 <!-- termynal -->
 
 ```shell
-$ uvicorn app.main:app --host 0.0.0.0 --port 5000 --reload --loop asyncio
+$ uvicorn fastgeoapi.main:app --host 0.0.0.0 --port 5000 --reload --loop asyncio
 ...
-2024-02-26 12:46:25.447 | DEBUG    | app.main:<module>:190 [id:None] - Global config: DevConfig(ENV_STATE='dev', HOST='0.0.0.0', PORT='5000', ROOT_PATH='', AWS_LAMBDA_DEPLOY=False, LOG_PATH='/tmp', LOG_FILENAME='fastgeoapi.log', LOG_LEVEL='debug', LOG_ENQUEUE=True, LOG_ROTATION='1 days', LOG_RETENTION='1 months', LOG_FORMAT='<green>{time:YYYY-MM-DD HH:mm:ss.SSS}</green> | <level>{level: <8}</level> | <cyan>{name}</cyan>:<cyan>{function}</cyan>:<cyan>{line}</cyan> [id:{extra[request_id]}] - <level>{message}</level>', OPA_ENABLED=False, OPA_URL='http://localhost:8383', APP_URI='http://localhost:5000', OIDC_WELL_KNOWN_ENDPOINT='http://localhost:8282/realms/pygeoapi/.well-known/openid-configuration', OIDC_CLIENT_ID='pygeoapi-client', OIDC_CLIENT_SECRET='2yholx8r3mqyUJaOoJiZhcqvQDQwmgyD', API_KEY_ENABLED=True, JWKS_ENABLED=False, OAUTH2_JWKS_ENDPOINT='https://uat.interop.pagopa.it/.well-known/jwks.json', OAUTH2_TOKEN_ENDPOINT='https://auth.uat.interop.pagopa.it/token.oauth2', PYGEOAPI_KEY_GLOBAL='pygeoapi', PYGEOAPI_BASEURL='http://localhost:5000', PYGEOAPI_CONFIG='pygeoapi-config.yml', PYGEOAPI_OPENAPI='pygeoapi-openapi.yml', PYGEOAPI_SECURITY_SCHEME='http', FASTGEOAPI_CONTEXT='/geoapi')
+2024-02-26 12:46:25.447 | DEBUG    | fastgeoapi.main:<module>:190 [id:None] - Global config: DevConfig(ENV_STATE='dev', HOST='0.0.0.0', PORT='5000', ROOT_PATH='', AWS_LAMBDA_DEPLOY=False, LOG_PATH='/tmp', LOG_FILENAME='fastgeoapi.log', LOG_LEVEL='debug', LOG_ENQUEUE=True, LOG_ROTATION='1 days', LOG_RETENTION='1 months', LOG_FORMAT='<green>{time:YYYY-MM-DD HH:mm:ss.SSS}</green> | <level>{level: <8}</level> | <cyan>{name}</cyan>:<cyan>{function}</cyan>:<cyan>{line}</cyan> [id:{extra[request_id]}] - <level>{message}</level>', OPA_ENABLED=False, OPA_URL='http://localhost:8383', APP_URI='http://localhost:5000', OIDC_WELL_KNOWN_ENDPOINT='http://localhost:8282/realms/pygeoapi/.well-known/openid-configuration', OIDC_CLIENT_ID='pygeoapi-client', OIDC_CLIENT_SECRET='2yholx8r3mqyUJaOoJiZhcqvQDQwmgyD', API_KEY_ENABLED=True, JWKS_ENABLED=False, OAUTH2_JWKS_ENDPOINT='https://uat.interop.pagopa.it/.well-known/jwks.json', OAUTH2_TOKEN_ENDPOINT='https://auth.uat.interop.pagopa.it/token.oauth2', PYGEOAPI_KEY_GLOBAL='pygeoapi', PYGEOAPI_BASEURL='http://localhost:5000', PYGEOAPI_CONFIG='pygeoapi-config.yml', PYGEOAPI_OPENAPI='pygeoapi-openapi.yml', PYGEOAPI_SECURITY_SCHEME='http', FASTGEOAPI_CONTEXT='/geoapi')
 2024-02-26 12:46:25.448 | INFO     | logging:callHandlers:1706 [id:app] - Started server process [171]
 2024-02-26 12:46:25.448 | INFO     | logging:callHandlers:1706 [id:app] - Started server process [171]
 2024-02-26 12:46:25.448 | INFO     | logging:callHandlers:1706 [id:app] - Waiting for application startup.
@@ -477,9 +477,9 @@ Start the server:
 <!-- termynal -->
 
 ```shell
-$ uvicorn app.main:app --host 0.0.0.0 --port 5000 --reload --loop asyncio
+$ uvicorn fastgeoapi.main:app --host 0.0.0.0 --port 5000 --reload --loop asyncio
 ...
-2024-02-26 14:30:00.000 | INFO     | app.main:<module>:190 - OPA_ENABLED=True
+2024-02-26 14:30:00.000 | INFO     | fastgeoapi.main:<module>:190 - OPA_ENABLED=True
 2024-02-26 14:30:00.001 | INFO     | logging:callHandlers:1706 [id:app] - Application startup complete.
 ```
 

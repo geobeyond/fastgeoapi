@@ -12,7 +12,7 @@ validates the legitimate 200 against the wrong wrapper and every
 'queryables' is a required property``.
 
 Fixed by rewriting the schema in the document fed to fastmcp
-(``app/pygeoapi/openapi.py``, mirror of the upstream module that owns
+(``fastgeoapi/pygeoapi/openapi.py``, mirror of the upstream module that owns
 the defect). To be reported upstream to geopython/pygeoapi.
 """
 
@@ -28,7 +28,7 @@ import pytest
 
 @pytest.fixture
 def mcp_main():
-    """Boot fastgeoapi with MCP enabled and no auth; yield app.main."""
+    """Boot fastgeoapi with MCP enabled and no auth; yield fastgeoapi.main."""
     env = {
         "ENV_STATE": "dev",
         "DEV_FASTGEOAPI_WITH_MCP": "true",
@@ -39,12 +39,12 @@ def mcp_main():
     }
     with mock.patch.dict(os.environ, env, clear=False):
         for key in list(sys.modules):
-            if key.startswith("app."):
+            if key.startswith("fastgeoapi."):
                 del sys.modules[key]
-        from app.config.app import FactoryConfig
+        from fastgeoapi.config.app import FactoryConfig
 
         FactoryConfig.get_config.cache_clear()
-        import app.main as main_mod
+        import fastgeoapi.main as main_mod
 
         yield main_mod
 
@@ -124,7 +124,7 @@ def test_generated_openapi_file_has_truthful_queryables(mcp_main):
 
     import yaml
 
-    from app.config.app import configuration as cfg
+    from fastgeoapi.config.app import configuration as cfg
 
     doc = yaml.safe_load((Path.cwd() / cfg.PYGEOAPI_OPENAPI).read_text())
     queryables = doc["components"]["schemas"]["queryables"]

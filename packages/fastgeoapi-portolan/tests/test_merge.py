@@ -129,7 +129,7 @@ def test_providers_other_than_ours_are_kept():
     first = merge(DOCUMENT, [_built("roads")], catalog=CATALOG, selected=None, prune=False)
     hand_map = (
         "      - type: map\n"
-        "        name: app.provider.maplibre.MapLibreProvider\n"
+        "        name: fastgeoapi.provider.maplibre.MapLibreProvider\n"
         "        data: https://example.org/styles/roads.json\n"
     )
     marker = "    ingest:\n"
@@ -142,7 +142,7 @@ def test_providers_other_than_ours_are_kept():
     providers = _resources(second.text)["roads"]["providers"]
     assert [provider["name"] for provider in providers] == [
         GEOPARQUET,
-        "app.provider.maplibre.MapLibreProvider",
+        "fastgeoapi.provider.maplibre.MapLibreProvider",
     ]
     assert providers[0]["data"] == "s3://bucket/roads-2.parquet"
 
@@ -166,6 +166,25 @@ def test_provider_keys_added_by_hand_survive_a_second_ingest():
     assert provider["data"] == "s3://bucket/roads-2.parquet"
     assert provider["union_by_name"] is False
     assert provider["engine_options"] == {"threads": 16}
+
+
+def test_a_provider_named_with_the_old_package_is_ours():
+    first = merge(DOCUMENT, [_built("roads")], catalog=CATALOG, selected=None, prune=False)
+    legacy = first.text.replace(
+        f"        name: {GEOPARQUET}\n",
+        f"        name: {GEOPARQUET.replace('fastgeoapi.', 'app.', 1)}\n"
+        "        union_by_name: false\n",
+        1,
+    )
+    rebuilt = _built("roads")
+    rebuilt.resource["providers"][0]["data"] = "s3://bucket/roads-2.parquet"
+
+    second = merge(legacy, [rebuilt], catalog=CATALOG, selected=None, prune=False)
+
+    (provider,) = _resources(second.text)["roads"]["providers"]
+    assert provider["name"] == GEOPARQUET
+    assert provider["data"] == "s3://bucket/roads-2.parquet"
+    assert provider["union_by_name"] is False
 
 
 def _built_grid():

@@ -19,7 +19,7 @@ import yaml
 from fastmcp import FastMCP
 from loguru import logger
 
-from app.mcp.names import MAX_NAME_LENGTH, tool_names
+from fastgeoapi.mcp.names import MAX_NAME_LENGTH, tool_names
 from tests.pmtiles_fixtures import TILE_BYTES, write_archive
 from tests.test_pmtiles_route import _provider
 from tests.test_tiles_async_route import _collection
@@ -107,7 +107,7 @@ def test_the_tile_data_operation_is_not_a_tool_and_is_not_logged(warnings):
 
 def test_the_instructions_give_the_tileset_names():
     """The instructions name the tools by pattern, and it must be the one tool_names uses."""
-    from app.mcp.instructions import SERVER_INSTRUCTIONS
+    from fastgeoapi.mcp.instructions import SERVER_INSTRUCTIONS
 
     pattern = tool_names(
         _document(
@@ -129,7 +129,7 @@ async def test_fastmcp_still_cuts_names_where_we_expect():
     either, the warning stops matching what FastMCP does, and no other
     test would notice.
     """
-    from app.mcp.names import _slug
+    from fastgeoapi.mcp.names import _slug
 
     operation_ids = ["get" + "A" * 60, "getLazio-roads.collection.x", "get  Lakes/--Items"]
     document = _document(*((f"/{i}", op) for i, op in enumerate(operation_ids)))
@@ -142,7 +142,7 @@ async def test_fastmcp_still_cuts_names_where_we_expect():
 
 @pytest.mark.asyncio
 async def test_a_refresh_names_the_tilesets():
-    from app.mcp.tools import refresh_tools
+    from fastgeoapi.mcp.tools import refresh_tools
 
     async with httpx2.AsyncClient(base_url="http://example.invalid") as client:
         server = FastMCP.from_openapi(openapi_spec=_document(), client=client, name="test")
@@ -160,7 +160,7 @@ async def test_a_refresh_names_the_tilesets():
 
 
 def test_the_editor_preview_names_the_tilesets():
-    from app.editor.inspect import _mcp_tools
+    from fastgeoapi.editor.inspect import _mcp_tools
 
     names = _mcp_tools(_document(("/collections/overture-places-tiles/tiles", LIST)))
 
@@ -196,12 +196,12 @@ async def test_the_running_server_names_the_tilesets_of_a_long_collection_id(tmp
         "DEV_OPA_ENABLED": "false",
     }
     with mock.patch.dict(os.environ, env, clear=False):
-        for key in [k for k in sys.modules if k.startswith("app.")]:
+        for key in [k for k in sys.modules if k.startswith("fastgeoapi.")]:
             del sys.modules[key]
-        from app.config.app import FactoryConfig
+        from fastgeoapi.config.app import FactoryConfig
 
         FactoryConfig.get_config.cache_clear()
-        import app.main as main_mod
+        import fastgeoapi.main as main_mod
 
         names = {t.name for t in await main_mod.mcp.list_tools(run_middleware=False)}
 

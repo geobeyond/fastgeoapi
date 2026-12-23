@@ -1,6 +1,6 @@
 """The page of a coverage: its grid and bands, the download narrowed by its parameters.
 
-``app.*`` is imported inside ``tests.html_fixtures.native_client``, and nowhere else here.
+``fastgeoapi.*`` is imported inside ``tests.html_fixtures.native_client``, and nowhere else here.
 """
 
 import pytest

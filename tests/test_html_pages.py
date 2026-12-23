@@ -1,6 +1,6 @@
 """Pages rendered from a route's JSON: negotiation, errors, headers, languages.
 
-``app.*`` is imported at the top of this module.
+``fastgeoapi.*`` is imported at the top of this module.
 """
 
 import pytest
@@ -9,8 +9,8 @@ from starlette.responses import JSONResponse, Response
 from starlette.routing import Mount, Route
 from starlette.testclient import TestClient
 
-from app.html.pages import NativePages, Page, format_instant, format_number, with_query
-from app.pygeoapi.factory import build_api, build_openapi, build_routes
+from fastgeoapi.html.pages import NativePages, Page, format_instant, format_number, with_query
+from fastgeoapi.pygeoapi.factory import build_api, build_openapi, build_routes
 from tests.html_fixtures import SERVER_URL, config, fake_build
 
 CQL2 = "http://www.opengis.net/spec/cql2/1.0/conf/basic-cql2"

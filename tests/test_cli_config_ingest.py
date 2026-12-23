@@ -1,6 +1,6 @@
 """``fastgeoapi config ingest``: the ingest command of fastgeoapi-portolan, run from fastgeoapi.
 
-``app.*`` is imported inside the tests, and nowhere else here.
+``fastgeoapi.*`` is imported inside the tests, and nowhere else here.
 """
 
 import json
@@ -115,7 +115,7 @@ def _catalog(folder):
 
 
 def _ingest(*arguments):
-    from app.cli import app
+    from fastgeoapi.cli import app
 
     return CliRunner().invoke(app, ["config", "ingest", *arguments])
 
@@ -171,7 +171,7 @@ def test_a_usage_error_exits_2():
 
 
 def test_without_the_package_the_command_names_the_extra(monkeypatch):
-    from app.cli import add_config_ingest
+    from fastgeoapi.cli import add_config_ingest
 
     # A module already imported is found in sys.modules before its package.
     for name in ("fastgeoapi_portolan", "fastgeoapi_portolan.command"):
@@ -190,6 +190,6 @@ def test_without_the_package_the_command_names_the_extra(monkeypatch):
 def test_the_plugin_finds_the_editor_validator():
     from fastgeoapi_portolan.command import find_validator
 
-    from app.editor.inspect import validation_problems
+    from fastgeoapi.editor.inspect import validation_problems
 
     assert find_validator() is validation_problems

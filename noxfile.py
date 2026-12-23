@@ -14,7 +14,7 @@ from nox import Session
 session = nox.session
 
 
-package = "app"
+package = "fastgeoapi"
 python_versions = ["3.12"]
 nox.needs_version = ">= 2022.11.21"
 # Use uv as the default venv backend for faster environment creation
@@ -278,7 +278,7 @@ def portolan_types_check(session: Session) -> None:
 @session(python=python_versions)
 def bandit(session: Session) -> None:
     """Scan code for vulnerabilities."""
-    args = session.posargs or ["-r", "app", "-v"]
+    args = session.posargs or ["-r", "fastgeoapi", "-v"]
     session.install("bandit")
     session.run("bandit", *args)
 
@@ -286,7 +286,7 @@ def bandit(session: Session) -> None:
 @session(python=python_versions)
 def ty(session: Session) -> None:
     """Type-check using ty (Astral's type checker)."""
-    args = session.posargs or ["check", "app", "tests"]
+    args = session.posargs or ["check", "fastgeoapi", "tests"]
     _install_project(session)
     session.install(
         # The OGC conformance validator for `tests/test_ogc_conformance_local.py`

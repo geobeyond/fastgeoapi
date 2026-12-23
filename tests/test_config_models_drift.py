@@ -15,7 +15,7 @@ from pathlib import Path
 
 import pygeoapi
 
-from app.pygeoapi.config_models.schema_digest import SCHEMA_PATH, SCHEMA_SHA256
+from fastgeoapi.pygeoapi.config_models.schema_digest import SCHEMA_PATH, SCHEMA_SHA256
 
 
 def _installed_schema() -> Path:

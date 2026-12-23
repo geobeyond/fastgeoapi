@@ -10,7 +10,7 @@ import threading
 
 import pytest
 
-from app.provider.base import AsyncProviderMixin, async_view
+from fastgeoapi.provider.base import AsyncProviderMixin, async_view
 
 
 class _Root:

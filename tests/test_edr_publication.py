@@ -4,8 +4,8 @@ import pyproj
 import pytest
 from starlette.testclient import TestClient
 
-from app.config.app import ProdConfig
-from app.pygeoapi.factory import build_openapi, build_pygeoapi_subapp
+from fastgeoapi.config.app import ProdConfig
+from fastgeoapi.pygeoapi.factory import build_openapi, build_pygeoapi_subapp
 from tests.edr_fixtures import CRS84, edr_provider
 from tests.test_tiles_async_route import _collection, _config
 

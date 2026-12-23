@@ -32,7 +32,7 @@ def _fresh_fakes():
 
 
 def _provider(archive, **options):
-    from app.provider.maplibre import MapLibreMapProvider
+    from fastgeoapi.provider.maplibre import MapLibreMapProvider
 
     return MapLibreMapProvider(map_provider(archive, **options))
 
@@ -43,7 +43,7 @@ async def _draw(provider, **kwargs):
 
 
 async def _map(provider, **kwargs):
-    from app.interfaces.providers import RenderedMap
+    from fastgeoapi.interfaces.providers import RenderedMap
 
     drawn = await _draw(provider, **kwargs)
     assert isinstance(drawn, RenderedMap), drawn
@@ -86,7 +86,7 @@ async def test_web_mercator_is_recognised_whatever_the_case(archive):
 
 @pytest.mark.asyncio
 async def test_an_https_archive_is_read_as_it_is(tmp_path):
-    from app.provider.maplibre import MapLibreMapProvider
+    from fastgeoapi.provider.maplibre import MapLibreMapProvider
 
     style = tmp_path / "plain.json"
     # The style declares its source, so the archive is never read.
@@ -107,7 +107,7 @@ async def test_an_https_archive_is_read_as_it_is(tmp_path):
 def test_a_public_bucket_needs_the_data_url(tmp_path):
     from pygeoapi.provider.base import ProviderGenericError
 
-    from app.provider.maplibre import MapLibreMapProvider
+    from fastgeoapi.provider.maplibre import MapLibreMapProvider
 
     definition = map_provider(tmp_path / "unused.pmtiles")
     definition["data"] = "s3://overturemaps-extras-us-west-2/tiles/places.pmtiles"
@@ -120,7 +120,7 @@ def test_a_public_bucket_needs_the_data_url(tmp_path):
 
 @pytest.mark.asyncio
 async def test_the_data_url_is_what_the_renderer_reads(tmp_path):
-    from app.provider.maplibre import MapLibreMapProvider
+    from fastgeoapi.provider.maplibre import MapLibreMapProvider
 
     style = tmp_path / "plain.json"
     # The style declares its source, so the archive is never read.
@@ -156,7 +156,7 @@ async def test_a_signing_failure_is_a_provider_error(tmp_path):
 
     from pygeoapi.provider.base import ProviderGenericError
 
-    from app.provider.maplibre import MapLibreMapProvider
+    from fastgeoapi.provider.maplibre import MapLibreMapProvider
 
     style = tmp_path / "plain.json"
     # The style declares its source, so the archive is never read.
@@ -176,7 +176,7 @@ async def test_a_signing_failure_is_a_provider_error(tmp_path):
 def test_a_source_the_provider_cannot_read_is_refused(tmp_path):
     from pygeoapi.provider.base import ProviderGenericError
 
-    from app.provider.maplibre import MapLibreMapProvider
+    from fastgeoapi.provider.maplibre import MapLibreMapProvider
 
     definition = map_provider(tmp_path / "roads.parquet")
 
@@ -188,7 +188,7 @@ def test_a_source_the_provider_cannot_read_is_refused(tmp_path):
 @pytest.mark.asyncio
 async def test_a_registered_source_is_drawn_without_touching_the_provider(tmp_path):
     """A new map source is a class and its registration; the provider stays as it is."""
-    from app.maps import sources, styles
+    from fastgeoapi.maps import sources, styles
 
     class GeoJSONSource:
         format = "geojson"
@@ -200,7 +200,7 @@ async def test_a_registered_source_is_drawn_without_touching_the_provider(tmp_pa
             return self._location.current()
 
         def content(self):
-            from app.maps.contract import SourceContent
+            from fastgeoapi.maps.contract import SourceContent
 
             return SourceContent("vector")
 
@@ -284,9 +284,9 @@ async def test_a_style_factory_that_cannot_be_loaded_says_so(archive):
 
 
 def test_the_default_styles_are_maplibre_styles():
-    from app.provider.maplibre import DEFAULTS
+    from fastgeoapi.provider.maplibre import DEFAULTS
 
-    assert DEFAULTS["style_factory"] == "app.maps.styles.create_maplibre_styles"
+    assert DEFAULTS["style_factory"] == "fastgeoapi.maps.styles.create_maplibre_styles"
 
 
 @pytest.mark.asyncio
@@ -321,7 +321,7 @@ def test_a_default_style_that_is_not_configured_is_refused(archive, tmp_path):
 
 @pytest.mark.asyncio
 async def test_another_crs_is_a_bad_parameter(archive):
-    from app.provider.maps import MapParameterError
+    from fastgeoapi.provider.maps import MapParameterError
 
     with pytest.raises(MapParameterError) as error:
         await _map(_provider(archive), crs="http://www.opengis.net/def/crs/OGC/1.3/CRS84")
@@ -330,7 +330,7 @@ async def test_another_crs_is_a_bad_parameter(archive):
 
 @pytest.mark.asyncio
 async def test_a_map_larger_than_max_size_answers_413(archive):
-    from app.provider.maps import MapTooLargeError
+    from fastgeoapi.provider.maps import MapTooLargeError
 
     with pytest.raises(MapTooLargeError) as error:
         await _map(_provider(archive, max_size=1024), width=2000, height=64)
@@ -339,7 +339,7 @@ async def test_a_map_larger_than_max_size_answers_413(archive):
 
 @pytest.mark.asyncio
 async def test_a_size_below_one_is_a_bad_parameter(archive):
-    from app.provider.maps import MapParameterError, MapTooLargeError
+    from fastgeoapi.provider.maps import MapParameterError, MapTooLargeError
 
     with pytest.raises(MapParameterError) as error:
         await _map(_provider(archive), width=64, height=0)
@@ -350,7 +350,7 @@ async def test_a_size_below_one_is_a_bad_parameter(archive):
 @pytest.mark.asyncio
 async def test_the_default_limit_fits_a_wide_browser_map(archive):
     """The collection page of pygeoapi asks for an image as wide as its map."""
-    from app.provider.maps import MapTooLargeError
+    from fastgeoapi.provider.maps import MapTooLargeError
 
     png = await _map(_provider(archive), width=2048, height=400)
 
@@ -361,7 +361,7 @@ async def test_the_default_limit_fits_a_wide_browser_map(archive):
 
 @pytest.mark.asyncio
 async def test_another_format_is_a_bad_parameter(archive):
-    from app.provider.maps import MapParameterError
+    from fastgeoapi.provider.maps import MapParameterError
 
     with pytest.raises(MapParameterError):
         await _map(_provider(archive), format_="jpeg")
@@ -369,7 +369,7 @@ async def test_another_format_is_a_bad_parameter(archive):
 
 @pytest.mark.asyncio
 async def test_an_inverted_bbox_is_a_bad_parameter(archive):
-    from app.provider.maps import MapParameterError
+    from fastgeoapi.provider.maps import MapParameterError
 
     # Only in latitude: a west edge east of the east edge crosses the antimeridian.
     with pytest.raises(MapParameterError):
@@ -415,7 +415,7 @@ async def test_a_named_style_is_used(archive, tmp_path):
 
 @pytest.mark.asyncio
 async def test_a_full_queue_answers_503(archive):
-    from app.interfaces.providers import NotRenderedMap
+    from fastgeoapi.interfaces.providers import NotRenderedMap
 
     FakeRenderer.gate = asyncio.Event()
     provider = _provider(archive, fake="gate", queue=1)
@@ -433,7 +433,7 @@ async def test_a_full_queue_answers_503(archive):
 
 @pytest.mark.asyncio
 async def test_a_slow_render_answers_504_and_keeps_drawing_for_the_cache(archive):
-    from app.interfaces.providers import NotRenderedMap
+    from fastgeoapi.interfaces.providers import NotRenderedMap
 
     FakeRenderer.gate = asyncio.Event()
     provider = _provider(archive, fake="gate", timeout=0.05, render_limit=5)
@@ -477,7 +477,7 @@ async def test_a_map_waiting_behind_a_long_render_answers_504_in_time(archive):
 async def test_a_crash_answers_500_and_the_next_map_gets_a_new_renderer(archive):
     from pygeoapi.provider.base import ProviderGenericError
 
-    from app.provider.maps import MapRendererBusyError, MapRenderTimeoutError
+    from fastgeoapi.provider.maps import MapRendererBusyError, MapRenderTimeoutError
 
     provider = _provider(archive, fake="crash-once")
     with pytest.raises(ProviderGenericError) as error:
@@ -523,7 +523,7 @@ async def test_a_missing_renderer_says_what_to_install(archive):
     from pygeoapi.provider.base import ProviderGenericError
 
     with pytest.raises(ProviderGenericError) as error:
-        await _map(_provider(archive, renderer="app.maps.not_installed.create_renderer"))
+        await _map(_provider(archive, renderer="fastgeoapi.maps.not_installed.create_renderer"))
     assert "maps dependency group" in error.value.message
 
 
@@ -563,7 +563,7 @@ async def test_the_sync_face_takes_the_arguments_pygeoapi_passes(archive):
 
 @pytest.mark.asyncio
 async def test_the_sync_face_answers_a_full_queue_with_its_error(archive):
-    from app.provider.maps import MapRendererBusyError
+    from fastgeoapi.provider.maps import MapRendererBusyError
 
     FakeRenderer.gate = asyncio.Event()
     provider = _provider(archive, fake="gate", queue=1)
@@ -584,8 +584,8 @@ async def test_the_sync_face_answers_a_full_queue_with_its_error(archive):
 def test_the_datetime_pygeoapi_passes_reaches_the_provider_parsed():
     from datetime import UTC, datetime
 
-    from app.provider.maplibre import read_pygeoapi_arguments
-    from app.schemas.temporal import TimeInterval
+    from fastgeoapi.provider.maplibre import read_pygeoapi_arguments
+    from fastgeoapi.schemas.temporal import TimeInterval
 
     parameters = read_pygeoapi_arguments({"datetime_": "2020-01-01/..", "bbox": list(ROME)})
 
@@ -594,8 +594,8 @@ def test_the_datetime_pygeoapi_passes_reaches_the_provider_parsed():
 
 
 def test_a_datetime_pygeoapi_passes_that_cannot_be_read_is_a_bad_parameter():
-    from app.provider.maplibre import read_pygeoapi_arguments
-    from app.provider.maps import MapParameterError
+    from fastgeoapi.provider.maplibre import read_pygeoapi_arguments
+    from fastgeoapi.provider.maps import MapParameterError
 
     with pytest.raises(MapParameterError) as error:
         read_pygeoapi_arguments({"datetime_": "yesterday", "bbox": list(ROME)})
@@ -662,7 +662,7 @@ async def test_aclose_waits_for_the_renderer_to_close(archive):
 
 
 def test_the_map_errors_name_their_problem_in_the_log():
-    from app.provider.maps import MapRendererBusyError, MapRenderTimeoutError
+    from fastgeoapi.provider.maps import MapRendererBusyError, MapRenderTimeoutError
 
     assert str(MapRenderTimeoutError()) == "the map took too long to render"
     assert str(MapRendererBusyError()) == "the map renderer is busy, retry later"
@@ -670,7 +670,7 @@ def test_the_map_errors_name_their_problem_in_the_log():
 
 @pytest.mark.asyncio
 async def test_a_bbox_across_the_antimeridian_is_drawn(archive):
-    from app.maps.web_mercator import WEB_MERCATOR_EDGE
+    from fastgeoapi.maps.web_mercator import WEB_MERCATOR_EDGE
 
     # West edge in the east, east edge in the west: the bbox crosses 180°.
     west, east = WEB_MERCATOR_EDGE - 1_000_000.0, -WEB_MERCATOR_EDGE + 1_000_000.0
@@ -691,8 +691,8 @@ async def test_html_is_answered_with_the_image(archive):
 
 
 def _bucket_provider(tmp_path, content=bytes(range(256)), origin=None, **options):
-    from app.provider.maplibre import MapLibreMapProvider
-    from app.provider.storage import CachedRanges
+    from fastgeoapi.provider.maplibre import MapLibreMapProvider
+    from fastgeoapi.provider.storage import CachedRanges
     from tests.range_cache_fixtures import CountingStore, memory_store, range_cache
 
     style = tmp_path / "plain.json"
@@ -720,8 +720,8 @@ def _style_url():
 async def test_a_bucket_is_read_by_the_renderer_through_the_loopback_server(tmp_path):
     import httpx
 
-    from app.provider.storage.cache import version_of
-    from app.provider.storage.loopback import close_range_server
+    from fastgeoapi.provider.storage.cache import version_of
+    from fastgeoapi.provider.storage.loopback import close_range_server
 
     provider = _bucket_provider(tmp_path)
     try:
@@ -742,8 +742,8 @@ async def test_a_bucket_is_read_by_the_renderer_through_the_loopback_server(tmp_
 @pytest.mark.asyncio
 async def test_a_map_past_the_ttl_is_drawn_without_waiting_for_the_head(tmp_path):
     """A HEAD on a slow route costs seconds: the map takes the version it knows."""
-    from app.provider.storage import CachedRanges
-    from app.provider.storage.loopback import close_range_server
+    from fastgeoapi.provider.storage import CachedRanges
+    from fastgeoapi.provider.storage.loopback import close_range_server
     from tests.range_cache_fixtures import Clock, memory_store, range_cache
     from tests.test_cached_ranges_revalidation import GatedStore
 
@@ -776,8 +776,8 @@ async def test_a_map_past_the_ttl_is_drawn_without_waiting_for_the_head(tmp_path
 async def test_range_cache_false_keeps_the_signed_url(tmp_path):
     from unittest.mock import patch
 
-    from app.provider.maplibre import MapLibreMapProvider
-    from app.provider.storage import cache as range_caches
+    from fastgeoapi.provider.maplibre import MapLibreMapProvider
+    from fastgeoapi.provider.storage import cache as range_caches
     from tests.range_cache_fixtures import memory_store, range_cache
 
     style = tmp_path / "plain.json"
@@ -805,8 +805,8 @@ async def test_range_cache_false_keeps_the_signed_url(tmp_path):
 def test_a_public_bucket_without_data_url_is_accepted_with_the_range_cache(tmp_path):
     from unittest.mock import patch
 
-    from app.provider.maplibre import MapLibreMapProvider
-    from app.provider.storage import cache as range_caches
+    from fastgeoapi.provider.maplibre import MapLibreMapProvider
+    from fastgeoapi.provider.storage import cache as range_caches
 
     definition = map_provider(tmp_path / "unused.pmtiles")
     definition["data"] = "s3://overturemaps-extras-us-west-2/tiles/places.pmtiles"
@@ -820,7 +820,7 @@ def test_a_public_bucket_without_data_url_is_accepted_with_the_range_cache(tmp_p
 async def test_after_a_reload_the_old_url_is_gone_and_the_new_provider_serves(tmp_path):
     import httpx
 
-    from app.provider.storage.loopback import close_range_server
+    from fastgeoapi.provider.storage.loopback import close_range_server
 
     first = _bucket_provider(tmp_path)
     second = _bucket_provider(tmp_path)
@@ -845,7 +845,7 @@ async def test_after_a_reload_the_old_url_is_gone_and_the_new_provider_serves(tm
 async def test_a_map_in_flight_through_a_reload_keeps_reading_its_ranges(tmp_path):
     import httpx
 
-    from app.provider.storage.loopback import close_range_server
+    from fastgeoapi.provider.storage.loopback import close_range_server
 
     FakeRenderer.gate = asyncio.Event()
     provider = _bucket_provider(tmp_path, fake="gate")
@@ -894,7 +894,7 @@ def _held_heads():
 async def test_a_new_provider_takes_the_source_over_once_it_knows_the_version(tmp_path):
     import httpx
 
-    from app.provider.storage.loopback import close_range_server
+    from fastgeoapi.provider.storage.loopback import close_range_server
 
     FakeRenderer.gate = asyncio.Event()
     old = _bucket_provider(tmp_path, fake="gate")
@@ -926,7 +926,7 @@ async def test_a_new_provider_takes_the_source_over_once_it_knows_the_version(tm
 def test_an_unknown_dem_encoding_is_refused_at_construction(tmp_path):
     from pygeoapi.provider.base import ProviderGenericError
 
-    from app.provider.maplibre import MapLibreMapProvider
+    from fastgeoapi.provider.maplibre import MapLibreMapProvider
 
     with pytest.raises(ProviderGenericError) as error:
         MapLibreMapProvider(map_provider(raster_archive(tmp_path / "t.pmtiles"), dem="srtm"))
@@ -1025,7 +1025,7 @@ async def test_another_style_gives_another_version(archive, tmp_path):
 async def test_a_new_renderer_gives_another_version(archive, monkeypatch):
     import importlib
 
-    maplibre = importlib.import_module("app.provider.maplibre")
+    maplibre = importlib.import_module("fastgeoapi.provider.maplibre")
     provider = _provider(archive)
     before = await _version(provider)
 
@@ -1036,7 +1036,7 @@ async def test_a_new_renderer_gives_another_version(archive, monkeypatch):
 
 @pytest.mark.asyncio
 async def test_asking_the_version_of_a_map_the_provider_refuses_raises_its_error(archive):
-    from app.provider.maps import MapTooLargeError
+    from fastgeoapi.provider.maps import MapTooLargeError
 
     with pytest.raises(MapTooLargeError):
         await _version(_provider(archive), width=5000)
@@ -1044,7 +1044,7 @@ async def test_asking_the_version_of_a_map_the_provider_refuses_raises_its_error
 
 @pytest.mark.asyncio
 async def test_a_bucket_map_has_its_version_from_the_range_cache(tmp_path):
-    from app.provider.storage.loopback import close_range_server
+    from fastgeoapi.provider.storage.loopback import close_range_server
 
     provider = _bucket_provider(tmp_path)
     try:
@@ -1073,7 +1073,7 @@ def _digest_style(url, color="#000000", basemap="https://tiles.example/{z}/{x}/{
 
 
 def test_the_address_of_the_data_does_not_count_in_the_style_digest():
-    from app.provider.maplibre import digest_style
+    from fastgeoapi.provider.maplibre import digest_style
 
     one_process = _digest_style("pmtiles://http://127.0.0.1:50123/token-a/source/version")
     another = _digest_style("pmtiles://http://127.0.0.1:50999/token-b/source/version")
@@ -1083,7 +1083,7 @@ def test_the_address_of_the_data_does_not_count_in_the_style_digest():
 
 
 def test_the_layers_and_the_other_sources_count_in_the_style_digest():
-    from app.provider.maplibre import digest_style
+    from fastgeoapi.provider.maplibre import digest_style
 
     base = digest_style(_digest_style("pmtiles://x"), "archive")
     recoloured = _digest_style("pmtiles://x", color="#ffffff")

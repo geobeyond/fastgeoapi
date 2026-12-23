@@ -7,7 +7,7 @@ import threading
 import pytest
 from starlette.testclient import TestClient
 
-from app.pygeoapi.factory import build_openapi, build_pygeoapi_subapp
+from fastgeoapi.pygeoapi.factory import build_openapi, build_pygeoapi_subapp
 from tests.loop_guard import loop_guard
 from tests.pmtiles_fixtures import TILE_BYTES, write_archive
 from tests.test_tiles_async_route import _collection, _config, _get
@@ -18,7 +18,7 @@ MVT = "application/vnd.mapbox-vector-tile"
 def _provider(path) -> dict:
     return {
         "type": "tile",
-        "name": "app.provider.pmtiles.PMTilesProvider",
+        "name": "fastgeoapi.provider.pmtiles.PMTilesProvider",
         "data": str(path),
         "options": {"zoom": {"min": 0, "max": 2}, "schemes": ["WebMercatorQuad"]},
         "format": {"name": "pbf", "mimetype": MVT},
@@ -54,10 +54,10 @@ def test_absent_within_limits_is_204_and_outside_is_404(client):
 def test_the_tile_is_awaited_on_the_loop_without_blocking(client, monkeypatch):
     threads = []
     # pygeoapi's `load_plugin` imports the provider by name, so the live
-    # instance belongs to whatever `app.provider.pmtiles` is in
-    # `sys.modules` now; after another module purged `app.*`, that is not
+    # instance belongs to whatever `fastgeoapi.provider.pmtiles` is in
+    # `sys.modules` now; after another module purged `fastgeoapi.*`, that is not
     # the class this file bound at import. Patch the live one.
-    live = importlib.import_module("app.provider.pmtiles").PMTilesProvider
+    live = importlib.import_module("fastgeoapi.provider.pmtiles").PMTilesProvider
     original = live.aget_tiles
 
     async def spy(self, *args, **kwargs):

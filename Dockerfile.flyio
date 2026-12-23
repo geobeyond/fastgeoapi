@@ -92,4 +92,4 @@ ENTRYPOINT ["tini", "-g", "--"]
 # Run using the fastapi CLI directly, with one worker. The worker count is
 # stated here because nothing in .flyio.env can set it (see the note at
 # the top of that file).
-CMD ["fastapi", "run", "app/main.py", "--app", "app", "--host", "0.0.0.0", "--port", "5000", "--proxy-headers", "--workers", "1"]
+CMD ["fastapi", "run", "fastgeoapi/main.py", "--app", "app", "--host", "0.0.0.0", "--port", "5000", "--proxy-headers", "--workers", "1"]

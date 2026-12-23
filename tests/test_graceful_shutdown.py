@@ -1,6 +1,6 @@
 """Stopping the server while a pygeoapi call still runs in its thread.
 
-``app.*`` is imported at the top of this module, nowhere else.
+``fastgeoapi.*`` is imported at the top of this module, nowhere else.
 """
 
 import asyncio
@@ -13,10 +13,10 @@ import pytest
 from pygeoapi.util import yaml_load
 from starlette.requests import Request
 
-from app import cli
-from app.provider.duckdb_ import connect
-from app.provider.geoparquet import GeoParquetProvider
-from app.pygeoapi.factory import build_api, build_openapi, execute
+from fastgeoapi import cli
+from fastgeoapi.provider.duckdb_ import connect
+from fastgeoapi.provider.geoparquet import GeoParquetProvider
+from fastgeoapi.pygeoapi.factory import build_api, build_openapi, execute
 
 LAKES = str(Path(__file__).parent / "data" / "lakes.parquet")
 # Ten billion rows: the query runs until something stops it.

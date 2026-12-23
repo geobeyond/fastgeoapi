@@ -15,8 +15,8 @@ from authlib.jose import JsonWebKey, jwt
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
 
-from app.auth.auth_jwks import JWKSAuthentication, JWKSConfig
-from app.auth.exceptions import Oauth2Error
+from fastgeoapi.auth.auth_jwks import JWKSAuthentication, JWKSConfig
+from fastgeoapi.auth.exceptions import Oauth2Error
 
 
 # Generate a test RSA key pair for signing JWTs

@@ -2,8 +2,8 @@
 
 import pytest
 
-from app.maps.contract import MapStyles, SourceContent
-from app.maps.styles import MapLibreStyles, create_maplibre_styles, default_style
+from fastgeoapi.maps.contract import MapStyles, SourceContent
+from fastgeoapi.maps.styles import MapLibreStyles, create_maplibre_styles, default_style
 
 ROADS = SourceContent("vector", layers=("roads",))
 

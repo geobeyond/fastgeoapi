@@ -7,7 +7,7 @@ on a real deployment (ADR-0011, the measurement).
 
 import pytest
 
-from app.provider.pmtiles import PMTilesProvider
+from fastgeoapi.provider.pmtiles import PMTilesProvider
 from tests.pmtiles_fixtures import TILE_BYTES, write_archive
 
 boto3 = pytest.importorskip("boto3")
@@ -42,7 +42,7 @@ def test_a_tile_is_read_by_range_from_the_bucket(bucket, monkeypatch):
     provider = PMTilesProvider(
         {
             "type": "tile",
-            "name": "app.provider.pmtiles.PMTilesProvider",
+            "name": "fastgeoapi.provider.pmtiles.PMTilesProvider",
             "data": f"s3://{BUCKET}/{KEY}",
             "store_options": {
                 "endpoint": bucket.removeprefix("http://"),

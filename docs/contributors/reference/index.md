@@ -10,24 +10,24 @@ piece behaves the way it does.
 
 ## Building pygeoapi programmatically
 
-::: app.pygeoapi.factory
+::: fastgeoapi.pygeoapi.factory
 
 ## The storage layer
 
-::: app.provider.storage.factory
+::: fastgeoapi.provider.storage.factory
 
-::: app.provider.storage.ranges
+::: fastgeoapi.provider.storage.ranges
 
 ## Providers with two faces
 
-::: app.provider.base
+::: fastgeoapi.provider.base
 
-::: app.provider.sansio
+::: fastgeoapi.provider.sansio
 
-::: app.interfaces.providers
+::: fastgeoapi.interfaces.providers
 
-::: app.pygeoapi.api_async.tiles
+::: fastgeoapi.pygeoapi.api_async.tiles
 
 ## The configuration editor
 
-::: app.editor.inspect
+::: fastgeoapi.editor.inspect

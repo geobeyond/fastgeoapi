@@ -16,14 +16,14 @@ def _fresh_fakes():
 
 
 def _queue(fake="ok", **limits):
-    from app.maps.queue import RenderQueue
+    from fastgeoapi.maps.queue import RenderQueue
 
     limits = {"size": 8, "timeout": 5.0, "render_limit": 20.0, **limits}
     return RenderQueue(lambda: create_fake_renderer({"fake": fake}), **limits)
 
 
 def _request():
-    from app.maps.contract import MapRequest
+    from fastgeoapi.maps.contract import MapRequest
 
     return MapRequest(bbox=(0.0, 0.0, 1000.0, 1000.0), width=16, height=16, style={})
 
@@ -48,7 +48,7 @@ async def test_the_renderer_is_built_at_the_first_map_only():
 
 @pytest.mark.asyncio
 async def test_a_full_queue_refuses_the_next_map():
-    from app.maps.queue import QueueFullError
+    from fastgeoapi.maps.queue import QueueFullError
 
     FakeRenderer.gate = asyncio.Event()
     queue = _queue("gate", size=1)
@@ -78,7 +78,7 @@ async def test_a_cancelled_wait_gives_its_place_back():
 
 @pytest.mark.asyncio
 async def test_a_slow_map_times_out_and_its_render_goes_on():
-    from app.maps.queue import DrawTimeoutError
+    from fastgeoapi.maps.queue import DrawTimeoutError
 
     FakeRenderer.gate = asyncio.Event()
     queue = _queue("gate", timeout=0.05, render_limit=5.0)
@@ -93,7 +93,7 @@ async def test_a_slow_map_times_out_and_its_render_goes_on():
 
 @pytest.mark.asyncio
 async def test_a_render_past_its_limit_replaces_the_renderer():
-    from app.maps.queue import DrawTimeoutError
+    from fastgeoapi.maps.queue import DrawTimeoutError
 
     queue = _queue("slow", timeout=1.0, render_limit=0.1)
 
@@ -105,7 +105,7 @@ async def test_a_render_past_its_limit_replaces_the_renderer():
 
 @pytest.mark.asyncio
 async def test_a_failing_renderer_is_replaced_and_its_error_kept_private():
-    from app.maps.contract import RenderError
+    from fastgeoapi.maps.contract import RenderError
 
     queue = _queue("oserror-once")
 

@@ -1,6 +1,6 @@
 """The STAC pages: the root, a catalog, an item with its assets and footprint.
 
-``app.*`` is imported inside ``tests.html_fixtures.native_client``, and nowhere else here.
+``fastgeoapi.*`` is imported inside ``tests.html_fixtures.native_client``, and nowhere else here.
 """
 
 import pytest

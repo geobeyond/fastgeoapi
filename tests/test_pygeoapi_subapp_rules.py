@@ -9,7 +9,7 @@ from starlette.applications import Starlette
 from starlette.routing import Mount
 from starlette.testclient import TestClient
 
-from app.pygeoapi.factory import build_openapi, build_pygeoapi_subapp
+from fastgeoapi.pygeoapi.factory import build_openapi, build_pygeoapi_subapp
 
 CONTEXT = "/geoapi"
 """Where the server mounts the sub-app, as FASTGEOAPI_CONTEXT does."""

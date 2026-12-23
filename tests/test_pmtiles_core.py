@@ -6,7 +6,7 @@ import pytest
 from pmtiles.tile import Compression, zxy_to_tileid
 from pygeoapi.provider.base import ProviderQueryError
 
-from app.provider.pmtiles import (
+from fastgeoapi.provider.pmtiles import (
     HEADER_LENGTH,
     LeafCache,
     get_zoom_limits,
@@ -15,7 +15,7 @@ from app.provider.pmtiles import (
     open_archive,
     read_tile,
 )
-from app.provider.sansio import drive, drive_sync
+from fastgeoapi.provider.sansio import drive, drive_sync
 from tests.pmtiles_fixtures import TILE_BYTES, leafy_archive, write_archive
 
 

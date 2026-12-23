@@ -11,7 +11,7 @@ from importlib.metadata import version as package_version
 
 import pytest
 
-from app.mcp.card import (
+from fastgeoapi.mcp.card import (
     SERVER_CARD_PATH,
     SUPPORTED_PROTOCOL_VERSIONS,
     build_server_card,
@@ -127,9 +127,9 @@ def test_the_version_comes_from_pyproject_when_the_distribution_is_absent(monkey
     from importlib.metadata import PackageNotFoundError
     from pathlib import Path
 
-    # Module and function taken together: earlier tests purge `app.*`
+    # Module and function taken together: earlier tests purge `fastgeoapi.*`
     # from `sys.modules`, and the module-level import above may be stale.
-    import app.mcp.card as card_mod
+    import fastgeoapi.mcp.card as card_mod
 
     def absent(name: str) -> str:
         raise PackageNotFoundError(name)
@@ -143,7 +143,7 @@ def test_the_version_comes_from_pyproject_when_the_distribution_is_absent(monkey
 
 
 def _env(config_path: str, *, with_mcp: bool) -> dict[str, str]:
-    """The environment `app.main` needs to build the application in a test.
+    """The environment `fastgeoapi.main` needs to build the application in a test.
 
     Mirrors the reload test in `test_mcp_tool_refresh.py`; unauthenticated
     MCP is opted in explicitly because the fail-closed guard refuses to
@@ -186,12 +186,12 @@ def test_the_card_is_served_at_the_well_known_path_when_mcp_is_on():
     with mock.patch.dict(
         os.environ, _env("tests/data/pygeoapi-config.yml", with_mcp=True), clear=False
     ):
-        for key in [k for k in sys.modules if k.startswith("app.")]:
+        for key in [k for k in sys.modules if k.startswith("fastgeoapi.")]:
             del sys.modules[key]
-        from app.config.app import FactoryConfig
+        from fastgeoapi.config.app import FactoryConfig
 
         FactoryConfig.get_config.cache_clear()
-        import app.main as main_mod
+        import fastgeoapi.main as main_mod
 
         # No `with`: entering the client runs the lifespan, and the
         # mounted MCP app's session manager does not survive a second
@@ -220,12 +220,12 @@ def test_without_mcp_the_card_does_not_exist():
     with mock.patch.dict(
         os.environ, _env("tests/data/pygeoapi-config.yml", with_mcp=False), clear=False
     ):
-        for key in [k for k in sys.modules if k.startswith("app.")]:
+        for key in [k for k in sys.modules if k.startswith("fastgeoapi.")]:
             del sys.modules[key]
-        from app.config.app import FactoryConfig
+        from fastgeoapi.config.app import FactoryConfig
 
         FactoryConfig.get_config.cache_clear()
-        import app.main as main_mod
+        import fastgeoapi.main as main_mod
 
         response = TestClient(main_mod.app).get(SERVER_CARD_PATH)
 
@@ -243,12 +243,12 @@ def test_the_name_setting_reaches_the_card():
     env = _env("tests/data/pygeoapi-config.yml", with_mcp=True)
     env["DEV_FASTGEOAPI_MCP_SERVER_NAME"] = "it.geobeyond/fastgeoapi"
     with mock.patch.dict(os.environ, env, clear=False):
-        for key in [k for k in sys.modules if k.startswith("app.")]:
+        for key in [k for k in sys.modules if k.startswith("fastgeoapi.")]:
             del sys.modules[key]
-        from app.config.app import FactoryConfig
+        from fastgeoapi.config.app import FactoryConfig
 
         FactoryConfig.get_config.cache_clear()
-        import app.main as main_mod
+        import fastgeoapi.main as main_mod
 
         response = TestClient(main_mod.app).get(SERVER_CARD_PATH)
 
@@ -273,12 +273,12 @@ def test_a_card_that_cannot_be_built_does_not_take_the_service_down():
     env = _env("tests/data/pygeoapi-config.yml", with_mcp=True)
     env["DEV_FASTGEOAPI_MCP_SERVER_NAME"] = "no-slash-here"
     with mock.patch.dict(os.environ, env, clear=False):
-        for key in [k for k in sys.modules if k.startswith("app.")]:
+        for key in [k for k in sys.modules if k.startswith("fastgeoapi.")]:
             del sys.modules[key]
-        from app.config.app import FactoryConfig
+        from fastgeoapi.config.app import FactoryConfig
 
         FactoryConfig.get_config.cache_clear()
-        import app.main as main_mod
+        import fastgeoapi.main as main_mod
 
         client = TestClient(main_mod.app)
         health = client.get("/healthz")
@@ -312,12 +312,12 @@ async def test_a_reload_updates_the_card(tmp_path):
     target.write_text(yaml.safe_dump(config))
 
     with mock.patch.dict(os.environ, _env(str(target), with_mcp=True), clear=False):
-        for key in [k for k in sys.modules if k.startswith("app.")]:
+        for key in [k for k in sys.modules if k.startswith("fastgeoapi.")]:
             del sys.modules[key]
-        from app.config.app import FactoryConfig
+        from fastgeoapi.config.app import FactoryConfig
 
         FactoryConfig.get_config.cache_clear()
-        import app.main as main_mod
+        import fastgeoapi.main as main_mod
 
         before = TestClient(main_mod.app).get(SERVER_CARD_PATH).json()["title"]
         assert before == "pygeoapi default instance"

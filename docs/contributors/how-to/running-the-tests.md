@@ -69,7 +69,7 @@ the design up.
 The Italian catalog of the HTML pages,
 `packages/fastgeoapi-html/fastgeoapi_html/locale/it/LC_MESSAGES/messages.po`,
 is edited by hand, and `tests/test_html_catalogs.py` keeps it complete:
-it extracts every string from the templates and from `app/html`, and
+it extracts every string from the templates and from `fastgeoapi/html`, and
 fails on each one the catalog does not translate. A string you add to a
 page therefore needs its `msgid` and `msgstr` in the catalog in the same
 change. The pages read the `.po` file as it is, so there is no `.mo` to

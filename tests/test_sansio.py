@@ -2,8 +2,8 @@
 
 import pytest
 
-import app.provider.sansio as sansio
-from app.provider.sansio import Core, drive, drive_sync
+import fastgeoapi.provider.sansio as sansio
+from fastgeoapi.provider.sansio import Core, drive, drive_sync
 
 
 class _Memory:

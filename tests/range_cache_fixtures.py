@@ -9,7 +9,7 @@ from obstore.store import MemoryStore
 
 def memory_store() -> Any:
     """A fresh in-memory store behind the storage layer's adapter."""
-    from app.provider.storage import ObstoreStore
+    from fastgeoapi.provider.storage import ObstoreStore
 
     return ObstoreStore(MemoryStore())
 
@@ -116,7 +116,7 @@ def range_cache(
     store: Any, *, max_bytes: int = 1 << 20, revalidate_seconds: float = 300.0, clock: Any = None
 ) -> Any:
     """A range cache over ``store``, with a clock the test can move."""
-    from app.provider.storage import RangeCache
+    from fastgeoapi.provider.storage import RangeCache
 
     return RangeCache(
         lambda: store,

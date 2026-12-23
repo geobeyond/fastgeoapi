@@ -2,7 +2,7 @@
 
 Imports stay at module level and spies are installed with
 ``monkeypatch.setattr`` on the module object (other test modules purge
-``app.*`` from ``sys.modules``).
+``fastgeoapi.*`` from ``sys.modules``).
 """
 
 import asyncio
@@ -13,10 +13,10 @@ import threading
 import pytest
 from pygeoapi.provider.tile import ProviderTileNotFoundError
 
-import app.provider.pmtiles as pmtiles_module
-from app.interfaces import AsyncTileProvider
-from app.provider.base import async_view
-from app.provider.pmtiles import PMTilesProvider
+import fastgeoapi.provider.pmtiles as pmtiles_module
+from fastgeoapi.interfaces import AsyncTileProvider
+from fastgeoapi.provider.base import async_view
+from fastgeoapi.provider.pmtiles import PMTilesProvider
 from tests.pmtiles_fixtures import TILE_BYTES, write_archive
 
 # Incompressible on purpose: gzip must leave it above the inline-inflate limit.
@@ -28,7 +28,7 @@ SERVICE_PATH = f"{SERVER}/collections/places/tiles/{{tileMatrixSetId}}/{{tileMat
 def _definition(path, zoom=(0, 2)) -> dict:
     return {
         "type": "tile",
-        "name": "app.provider.pmtiles.PMTilesProvider",
+        "name": "fastgeoapi.provider.pmtiles.PMTilesProvider",
         "data": str(path),
         "options": {"zoom": {"min": zoom[0], "max": zoom[1]}, "schemes": ["WebMercatorQuad"]},
         "format": {"name": "pbf", "mimetype": "application/vnd.mapbox-vector-tile"},

@@ -22,7 +22,7 @@ import copy
 import pytest
 from pygeoapi.util import yaml_load
 
-from app.pygeoapi.factory import ConfigValidationError, normalize_config
+from fastgeoapi.pygeoapi.factory import ConfigValidationError, normalize_config
 
 CONFIG_PATH = "tests/data/pygeoapi-config.yml"
 
@@ -207,20 +207,20 @@ def test_startup_refuses_and_names_the_document(tmp_path, valid_config):
         "DEV_OPA_ENABLED": "false",
     }
     with mock.patch.dict(os.environ, env, clear=False):
-        for key in [k for k in sys.modules if k.startswith("app.")]:
+        for key in [k for k in sys.modules if k.startswith("fastgeoapi.")]:
             del sys.modules[key]
-        from app.config.app import FactoryConfig
+        from fastgeoapi.config.app import FactoryConfig
 
         FactoryConfig.get_config.cache_clear()
         # After the purge this is a NEW class object: the one imported at
         # module level would not match what a freshly imported `main`
         # raises, and `pytest.raises` would let the error through.
-        from app.pygeoapi.factory import ConfigValidationError as Fresh
+        from fastgeoapi.pygeoapi.factory import ConfigValidationError as Fresh
 
         # Importing `main` IS the boot: the app is built at module level,
         # so this is where a deployment discovers the problem.
         with pytest.raises(Fresh) as raised:
-            import app.main  # ruff: ignore[unused-import]
+            import fastgeoapi.main  # ruff: ignore[unused-import]
 
     message = str(raised.value)
     assert "resources" in message, message

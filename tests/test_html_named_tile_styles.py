@@ -1,6 +1,6 @@
 """The pages of a tile collection whose tile provider names several styles.
 
-``app.*`` is imported inside ``tests.html_fixtures.native_client``, and nowhere else here.
+``fastgeoapi.*`` is imported inside ``tests.html_fixtures.native_client``, and nowhere else here.
 """
 
 import json

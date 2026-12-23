@@ -11,7 +11,7 @@ class TestOpenAPIResolver:
 
     def test_resolve_simple_external_ref(self):
         """Test resolving a simple external $ref."""
-        from app.utils.openapi_resolver import resolve_external_refs
+        from fastgeoapi.utils.openapi_resolver import resolve_external_refs
 
         # Mock the external schema
         external_schema = {"type": "string", "description": "A link"}
@@ -37,7 +37,7 @@ class TestOpenAPIResolver:
             },
         }
 
-        with mock.patch("app.utils.openapi_resolver._fetch_remote_document") as mock_fetch:
+        with mock.patch("fastgeoapi.utils.openapi_resolver._fetch_remote_document") as mock_fetch:
             mock_fetch.return_value = {"components": {"schemas": {"link": external_schema}}}
             resolved = resolve_external_refs(spec)
 
@@ -50,7 +50,7 @@ class TestOpenAPIResolver:
 
     def test_preserve_local_refs(self):
         """Test that local $refs (starting with #) are preserved."""
-        from app.utils.openapi_resolver import resolve_external_refs
+        from fastgeoapi.utils.openapi_resolver import resolve_external_refs
 
         spec = {
             "openapi": "3.0.0",
@@ -89,7 +89,7 @@ class TestOpenAPIResolver:
 
     def test_resolve_nested_external_refs(self):
         """Test resolving nested external $refs (refs within resolved refs)."""
-        from app.utils.openapi_resolver import resolve_external_refs
+        from fastgeoapi.utils.openapi_resolver import resolve_external_refs
 
         # First level external schema references another external schema
         level1_schema = {
@@ -129,7 +129,7 @@ class TestOpenAPIResolver:
             raise ValueError(f"Unexpected URL: {url}")
 
         with mock.patch(
-            "app.utils.openapi_resolver._fetch_remote_document",
+            "fastgeoapi.utils.openapi_resolver._fetch_remote_document",
             side_effect=mock_fetch,
         ):
             resolved = resolve_external_refs(spec)
@@ -143,7 +143,7 @@ class TestOpenAPIResolver:
 
     def test_cache_remote_documents(self):
         """Test that remote documents are cached and not fetched multiple times."""
-        from app.utils.openapi_resolver import resolve_external_refs
+        from fastgeoapi.utils.openapi_resolver import resolve_external_refs
 
         external_schema = {"type": "string"}
 
@@ -183,7 +183,7 @@ class TestOpenAPIResolver:
             },
         }
 
-        with mock.patch("app.utils.openapi_resolver._fetch_remote_document") as mock_fetch:
+        with mock.patch("fastgeoapi.utils.openapi_resolver._fetch_remote_document") as mock_fetch:
             mock_fetch.return_value = {"components": {"schemas": {"link": external_schema}}}
             resolve_external_refs(spec)
 
@@ -192,7 +192,7 @@ class TestOpenAPIResolver:
 
     def test_resolve_refs_in_arrays(self):
         """Test resolving $refs inside arrays."""
-        from app.utils.openapi_resolver import resolve_external_refs
+        from fastgeoapi.utils.openapi_resolver import resolve_external_refs
 
         external_schema = {"type": "string"}
 
@@ -222,7 +222,7 @@ class TestOpenAPIResolver:
             },
         }
 
-        with mock.patch("app.utils.openapi_resolver._fetch_remote_document") as mock_fetch:
+        with mock.patch("fastgeoapi.utils.openapi_resolver._fetch_remote_document") as mock_fetch:
             mock_fetch.return_value = {"components": {"schemas": {"a": external_schema}}}
             resolved = resolve_external_refs(spec)
 
@@ -234,7 +234,7 @@ class TestOpenAPIResolver:
 
     def test_handle_yaml_and_json_remote_files(self):
         """Test that both YAML and JSON remote files are handled correctly."""
-        from app.utils.openapi_resolver import resolve_external_refs
+        from fastgeoapi.utils.openapi_resolver import resolve_external_refs
 
         yaml_schema = {"type": "string", "description": "from yaml"}
         json_schema = {"type": "number", "description": "from json"}
@@ -283,7 +283,7 @@ class TestOpenAPIResolver:
             raise ValueError(f"Unexpected URL: {url}")
 
         with mock.patch(
-            "app.utils.openapi_resolver._fetch_remote_document",
+            "fastgeoapi.utils.openapi_resolver._fetch_remote_document",
             side_effect=mock_fetch,
         ):
             resolved = resolve_external_refs(spec)
@@ -300,7 +300,7 @@ class TestOpenAPIResolver:
 
     def test_count_external_refs(self):
         """Test counting external references in a spec."""
-        from app.utils.openapi_resolver import count_external_refs
+        from fastgeoapi.utils.openapi_resolver import count_external_refs
 
         spec = {
             "paths": {
@@ -320,7 +320,7 @@ class TestOpenAPIResolver:
 
     def test_has_external_refs(self):
         """Test checking if spec has external references."""
-        from app.utils.openapi_resolver import has_external_refs
+        from fastgeoapi.utils.openapi_resolver import has_external_refs
 
         spec_with_external = {"paths": {"/": {"$ref": "https://example.com/path.yaml#/path"}}}
         spec_with_local_only = {"paths": {"/": {"$ref": "#/components/paths/root"}}}
@@ -332,7 +332,7 @@ class TestOpenAPIResolver:
 
     def test_resolve_real_ogc_style_refs(self):
         """Test resolving OGC API style external references."""
-        from app.utils.openapi_resolver import resolve_external_refs
+        from fastgeoapi.utils.openapi_resolver import resolve_external_refs
 
         # Simulate OGC API style refs
         landing_page_schema = {
@@ -386,7 +386,7 @@ class TestOpenAPIResolver:
             raise ValueError(f"Unexpected URL: {url}")
 
         with mock.patch(
-            "app.utils.openapi_resolver._fetch_remote_document",
+            "fastgeoapi.utils.openapi_resolver._fetch_remote_document",
             side_effect=mock_fetch,
         ):
             resolved = resolve_external_refs(spec)
@@ -401,7 +401,7 @@ class TestOpenAPIResolver:
 
     def test_handle_fetch_error_gracefully(self):
         """Test that fetch errors are handled gracefully."""
-        from app.utils.openapi_resolver import resolve_external_refs
+        from fastgeoapi.utils.openapi_resolver import resolve_external_refs
 
         spec = {
             "openapi": "3.0.0",
@@ -425,7 +425,7 @@ class TestOpenAPIResolver:
         }
 
         with mock.patch(
-            "app.utils.openapi_resolver._fetch_remote_document",
+            "fastgeoapi.utils.openapi_resolver._fetch_remote_document",
             side_effect=httpx.RequestError("Connection failed"),
         ):
             with pytest.raises(httpx.RequestError):
@@ -433,7 +433,7 @@ class TestOpenAPIResolver:
 
     def test_iterative_resolution_until_complete(self):
         """Test that resolution continues until no external refs remain."""
-        from app.utils.openapi_resolver import (
+        from fastgeoapi.utils.openapi_resolver import (
             has_external_refs,
             resolve_external_refs,
         )
@@ -480,7 +480,7 @@ class TestOpenAPIResolver:
             raise ValueError(f"Unexpected URL: {url}")
 
         with mock.patch(
-            "app.utils.openapi_resolver._fetch_remote_document",
+            "fastgeoapi.utils.openapi_resolver._fetch_remote_document",
             side_effect=mock_fetch,
         ):
             resolved = resolve_external_refs(spec)
@@ -500,7 +500,7 @@ class TestOpenAPIResolverCache:
 
     def test_cache_stores_fetched_documents(self, tmp_path):
         """Test that fetched documents are stored in cache directory."""
-        from app.utils.openapi_resolver import resolve_external_refs
+        from fastgeoapi.utils.openapi_resolver import resolve_external_refs
 
         external_schema = {"type": "string"}
         spec = {
@@ -524,7 +524,7 @@ class TestOpenAPIResolverCache:
             },
         }
 
-        with mock.patch("app.utils.openapi_resolver._fetch_remote_document") as mock_fetch:
+        with mock.patch("fastgeoapi.utils.openapi_resolver._fetch_remote_document") as mock_fetch:
             mock_fetch.return_value = {"components": {"schemas": {"a": external_schema}}}
             resolve_external_refs(spec, cache_dir=tmp_path)
 
@@ -534,7 +534,7 @@ class TestOpenAPIResolverCache:
 
     def test_cache_is_used_on_subsequent_calls(self, tmp_path):
         """Test that cached documents are used instead of fetching again."""
-        from app.utils.openapi_resolver import resolve_external_refs
+        from fastgeoapi.utils.openapi_resolver import resolve_external_refs
 
         external_schema = {"type": "string"}
         spec = {
@@ -558,7 +558,7 @@ class TestOpenAPIResolverCache:
             },
         }
 
-        with mock.patch("app.utils.openapi_resolver._fetch_remote_document") as mock_fetch:
+        with mock.patch("fastgeoapi.utils.openapi_resolver._fetch_remote_document") as mock_fetch:
             mock_fetch.return_value = {"components": {"schemas": {"a": external_schema}}}
 
             # First call - should fetch
@@ -571,7 +571,7 @@ class TestOpenAPIResolverCache:
 
     def test_cache_respects_ttl(self, tmp_path):
         """Test that cache entries expire after TTL."""
-        from app.utils.openapi_resolver import resolve_external_refs
+        from fastgeoapi.utils.openapi_resolver import resolve_external_refs
 
         external_schema = {"type": "string"}
         spec = {
@@ -595,7 +595,7 @@ class TestOpenAPIResolverCache:
             },
         }
 
-        with mock.patch("app.utils.openapi_resolver._fetch_remote_document") as mock_fetch:
+        with mock.patch("fastgeoapi.utils.openapi_resolver._fetch_remote_document") as mock_fetch:
             mock_fetch.return_value = {"components": {"schemas": {"a": external_schema}}}
 
             # First call with very short TTL
@@ -608,7 +608,7 @@ class TestOpenAPIResolverCache:
 
     def test_cache_disabled_when_no_cache_dir(self):
         """Test that caching is disabled when cache_dir is None."""
-        from app.utils.openapi_resolver import resolve_external_refs
+        from fastgeoapi.utils.openapi_resolver import resolve_external_refs
 
         external_schema = {"type": "string"}
         spec = {
@@ -632,7 +632,7 @@ class TestOpenAPIResolverCache:
             },
         }
 
-        with mock.patch("app.utils.openapi_resolver._fetch_remote_document") as mock_fetch:
+        with mock.patch("fastgeoapi.utils.openapi_resolver._fetch_remote_document") as mock_fetch:
             mock_fetch.return_value = {"components": {"schemas": {"a": external_schema}}}
 
             # Both calls without cache_dir should fetch
@@ -642,7 +642,7 @@ class TestOpenAPIResolverCache:
 
     def test_cache_creates_directory_if_not_exists(self, tmp_path):
         """Test that cache directory is created if it doesn't exist."""
-        from app.utils.openapi_resolver import resolve_external_refs
+        from fastgeoapi.utils.openapi_resolver import resolve_external_refs
 
         cache_dir = tmp_path / "new_cache_dir"
         assert not cache_dir.exists()
@@ -669,7 +669,7 @@ class TestOpenAPIResolverCache:
             },
         }
 
-        with mock.patch("app.utils.openapi_resolver._fetch_remote_document") as mock_fetch:
+        with mock.patch("fastgeoapi.utils.openapi_resolver._fetch_remote_document") as mock_fetch:
             mock_fetch.return_value = {"components": {"schemas": {"a": external_schema}}}
             resolve_external_refs(spec, cache_dir=cache_dir)
 
@@ -677,7 +677,7 @@ class TestOpenAPIResolverCache:
 
     def test_cache_handles_different_urls_separately(self, tmp_path):
         """Test that different URLs are cached separately."""
-        from app.utils.openapi_resolver import resolve_external_refs
+        from fastgeoapi.utils.openapi_resolver import resolve_external_refs
 
         schema_a = {"type": "string"}
         schema_b = {"type": "number"}
@@ -722,7 +722,7 @@ class TestOpenAPIResolverCache:
             raise ValueError(f"Unexpected URL: {url}")
 
         with mock.patch(
-            "app.utils.openapi_resolver._fetch_remote_document",
+            "fastgeoapi.utils.openapi_resolver._fetch_remote_document",
             side_effect=mock_fetch,
         ):
             resolve_external_refs(spec, cache_dir=tmp_path)
@@ -735,7 +735,7 @@ class TestOpenAPIResolverCache:
         """Test that cache files contain valid JSON with document content."""
         import json
 
-        from app.utils.openapi_resolver import resolve_external_refs
+        from fastgeoapi.utils.openapi_resolver import resolve_external_refs
 
         external_schema = {"type": "string", "description": "test"}
         spec = {
@@ -759,7 +759,7 @@ class TestOpenAPIResolverCache:
             },
         }
 
-        with mock.patch("app.utils.openapi_resolver._fetch_remote_document") as mock_fetch:
+        with mock.patch("fastgeoapi.utils.openapi_resolver._fetch_remote_document") as mock_fetch:
             mock_fetch.return_value = {"components": {"schemas": {"a": external_schema}}}
             resolve_external_refs(spec, cache_dir=tmp_path)
 

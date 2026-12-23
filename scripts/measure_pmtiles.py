@@ -23,8 +23,8 @@ from concurrent.futures import ThreadPoolExecutor
 
 import typer
 
-from app.provider.pmtiles import PMTilesProvider
-from app.provider.storage import SingleFlightRanges
+from fastgeoapi.provider.pmtiles import PMTilesProvider
+from fastgeoapi.provider.storage import SingleFlightRanges
 
 app = typer.Typer(add_completion=False)
 
@@ -133,7 +133,7 @@ def main(
     }
     provider_def = {
         "type": "tile",
-        "name": "app.provider.pmtiles.PMTilesProvider",
+        "name": "fastgeoapi.provider.pmtiles.PMTilesProvider",
         "data": data,
         "store_options": store_options,
         "options": {"zoom": {"min": 0, "max": 22}, "schemes": ["WebMercatorQuad"]},

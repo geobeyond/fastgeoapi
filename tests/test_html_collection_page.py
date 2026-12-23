@@ -1,6 +1,6 @@
 """The page of one collection: what it offers, its facts, and the map that previews it.
 
-``app.*`` is imported inside ``tests.html_fixtures.native_client``, and nowhere else here.
+``fastgeoapi.*`` is imported inside ``tests.html_fixtures.native_client``, and nowhere else here.
 """
 
 import pytest

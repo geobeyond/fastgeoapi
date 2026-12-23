@@ -9,7 +9,7 @@ MAP = "/collections/under_test/map"
 
 
 def test_a_reload_closes_the_provider(contract):
-    from app.pygeoapi.plugin import invalidate_plugin_cache
+    from fastgeoapi.pygeoapi.plugin import invalidate_plugin_cache
 
     response = contract.client.get(MAP, params={"width": 16, "height": 16})
     assert response.status_code == 200, response.text[:200]

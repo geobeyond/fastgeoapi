@@ -1,6 +1,6 @@
 """Cache headers and 304s on the tile and map routes.
 
-``app.*`` is imported inside the two helpers that build a policy and a
+``fastgeoapi.*`` is imported inside the two helpers that build a policy and a
 sub-app, so the sub-app and the providers pygeoapi loads by name come from
 the same modules after another test purges ``sys.modules``. Where a test
 patches a provider class or the settings, it looks the live one up with
@@ -24,13 +24,13 @@ OUTSIDE = "/collections/places/tiles/WebMercatorQuad/5/0/0"
 
 
 def _policy(*, max_age=300, protected=False):
-    from app.pygeoapi.api_async.caching import HttpCache
+    from fastgeoapi.pygeoapi.api_async.caching import HttpCache
 
     return HttpCache(max_age=max_age, protected=protected, code="test")
 
 
 def _subapp(config, **policy):
-    from app.pygeoapi.factory import build_openapi, build_pygeoapi_subapp
+    from fastgeoapi.pygeoapi.factory import build_openapi, build_pygeoapi_subapp
 
     return build_pygeoapi_subapp(config, build_openapi(config), **policy)
 
@@ -38,7 +38,7 @@ def _subapp(config, **policy):
 def _tiles(path) -> dict:
     return {
         "type": "tile",
-        "name": "app.provider.pmtiles.PMTilesProvider",
+        "name": "fastgeoapi.provider.pmtiles.PMTilesProvider",
         "data": str(path),
         "options": {"zoom": {"min": 0, "max": 2}, "schemes": ["WebMercatorQuad"]},
         "format": {"name": "pbf", "mimetype": MVT},
@@ -95,7 +95,7 @@ def test_a_tile_carries_an_etag_and_how_long_to_keep_it(client):
 
 def test_a_tile_asked_with_its_etag_is_304_without_being_read(client, monkeypatch):
     etag = _tile(client).headers["etag"]
-    live = importlib.import_module("app.provider.pmtiles").PMTilesProvider
+    live = importlib.import_module("fastgeoapi.provider.pmtiles").PMTilesProvider
     original = live.aget_tiles
     reads = []
 
@@ -192,7 +192,7 @@ def test_a_max_age_of_zero_sends_no_cache_headers_and_no_304(tmp_path):
 
 
 def test_without_a_policy_the_settings_decide(tmp_path, monkeypatch):
-    settings = importlib.import_module("app.config.app").configuration
+    settings = importlib.import_module("fastgeoapi.config.app").configuration
     monkeypatch.setattr(settings, "FASTGEOAPI_HTTP_MAX_AGE_SECONDS", 120)
     monkeypatch.setattr(settings, "API_KEY_ENABLED", True)
 
@@ -222,7 +222,7 @@ def test_a_provider_without_a_version_gets_no_cache_headers(tmp_path):
 
 
 def test_a_version_that_cannot_be_known_lets_the_tile_through(client, monkeypatch):
-    live = importlib.import_module("app.provider.pmtiles").PMTilesProvider
+    live = importlib.import_module("fastgeoapi.provider.pmtiles").PMTilesProvider
 
     async def unreachable(self, **kwargs):
         raise OSError("the store is unreachable")
@@ -286,7 +286,7 @@ def test_a_map_carries_an_etag_and_how_long_to_keep_it(maps):
 
 def test_a_map_asked_with_its_etag_is_304_without_being_drawn(maps, monkeypatch):
     etag = _map(maps).headers["etag"]
-    live = importlib.import_module("app.provider.maplibre").MapLibreMapProvider
+    live = importlib.import_module("fastgeoapi.provider.maplibre").MapLibreMapProvider
     original = live.arender_map
     drawn = []
 
@@ -320,7 +320,7 @@ def test_only_a_drawn_map_gets_cache_headers(maps):
 
 
 def test_a_version_that_cannot_be_known_lets_the_map_through(maps, monkeypatch):
-    live = importlib.import_module("app.provider.maplibre").MapLibreMapProvider
+    live = importlib.import_module("fastgeoapi.provider.maplibre").MapLibreMapProvider
 
     async def unreachable(self, *args):
         raise OSError("the store is unreachable")

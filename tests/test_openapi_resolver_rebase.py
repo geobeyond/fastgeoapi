@@ -23,11 +23,11 @@ import httpx2
 import pytest
 from fastmcp import FastMCP
 
-# Bound as a module object on purpose: other test modules purge `app.*`
-# from `sys.modules`, after which `mock.patch("app.utils.openapi_resolver…")`
+# Bound as a module object on purpose: other test modules purge `fastgeoapi.*`
+# from `sys.modules`, after which `mock.patch("fastgeoapi.utils.openapi_resolver…")`
 # by name would patch a fresh re-import while the function called here
 # still lives in this one — and would fetch the real OGC documents.
-import app.utils.openapi_resolver as openapi_resolver
+import fastgeoapi.utils.openapi_resolver as openapi_resolver
 
 
 def _navigate(doc: Any, pointer: str) -> Any:

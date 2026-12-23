@@ -3,7 +3,7 @@
 import pytest
 from pygeoapi.provider.base import BaseProvider
 
-from app.provider.base import AsyncProviderMixin, StorageBackedMixin
+from fastgeoapi.provider.base import AsyncProviderMixin, StorageBackedMixin
 from tests.maps_fixtures import (
     FakeRenderer,
     build_map_parameters,
@@ -29,7 +29,7 @@ class PlainMapProvider(AsyncProviderMixin, StorageBackedMixin, BaseProvider):
     native_async = True
 
     def __init__(self, provider_def):
-        from app.maps.queue import RenderQueue
+        from fastgeoapi.maps.queue import RenderQueue
 
         super().__init__(provider_def)
         self._queue = RenderQueue(
@@ -43,20 +43,20 @@ class PlainMapProvider(AsyncProviderMixin, StorageBackedMixin, BaseProvider):
 
     @property
     def limits(self):
-        from app.interfaces.providers import MapLimits
+        from fastgeoapi.interfaces.providers import MapLimits
 
         return MapLimits(32, 32, None)
 
     @property
     def capabilities(self):
-        from app.interfaces.providers import MapCapabilities
+        from fastgeoapi.interfaces.providers import MapCapabilities
 
         return MapCapabilities(
             crs=(WEB_MERCATOR,), default_crs=WEB_MERCATOR, formats=("png",), styles=()
         )
 
     async def arender_map(self, parameters):
-        from app.provider.maps import build_map_request, draw_map
+        from fastgeoapi.provider.maps import build_map_request, draw_map
 
         request = build_map_request(
             self._style,
@@ -79,17 +79,17 @@ class PlainMapProvider(AsyncProviderMixin, StorageBackedMixin, BaseProvider):
 
 
 def test_the_maplibre_provider_is_one_line_of_bases_like_the_others():
-    # Imported here, not at the top: tests that purge `app.*` from sys.modules
+    # Imported here, not at the top: tests that purge `fastgeoapi.*` from sys.modules
     # re-import the mixins, and the provider inherits from the new ones.
-    from app.provider.base import AsyncProviderMixin, StorageBackedMixin
-    from app.provider.maplibre import MapLibreMapProvider
+    from fastgeoapi.provider.base import AsyncProviderMixin, StorageBackedMixin
+    from fastgeoapi.provider.maplibre import MapLibreMapProvider
 
     assert MapLibreMapProvider.__bases__ == (AsyncProviderMixin, StorageBackedMixin, BaseProvider)
 
 
 @pytest.mark.asyncio
 async def test_another_family_draws_by_composing_the_same_parts(tmp_path):
-    from app.interfaces.providers import AsyncMapProvider
+    from fastgeoapi.interfaces.providers import AsyncMapProvider
 
     provider = PlainMapProvider(map_provider(tmp_path / "roads.bin"))
 
@@ -104,7 +104,7 @@ async def test_another_family_draws_by_composing_the_same_parts(tmp_path):
 
 @pytest.mark.asyncio
 async def test_another_family_keeps_the_limits_and_errors_of_the_parts(tmp_path):
-    from app.provider.maps import MapParameterError, MapTooLargeError
+    from fastgeoapi.provider.maps import MapParameterError, MapTooLargeError
 
     provider = PlainMapProvider(map_provider(tmp_path / "roads.bin"))
 
@@ -119,8 +119,8 @@ async def test_another_family_keeps_the_limits_and_errors_of_the_parts(tmp_path)
 
 
 def test_the_maplibre_classes_follow_from_its_capabilities(tmp_path):
-    from app.provider.maplibre import MapLibreMapProvider
-    from app.pygeoapi.map_limits import derive_map_conformance
+    from fastgeoapi.provider.maplibre import MapLibreMapProvider
+    from fastgeoapi.pygeoapi.map_limits import derive_map_conformance
 
     maps = "http://www.opengis.net/spec/ogcapi-maps-1/1.0/conf"
     archive = write_archive(tmp_path / "roads.pmtiles", {(0, 0, 0): TILE_BYTES(0, 0, 0)})

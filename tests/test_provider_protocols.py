@@ -1,7 +1,7 @@
 """Capability Protocols: structure decides, not descent (ADR-0010, decision 4)."""
 
-from app.interfaces import AsyncFeatureProvider, AsyncTileProvider
-from app.provider.base import AsyncProviderMixin
+from fastgeoapi.interfaces import AsyncFeatureProvider, AsyncTileProvider
+from fastgeoapi.provider.base import AsyncProviderMixin
 
 
 class _TileRoot:

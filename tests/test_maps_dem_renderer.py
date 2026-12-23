@@ -22,7 +22,7 @@ WEB_MERCATOR = "http://www.opengis.net/def/crs/EPSG/0/3857"
 # Around the fixture's cone: its slopes fill the middle, flat land the corners.
 AROUND_THE_CONE = [-4_000_000.0, -4_000_000.0, 4_000_000.0, 4_000_000.0]
 BACKGROUND = (242, 239, 233)  # the default hillshade style's background, #f2efe9
-REAL = "app.maps.mlnative.create_renderer"
+REAL = "fastgeoapi.maps.mlnative.create_renderer"
 
 
 def _share(image: Image.Image, colour: tuple[int, int, int], tolerance: int = 8) -> float:
@@ -36,7 +36,7 @@ def _share(image: Image.Image, colour: tuple[int, int, int], tolerance: int = 8)
 
 @pytest.mark.asyncio
 async def test_an_elevation_archive_is_shaded_by_the_real_renderer(tmp_path):
-    from app.provider.maplibre import MapLibreMapProvider
+    from fastgeoapi.provider.maplibre import MapLibreMapProvider
 
     archive = terrarium_archive(tmp_path / "terrain.pmtiles")
     provider = MapLibreMapProvider(map_provider(archive, renderer=REAL, dem="terrarium"))

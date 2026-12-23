@@ -30,7 +30,7 @@ def clean_modules_and_env():
         os.environ[key] = value
 
     # Clean up app modules for fresh imports
-    modules_to_remove = [key for key in sys.modules.keys() if key.startswith("app.")]
+    modules_to_remove = [key for key in sys.modules.keys() if key.startswith("fastgeoapi.")]
     for module in modules_to_remove:
         if module not in original_modules:
             del sys.modules[module]
@@ -50,17 +50,17 @@ def reload_app_with_env(env_vars: dict):
         The reloaded FastAPI application instance.
     """
     # Clear all app modules to ensure clean reload
-    modules_to_remove = [key for key in sys.modules.keys() if key.startswith("app.")]
+    modules_to_remove = [key for key in sys.modules.keys() if key.startswith("fastgeoapi.")]
     for module in modules_to_remove:
         del sys.modules[module]
 
     # Clear the configuration cache
-    from app.config.app import FactoryConfig
+    from fastgeoapi.config.app import FactoryConfig
 
     FactoryConfig.get_config.cache_clear()
 
     # Now import and create the app with new environment
-    from app.main import create_app
+    from fastgeoapi.main import create_app
 
     return create_app()
 
@@ -410,15 +410,15 @@ class TestStartupWorkflowAWSLambda:
 
             # Verify that the app module doesn't have handler attribute
             # when AWS_LAMBDA_DEPLOY is false
-            modules_to_remove = [key for key in sys.modules.keys() if key.startswith("app.")]
+            modules_to_remove = [key for key in sys.modules.keys() if key.startswith("fastgeoapi.")]
             for module in modules_to_remove:
                 del sys.modules[module]
 
-            from app.config.app import FactoryConfig
+            from fastgeoapi.config.app import FactoryConfig
 
             FactoryConfig.get_config.cache_clear()
 
-            from app.config.app import configuration as cfg
+            from fastgeoapi.config.app import configuration as cfg
 
             # AWS_LAMBDA_DEPLOY should be False for dev
             assert cfg.AWS_LAMBDA_DEPLOY is False
@@ -565,16 +565,16 @@ class TestStartupWorkflowMCP:
 
         with mock.patch.dict(os.environ, env_vars, clear=False):
             # Need to reload the entire main module to test MCP mounting
-            modules_to_remove = [key for key in sys.modules.keys() if key.startswith("app.")]
+            modules_to_remove = [key for key in sys.modules.keys() if key.startswith("fastgeoapi.")]
             for module in modules_to_remove:
                 del sys.modules[module]
 
-            from app.config.app import FactoryConfig
+            from fastgeoapi.config.app import FactoryConfig
 
             FactoryConfig.get_config.cache_clear()
 
             # Import the app directly from main (which includes MCP setup at module level)
-            from app.main import app
+            from fastgeoapi.main import app
 
             assert app is not None
 
@@ -640,17 +640,17 @@ class TestStartupWorkflowMCP:
 
         with mock.patch.dict(os.environ, env_vars, clear=False):
             # Clear modules to get fresh import
-            modules_to_remove = [key for key in sys.modules.keys() if key.startswith("app.")]
+            modules_to_remove = [key for key in sys.modules.keys() if key.startswith("fastgeoapi.")]
             for module in modules_to_remove:
                 del sys.modules[module]
 
-            from app.config.app import FactoryConfig
+            from fastgeoapi.config.app import FactoryConfig
 
             FactoryConfig.get_config.cache_clear()
 
             # Import triggers the openapi artifact write at module level
             # (_write_openapi_artifact in the programmatic bootstrap)
-            from app.main import app
+            from fastgeoapi.main import app
 
             assert app is not None
 
@@ -732,15 +732,15 @@ class TestStartupWorkflowMCPAuth:
         }
 
         with mock.patch.dict(os.environ, env_vars, clear=False):
-            modules_to_remove = [key for key in sys.modules.keys() if key.startswith("app.")]
+            modules_to_remove = [key for key in sys.modules.keys() if key.startswith("fastgeoapi.")]
             for module in modules_to_remove:
                 del sys.modules[module]
 
-            from app.config.app import FactoryConfig
+            from fastgeoapi.config.app import FactoryConfig
 
             FactoryConfig.get_config.cache_clear()
 
-            from app.main import app
+            from fastgeoapi.main import app
 
             assert app is not None
 
@@ -782,18 +782,18 @@ class TestStartupWorkflowMCPAuth:
         }
 
         with mock.patch.dict(os.environ, env_vars, clear=False):
-            modules_to_remove = [key for key in sys.modules.keys() if key.startswith("app.")]
+            modules_to_remove = [key for key in sys.modules.keys() if key.startswith("fastgeoapi.")]
             for module in modules_to_remove:
                 del sys.modules[module]
 
-            from app.config.app import FactoryConfig
+            from fastgeoapi.config.app import FactoryConfig
 
             FactoryConfig.get_config.cache_clear()
 
-            # The guard fires during app.main's module-level bootstrap,
+            # The guard fires during fastgeoapi.main's module-level bootstrap,
             # so the import itself must raise.
             with pytest.raises(RuntimeError, match="unauthenticated") as exc:
-                from app.main import create_mcp_server  # ruff: ignore[unused-import]
+                from fastgeoapi.main import create_mcp_server  # ruff: ignore[unused-import]
             assert type(exc.value).__name__ == "MCPAuthMisconfiguredError"
 
     def test_mcp_oidc_auth_config_creation(self):
@@ -830,11 +830,11 @@ class TestStartupWorkflowMCPAuth:
 
         with mock.patch.dict(os.environ, env_vars, clear=False):
             # Clean app modules
-            modules_to_remove = [key for key in sys.modules.keys() if key.startswith("app.")]
+            modules_to_remove = [key for key in sys.modules.keys() if key.startswith("fastgeoapi.")]
             for module in modules_to_remove:
                 del sys.modules[module]
 
-            from app.config.app import FactoryConfig
+            from fastgeoapi.config.app import FactoryConfig
 
             FactoryConfig.get_config.cache_clear()
 
@@ -845,7 +845,7 @@ class TestStartupWorkflowMCPAuth:
 
             with mock.patch("requests.get", return_value=mock_response):
                 with mock.patch("httpx2.get", return_value=mock_response):
-                    from app.main import create_mcp_server
+                    from fastgeoapi.main import create_mcp_server
 
                     mcp_server, mcp_app, well_known_routes, _ = create_mcp_server()
 
@@ -887,11 +887,11 @@ class TestStartupWorkflowMCPAuth:
         }
 
         with mock.patch.dict(os.environ, env_vars, clear=False):
-            modules_to_remove = [key for key in sys.modules.keys() if key.startswith("app.")]
+            modules_to_remove = [key for key in sys.modules.keys() if key.startswith("fastgeoapi.")]
             for module in modules_to_remove:
                 del sys.modules[module]
 
-            from app.config.app import FactoryConfig
+            from fastgeoapi.config.app import FactoryConfig
 
             FactoryConfig.get_config.cache_clear()
 
@@ -902,7 +902,7 @@ class TestStartupWorkflowMCPAuth:
 
             with mock.patch("requests.get", return_value=mock_response):
                 with mock.patch("httpx2.get", return_value=mock_response):
-                    from app.main import create_mcp_server
+                    from fastgeoapi.main import create_mcp_server
 
                     mcp_server, _, well_known_routes, _ = create_mcp_server()
 
@@ -944,11 +944,11 @@ class TestStartupWorkflowMCPAuth:
         }
 
         with mock.patch.dict(os.environ, env_vars, clear=False):
-            modules_to_remove = [key for key in sys.modules.keys() if key.startswith("app.")]
+            modules_to_remove = [key for key in sys.modules.keys() if key.startswith("fastgeoapi.")]
             for module in modules_to_remove:
                 del sys.modules[module]
 
-            from app.config.app import FactoryConfig
+            from fastgeoapi.config.app import FactoryConfig
 
             FactoryConfig.get_config.cache_clear()
 
@@ -959,7 +959,7 @@ class TestStartupWorkflowMCPAuth:
 
             with mock.patch("requests.get", return_value=mock_response):
                 with mock.patch("httpx2.get", return_value=mock_response):
-                    from app.main import create_mcp_server
+                    from fastgeoapi.main import create_mcp_server
 
                     mcp_server, _, well_known_routes, _ = create_mcp_server()
 
@@ -1000,11 +1000,11 @@ class TestStartupWorkflowMCPAuth:
         }
 
         with mock.patch.dict(os.environ, env_vars, clear=False):
-            modules_to_remove = [key for key in sys.modules.keys() if key.startswith("app.")]
+            modules_to_remove = [key for key in sys.modules.keys() if key.startswith("fastgeoapi.")]
             for module in modules_to_remove:
                 del sys.modules[module]
 
-            from app.config.app import FactoryConfig
+            from fastgeoapi.config.app import FactoryConfig
 
             FactoryConfig.get_config.cache_clear()
 
@@ -1015,7 +1015,7 @@ class TestStartupWorkflowMCPAuth:
 
             with mock.patch("requests.get", return_value=mock_response):
                 with mock.patch("httpx2.get", return_value=mock_response):
-                    from app.main import create_mcp_server
+                    from fastgeoapi.main import create_mcp_server
 
                     _, _, well_known_routes, _ = create_mcp_server()
 

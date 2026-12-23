@@ -39,8 +39,8 @@ def _share(png: bytes, colour: tuple[int, ...], tolerance: int = 8) -> float:
 
 
 async def _setup(tmp_path, clock=None):
-    from app.provider.storage import CachedRanges
-    from app.provider.storage.loopback import SOURCES, ensure_range_server
+    from fastgeoapi.provider.storage import CachedRanges
+    from fastgeoapi.provider.storage.loopback import SOURCES, ensure_range_server
 
     origin = CountingStore(memory_store())
     origin.put(KEY, land_archive(tmp_path / KEY).read_bytes())
@@ -50,9 +50,9 @@ async def _setup(tmp_path, clock=None):
 
 
 def _request(cached, server):
-    from app.maps.contract import MapRequest
-    from app.maps.sources import ObjectUrl, PMTilesSource
-    from app.maps.styles import MapLibreStyles
+    from fastgeoapi.maps.contract import MapRequest
+    from fastgeoapi.maps.sources import ObjectUrl, PMTilesSource
+    from fastgeoapi.maps.styles import MapLibreStyles
 
     location = ObjectUrl(resolver=lambda: server.url_for(cached, cached.meta()))
     source = PMTilesSource(
@@ -63,13 +63,13 @@ def _request(cached, server):
 
 
 async def _renderer():
-    from app.maps.mlnative import create_renderer
+    from fastgeoapi.maps.mlnative import create_renderer
 
     return await asyncio.to_thread(create_renderer, {"timeout": 30})
 
 
 async def _teardown(cached):
-    from app.provider.storage.loopback import SOURCES, close_range_server
+    from fastgeoapi.provider.storage.loopback import SOURCES, close_range_server
 
     SOURCES.unregister(cached)
     await cached.cache.drain()
@@ -138,7 +138,7 @@ async def test_a_new_version_of_the_archive_is_drawn_after_a_style_reload(tmp_pa
 @pytest.mark.asyncio
 async def test_a_map_after_ranges_that_answered_404_is_drawn(tmp_path):
     """Ranges of a version the server no longer knows answer 404; the next map still draws."""
-    from app.maps.contract import RenderError
+    from fastgeoapi.maps.contract import RenderError
 
     _origin, cached, server = await _setup(tmp_path)
     renderer = await _renderer()

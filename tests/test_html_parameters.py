@@ -1,6 +1,6 @@
 """The item parameters: the ones each data source applies, the form, the chips, the messages.
 
-``app.*`` is imported at the top of this module. Two tests read pygeoapi's
+``fastgeoapi.*`` is imported at the top of this module. Two tests read pygeoapi's
 code: the catalog of the items route, and the arguments each provider's
 ``query()`` uses.
 """
@@ -13,8 +13,8 @@ import pygeoapi.api.itemtypes as itemtypes
 import pygeoapi.provider as providers
 import pytest
 
-import app.provider.geoparquet as geoparquet
-from app.html.parameters import (
+import fastgeoapi.provider.geoparquet as geoparquet
+from fastgeoapi.html.parameters import (
     ALWAYS,
     ARGUMENT_PARAMETERS,
     ITEMS_PARAMETERS,
@@ -28,7 +28,7 @@ from app.html.parameters import (
     queryable_fields,
 )
 
-GEOPARQUET = "app.provider.geoparquet.GeoParquetProvider"
+GEOPARQUET = "fastgeoapi.provider.geoparquet.GeoParquetProvider"
 FEATURES = "http://www.opengis.net/spec/ogcapi-features-"
 CRS84 = "http://www.opengis.net/def/crs/OGC/1.3/CRS84"
 WGS84 = "http://www.opengis.net/def/crs/EPSG/0/4326"
@@ -129,7 +129,7 @@ def test_the_table_of_providers_is_what_their_code_reads():
 
 def test_the_geoparquet_provider_reads_what_the_table_says():
     # From the file of the module imported above: ``inspect.getsource`` looks
-    # the class up in ``sys.modules``, which a test that purges ``app.*`` empties.
+    # the class up in ``sys.modules``, which a test that purges ``fastgeoapi.*`` empties.
     tree = ast.parse(Path(geoparquet.__file__).read_text())
     provider = next(
         node

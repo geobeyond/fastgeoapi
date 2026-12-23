@@ -13,8 +13,8 @@ import pytest
 from openapi_pydantic.v3.v3_0 import OpenAPI, Parameter, Schema
 from pygeoapi.util import yaml_load
 
-from app.pygeoapi.factory import build_openapi
-from app.pygeoapi.openapi import (
+from fastgeoapi.pygeoapi.factory import build_openapi
+from fastgeoapi.pygeoapi.openapi import (
     describe_filter_parameters,
     drop_unfiltered_cql2_operations,
     dump_openapi,
@@ -71,7 +71,7 @@ def test_a_provider_that_filters_keeps_the_operation():
     config = {
         "resources": {
             "db": _collection("PostgreSQL"),
-            "parquet": _collection("app.provider.geoparquet.GeoParquetProvider"),
+            "parquet": _collection("fastgeoapi.provider.geoparquet.GeoParquetProvider"),
         }
     }
 
@@ -127,7 +127,9 @@ def _names(doc: dict, collection: str) -> list[str]:
 
 
 def test_a_provider_that_filters_describes_the_filter_parameters():
-    config = {"resources": {"parquet": _collection("app.provider.geoparquet.GeoParquetProvider")}}
+    config = {
+        "resources": {"parquet": _collection("fastgeoapi.provider.geoparquet.GeoParquetProvider")}
+    }
 
     doc = _described(_items("parquet"), config)
 

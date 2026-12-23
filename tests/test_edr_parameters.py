@@ -1,6 +1,6 @@
 """The EDR query parameters the route checks and normalises before any provider sees them.
 
-``app.*`` is imported at the top of this module, nowhere else.
+``fastgeoapi.*`` is imported at the top of this module, nowhere else.
 """
 
 import json
@@ -13,25 +13,25 @@ from pygeoapi.api import APIRequest
 from shapely.geometry import MultiPoint, Point, Polygon
 from starlette.requests import Request
 
-from app.interfaces.ogc import OGC_CRS_CRS84H
-from app.interfaces.providers import (
+from fastgeoapi.interfaces.ogc import OGC_CRS_CRS84H
+from fastgeoapi.interfaces.providers import (
     AreaQuery,
     EdrCapabilities,
     EdrFormat,
     EdrParameter,
     PositionQuery,
 )
-from app.provider.edr import (
+from fastgeoapi.provider.edr import (
     EdrNotAcceptableError,
     EdrParameterError,
     EdrQueryNotOfferedError,
 )
-from app.pygeoapi.api_async.edr_parameters import (
+from fastgeoapi.pygeoapi.api_async.edr_parameters import (
     EdrOutsideExtent,
     describe_edr_query,
     parse_edr_query,
 )
-from app.schemas.temporal import TimeInterval
+from fastgeoapi.schemas.temporal import TimeInterval
 
 CRS84 = "http://www.opengis.net/def/crs/OGC/1.3/CRS84"
 CAPABILITIES = EdrCapabilities(

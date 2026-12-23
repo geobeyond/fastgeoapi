@@ -1,6 +1,6 @@
 """The landing page: the service, its sections and its collections.
 
-``app.*`` is imported inside the tests and ``tests.html_fixtures.native_client``, never at the top.
+``fastgeoapi.*`` is imported inside the tests and ``tests.html_fixtures.native_client``, never at the top.
 """
 
 import re
@@ -168,7 +168,7 @@ def test_the_title_comes_under_the_ogc_apis_the_service_offers(client):
 
 
 def test_the_eyebrow_names_the_apis_in_order_and_none_without_them():
-    from app.html.views import eyebrow
+    from fastgeoapi.html.views import eyebrow
 
     assert eyebrow(frozenset({"core", "maps", "features", "edr"})) == (
         "OGC API · Features · Maps · EDR"

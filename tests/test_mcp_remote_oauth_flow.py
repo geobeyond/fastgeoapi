@@ -54,7 +54,7 @@ def mcp_test_app(mock_oidc_config):
         with patch("requests.get", return_value=mock_response):
             from fastmcp.server.auth.oidc_proxy import OIDCProxy
 
-            from app.auth.mcp_auth_provider import (
+            from fastgeoapi.auth.mcp_auth_provider import (
                 TrustingUpstreamTokenVerifier,
             )
 

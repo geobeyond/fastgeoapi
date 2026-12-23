@@ -1,6 +1,6 @@
 """An id index the data publisher ships, and the lookup of one id in it.
 
-Every app import stays at module level: other test modules purge ``app.*``
+Every fastgeoapi import stays at module level: other test modules purge ``fastgeoapi.*``
 from ``sys.modules`` in their fixtures. ``duckdb`` is imported inside the
 tests that need it: the renderer lane collects this module without it.
 """
@@ -10,9 +10,9 @@ from unittest.mock import patch
 import pytest
 from loguru import logger
 
-from app.provider import id_index as id_index_module
-from app.provider.duckdb_ import connect
-from app.provider.id_index import IdIndexError, IdRow, RetrievedIdIndex, look_up_id
+from fastgeoapi.provider import id_index as id_index_module
+from fastgeoapi.provider.duckdb_ import connect
+from fastgeoapi.provider.id_index import IdIndexError, IdRow, RetrievedIdIndex, look_up_id
 
 LETTERS = "abcdefghijklmnopqrstuvwxyz"
 

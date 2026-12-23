@@ -27,7 +27,7 @@ TILESET = "/collections/places/tiles/{tileMatrixSetId}"
 
 @pytest.fixture(scope="module")
 def document(tmp_path_factory) -> dict:
-    from app.pygeoapi.factory import build_openapi
+    from fastgeoapi.pygeoapi.factory import build_openapi
 
     archive = write_archive(
         tmp_path_factory.mktemp("pmtiles") / "places.pmtiles",

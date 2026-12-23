@@ -62,7 +62,7 @@ ENV PATH="/opt/venv/bin:$PATH" \
     LOG_PATH=/tmp
 
 WORKDIR /home/appuser/app
-COPY --chown=appuser:appuser app ./app
+COPY --chown=appuser:appuser fastgeoapi ./fastgeoapi
 # Default pygeoapi configuration + the 40K demo dataset it references,
 # so `docker run` serves a working API out of the box. Both are meant
 # to be overridden at runtime (PYGEOAPI_CONFIG + a mounted volume or
@@ -99,4 +99,4 @@ ENTRYPOINT ["tini", "-g", "--"]
 # to their proxy's address range (e.g. the fly.io deployment uses
 # 172.16.0.0/16) — a wildcard here would let any direct client spoof
 # its IP and scheme.
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "5000", "--proxy-headers"]
+CMD ["uvicorn", "fastgeoapi.main:app", "--host", "0.0.0.0", "--port", "5000", "--proxy-headers"]

@@ -2,7 +2,7 @@
 
 import pytest
 
-from app.config.source import (
+from fastgeoapi.config.source import (
     ConfigSourceError,
     aload_config_source,
     load_config_source,

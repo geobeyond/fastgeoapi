@@ -1,6 +1,6 @@
 """The stylesheet of the pages: every font size comes from a variable.
 
-No ``app.*`` import in this module: it reads the stylesheet's source.
+No ``fastgeoapi.*`` import in this module: it reads the stylesheet's source.
 """
 
 import re

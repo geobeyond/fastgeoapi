@@ -31,9 +31,9 @@ def _needed_parameters(requirement, operations) -> set[str]:
 def test_the_listed_parameters_exist_on_the_operations_of_each_configuration(configuration):
     import duckdb
 
-    from app.mcp.skills.requirements import SKILL_REQUIREMENTS
-    from app.mcp.skills.selection import find_operations, select_skills
-    from app.pygeoapi.factory import build_openapi
+    from fastgeoapi.mcp.skills.requirements import SKILL_REQUIREMENTS
+    from fastgeoapi.mcp.skills.selection import find_operations, select_skills
+    from fastgeoapi.pygeoapi.factory import build_openapi
 
     with Path(configuration).open() as handle:
         config = yaml_load(handle)
@@ -61,7 +61,7 @@ def test_the_listed_parameters_exist_on_the_operations_of_each_configuration(con
 
 async def _tool_parameters(document: dict) -> dict[str, set[str]]:
     """The argument names of each MCP tool generated from a document."""
-    from app.mcp.tools import refresh_tools
+    from fastgeoapi.mcp.tools import refresh_tools
 
     server = FastMCP("skills")
     refresh_tools(server, document, client=httpx2.AsyncClient(base_url="http://test"))
@@ -75,10 +75,10 @@ async def _tool_parameters(document: dict) -> dict[str, set[str]]:
 async def test_the_listed_parameters_are_arguments_of_the_tools(configuration):
     import duckdb
 
-    from app.mcp.names import fastmcp_name, tool_names
-    from app.mcp.skills.requirements import SKILL_REQUIREMENTS
-    from app.mcp.skills.selection import find_operations, select_skills
-    from app.pygeoapi.factory import build_openapi
+    from fastgeoapi.mcp.names import fastmcp_name, tool_names
+    from fastgeoapi.mcp.skills.requirements import SKILL_REQUIREMENTS
+    from fastgeoapi.mcp.skills.selection import find_operations, select_skills
+    from fastgeoapi.pygeoapi.factory import build_openapi
 
     with Path(configuration).open() as handle:
         config = yaml_load(handle)

@@ -225,7 +225,7 @@ resources:
         crs: http://www.opengis.net/def/crs/OGC/1.3/CRS84
     providers:
       - type: feature
-        name: app.provider.geoparquet.GeoParquetProvider
+        name: fastgeoapi.provider.geoparquet.GeoParquetProvider
         data: s3://overturemaps-us-west-2/release/2026-11-18.0/theme=places/type=place/
         id_field: id
         geometry_column: geometry
@@ -269,7 +269,7 @@ resources:
         crs: http://www.opengis.net/def/crs/OGC/1.3/CRS84
     providers:
       - type: feature
-        name: app.provider.geoparquet.GeoParquetProvider
+        name: fastgeoapi.provider.geoparquet.GeoParquetProvider
         data: s3://fastgeoapi-demo/overture/transportation-lazio.parquet
         id_field: id
         geometry_column: geometry
@@ -321,7 +321,7 @@ resources:
         crs: http://www.opengis.net/def/crs/OGC/1.3/CRS84
     providers:
       - type: tile
-        name: app.provider.pmtiles.PMTilesProvider
+        name: fastgeoapi.provider.pmtiles.PMTilesProvider
         data: s3://overturemaps-extras-us-west-2/tiles/2026-11-18.0/places.pmtiles
         store_options:
           endpoint: s3.us-west-2.amazonaws.com
@@ -366,7 +366,7 @@ resources:
         crs: http://www.opengis.net/def/crs/OGC/1.3/CRS84
     providers:
       - type: tile
-        name: app.provider.pmtiles.PMTilesProvider
+        name: fastgeoapi.provider.pmtiles.PMTilesProvider
         data: s3://fastgeoapi-demo/tiles/lazio-roads.pmtiles
         store_options:
           endpoint: fly.storage.tigris.dev
@@ -392,7 +392,7 @@ resources:
           name: pbf
           mimetype: application/vnd.mapbox-vector-tile
       - type: map
-        name: app.provider.maplibre.MapLibreMapProvider
+        name: fastgeoapi.provider.maplibre.MapLibreMapProvider
         data: s3://fastgeoapi-demo/tiles/lazio-roads.pmtiles
         storage_crs: http://www.opengis.net/def/crs/EPSG/0/3857
         store_options:

@@ -143,7 +143,7 @@ export FASTGEOAPI_CONTEXT='/geoapi'
 Finally, you can start FastGeoAPI in development mode:
 
 ```shell
-uv run fastapi run app/main.py --app app --host 0.0.0.0 --port 5000 --reload
+uv run fastapi run fastgeoapi/main.py --app app --host 0.0.0.0 --port 5000 --reload
 ```
 
 ### Common UV Commands

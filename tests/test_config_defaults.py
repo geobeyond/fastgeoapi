@@ -35,12 +35,12 @@ MINIMAL_ENV = {
 
 def _fresh_config(env: dict[str, str]):
     for key in list(sys.modules):
-        if key.startswith("app."):
+        if key.startswith("fastgeoapi."):
             del sys.modules[key]
-    from app.config.app import FactoryConfig
+    from fastgeoapi.config.app import FactoryConfig
 
     FactoryConfig.get_config.cache_clear()
-    from app.config.app import configuration
+    from fastgeoapi.config.app import configuration
 
     return configuration
 
@@ -53,7 +53,7 @@ def test_logging_has_usable_defaults_without_env_file():
     """
     from pathlib import Path
 
-    from app.config.app import DevConfig, ProdConfig
+    from fastgeoapi.config.app import DevConfig, ProdConfig
 
     with mock.patch.dict(os.environ, MINIMAL_ENV, clear=False):
         for var in ("DEV_LOG_PATH", "DEV_LOG_FILENAME", "PROD_LOG_PATH", "PROD_LOG_FILENAME"):

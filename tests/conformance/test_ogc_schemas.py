@@ -234,7 +234,7 @@ def test_a_configuration_whose_data_cannot_be_read_is_skipped(
     """Data the configuration names but cannot read skips its cases with the reason."""
     import duckdb
 
-    from app.pygeoapi import factory
+    from fastgeoapi.pygeoapi import factory
 
     def fail(config: dict) -> dict:
         raise duckdb.IOException("No files found that match the pattern")
@@ -249,7 +249,7 @@ def test_any_other_error_while_building_a_configuration_fails(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Only a read of the data turns into a skip."""
-    from app.pygeoapi import factory
+    from fastgeoapi.pygeoapi import factory
 
     def fail(config: dict) -> dict:
         raise ValueError("broken configuration")

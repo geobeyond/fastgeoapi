@@ -4,7 +4,7 @@ fastgeoapi uses the async face (webhook); startup and the future
 pygeoapi provider use the sync one: no caller ever decides "how".
 
 Every import here stays at module level ON PURPOSE. Other test modules
-purge ``app.*`` from ``sys.modules`` in their fixtures, so an import
+purge ``fastgeoapi.*`` from ``sys.modules`` in their fixtures, so an import
 inside a test would build a SECOND ``ObjectMeta`` class: the bridge
 captured at collection time would then return an instance the typeguard
 run rejects against its own annotation ("ObjectMeta is not an instance
@@ -15,9 +15,9 @@ from datetime import UTC, datetime
 
 import pytest
 
-from app.provider.storage import load_store
-from app.provider.storage.base import ObjectMeta
-from app.provider.storage.bridge import StorageBridge
+from fastgeoapi.provider.storage import load_store
+from fastgeoapi.provider.storage.base import ObjectMeta
+from fastgeoapi.provider.storage.bridge import StorageBridge
 
 _META = ObjectMeta(path="k", size=2, etag="e1", last_modified=datetime.now(UTC))
 

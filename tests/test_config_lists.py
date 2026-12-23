@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from app.config.app import split_comma_separated
+from fastgeoapi.config.app import split_comma_separated
 
 
 @pytest.mark.parametrize(

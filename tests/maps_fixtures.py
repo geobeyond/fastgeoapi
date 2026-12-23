@@ -9,12 +9,12 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from app.maps.contract import MapRequest
+    from fastgeoapi.maps.contract import MapRequest
 
 
 def build_map_parameters(**overrides):
     """Build the ``MapParameters`` of one map, with defaults for what a test leaves out."""
-    from app.interfaces.providers import MapParameters
+    from fastgeoapi.interfaces.providers import MapParameters
 
     values = {
         "style": None,
@@ -73,10 +73,10 @@ class FakeRenderer:
         if behaviour == "gate" and FakeRenderer.gate is not None:
             await FakeRenderer.gate.wait()
         if behaviour == "crash-once" and len(FakeRenderer.instances) == 1:
-            # Imported here, not at the top: tests that purge `app.*` from
+            # Imported here, not at the top: tests that purge `fastgeoapi.*` from
             # sys.modules re-import the contract, and the provider then
             # catches the new class, not the one bound at import time.
-            from app.maps.contract import RenderError
+            from fastgeoapi.maps.contract import RenderError
 
             raise RenderError("boom")
         if behaviour == "oserror-once" and len(FakeRenderer.instances) == 1:
@@ -98,7 +98,7 @@ def map_provider(archive: Path, **options) -> dict:
     """A map provider definition over a local PMTiles archive, with the fake renderer."""
     return {
         "type": "map",
-        "name": "app.provider.maplibre.MapLibreMapProvider",
+        "name": "fastgeoapi.provider.maplibre.MapLibreMapProvider",
         "data": str(archive),
         "storage_crs": "http://www.opengis.net/def/crs/EPSG/0/3857",
         "options": {"renderer": "tests.maps_fixtures.create_fake_renderer", **options},
