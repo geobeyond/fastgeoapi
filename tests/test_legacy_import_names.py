@@ -92,3 +92,19 @@ def test_names_outside_the_legacy_package_stay_as_written(base_config, tmp_path)
     options = config["resources"]["legacy"]["providers"][0]["options"]
     assert options["renderer"] == "tests.maps_fixtures.create_fake_renderer"
     assert not [message for message in messages if "app." in message]
+
+
+def test_a_downstream_app_package_is_left_alone(base_config, tmp_path):
+    """A project's own ``app`` package is not the old fastgeoapi one."""
+    downstream = "app.custom_plugins.CustomProvider"
+    features = {
+        "type": "feature",
+        "name": downstream,
+        "data": str(tmp_path / "data.parquet"),
+        "id_field": "id",
+    }
+    config = _with_resource(base_config, [features])
+    messages = _normalize_and_collect_warnings(config)
+
+    assert config["resources"]["legacy"]["providers"][0]["name"] == downstream
+    assert not messages

@@ -114,8 +114,12 @@ def _schema_problems(config: dict, forgive_placeholders: bool) -> list[str]:
     # fastgeoapi's own keys and its native map providers sit where pygeoapi's
     # schema lets anything in; the factory refuses a broken one at start, so
     # the editor must too.
-    from fastgeoapi.pygeoapi.factory import validate_configuration_or_problem
+    from fastgeoapi.pygeoapi.factory import (
+        rename_legacy_import_paths,
+        validate_configuration_or_problem,
+    )
 
+    rename_legacy_import_paths(document)
     problem = validate_configuration_or_problem(document)
     if problem is not None:
         where, message = problem
