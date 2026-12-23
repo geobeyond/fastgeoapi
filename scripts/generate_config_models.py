@@ -96,7 +96,11 @@ def _render_reference(schema: dict, version: str) -> str:
     owes them.
     """
     lines = [
-        "# Configuration reference",
+        "---",
+        "icon: material/format-list-bulleted-type",
+        "---",
+        "",
+        "# :material-format-list-bulleted-type: Configuration reference",
         "",
         "Every key fastgeoapi accepts in the pygeoapi configuration document.",
         "",
