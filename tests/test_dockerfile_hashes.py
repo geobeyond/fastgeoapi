@@ -6,14 +6,15 @@ from pathlib import Path
 import pytest
 
 DOCKERFILES = ("Dockerfile", "Dockerfile.flyio")
+LOCK = "/tmp/requirements.lock"
 
 
 def _command(dockerfile: str, program: str) -> str:
-    """The command of the image that runs `program`, its continued lines joined."""
+    """The command of the image that runs `program` on the lock, its continued lines joined."""
     lines = Path(dockerfile).read_text().splitlines()
     text = "\n".join(line for line in lines if not line.lstrip().startswith("#"))
     text = text.replace("\\\n", " ")
-    commands = [part for part in re.split(r"&&|\n", text) if program in part]
+    commands = [part for part in re.split(r"&&|\n", text) if program in part and LOCK in part]
     assert len(commands) == 1, f"{dockerfile} runs {program} {len(commands)} times"
     return " ".join(commands[0].split())
 
