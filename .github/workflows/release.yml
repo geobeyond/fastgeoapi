@@ -122,6 +122,19 @@ jobs:
           fi
           echo "The page is in $wheel"
 
+      # A wheel without the skill still installs, and library-skills then
+      # finds nothing: it looks only inside the installed package.
+      - name: Refuse to publish a wheel with no agent skill in it
+        if: steps.check-version.outputs.tag || github.ref == 'refs/heads/develop'
+        run: |
+          set -euo pipefail
+          wheel=$(ls dist/*.whl)
+          if ! python -m zipfile -l "$wheel" | grep -q "fastgeoapi/.agents/skills/fastgeoapi/SKILL.md"; then
+            echo "::error::$wheel carries no agent skill"
+            exit 1
+          fi
+          echo "The skill is in $wheel"
+
       # The pages package goes in a directory of its own, so the check
       # above still finds a single fastgeoapi wheel and the pages can be
       # published first.

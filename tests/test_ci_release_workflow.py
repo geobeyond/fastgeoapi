@@ -21,6 +21,15 @@ def _running(fragment: str) -> list[tuple[int, dict]]:
     return [(i, step) for i, step in enumerate(_steps()) if fragment in (step.get("run") or "")]
 
 
+def test_a_wheel_without_the_agent_skill_is_refused():
+    ((index, step),) = _running("fastgeoapi/.agents/skills/fastgeoapi/SKILL.md")
+    ((build, _),) = _running("python -m build\n")
+
+    assert "dist/*.whl" in step["run"]
+    assert "exit 1" in step["run"]
+    assert index > build
+
+
 def test_the_pages_package_is_built_in_a_directory_of_its_own():
     assert _running("python -m build packages/fastgeoapi-html --outdir dist-html")
 

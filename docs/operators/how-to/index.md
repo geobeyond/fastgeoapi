@@ -97,6 +97,12 @@ its collections into resources for those two providers, prints them or
 merges them into your configuration, and runs again when the catalog
 changes, leaving what you wrote by hand alone.
 
+## Mount fastgeoapi in your own application
+
+[From Python](python.md), another FastAPI application can build
+fastgeoapi with `create_app()` and mount it under a prefix of its own,
+with providers from its own package named by dotted path.
+
 ## Serve fastgeoapi's own HTML pages
 
 pygeoapi's pages are the default. The [native HTML pages](html-pages.md) replace them on the same URLs. They draw their maps with MapLibre, come in English and Italian, and take your own templates one file at a time.
