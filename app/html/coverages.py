@@ -27,7 +27,7 @@ COVERAGE_PARAMETERS = ("bbox", "datetime", "subset", "properties")
 """The parameters of the coverage route a download is narrowed with."""
 
 COVERAGE_FORMATS = {
-    "application/prs.coverage+json": "CoverageJSON",
+    "application/vnd.cov+json": "CoverageJSON",
     "application/tiff": "GeoTIFF",
 }
 """How the page names the formats a coverage downloads in."""

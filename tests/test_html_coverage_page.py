@@ -54,7 +54,7 @@ def test_the_map_shows_the_extent(client):
 def test_the_coverage_keeps_answering_its_formats(client):
     r = client.get(COVERAGE, params={"f": "json"})
 
-    assert r.headers["content-type"] == "application/prs.coverage+json"
+    assert r.headers["content-type"] == "application/vnd.cov+json"
 
 
 def test_an_unknown_collection_keeps_its_json_404(client):

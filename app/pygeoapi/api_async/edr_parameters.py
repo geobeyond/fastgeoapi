@@ -242,9 +242,6 @@ def _match_declared_crs(value: str | None, declared: tuple[str, ...], default: s
     try:
         uri = get_uri(value)
     except (ValueError, CRSError):
-        uri = value
-    if not isinstance(uri, str):
-        # pygeoapi returns the CRSError of a CURIE it cannot read instead of raising it.
         uri = _OGC_CURIES.get(value.strip("[]").lower(), value)
     for candidate in declared:
         if candidate.lower() == uri.lower():

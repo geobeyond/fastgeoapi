@@ -8,7 +8,7 @@ Every key fastgeoapi accepts in the pygeoapi configuration document.
 
 !!! info "Where this comes from"
 
-    The tables below are generated from pygeoapi 0.24.0's own
+    The tables below are generated from pygeoapi 0.26.dev0's own
     configuration schema, descriptions included — that text is
     pygeoapi's, published under the MIT licence. Regenerate with
     `nox -s models`.

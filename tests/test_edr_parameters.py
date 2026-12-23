@@ -4,6 +4,7 @@
 """
 
 import json
+from dataclasses import replace
 from datetime import UTC, datetime
 from urllib.parse import urlencode
 
@@ -12,6 +13,7 @@ from pygeoapi.api import APIRequest
 from shapely.geometry import MultiPoint, Point, Polygon
 from starlette.requests import Request
 
+from app.interfaces.ogc import OGC_CRS_CRS84H
 from app.interfaces.providers import (
     AreaQuery,
     EdrCapabilities,
@@ -217,6 +219,13 @@ def test_crs_defaults_to_default_crs():
     assert _parse(coords=POINT, crs=CRS84.lower()).crs == CRS84
 
 
+@pytest.mark.parametrize("crs", ["OGC:CRS84h", "[ogc:crs84h]"])
+def test_crs_reads_the_ogc_curie_of_crs84h(crs):
+    capabilities = replace(CAPABILITIES, crs=(CRS84, OGC_CRS_CRS84H))
+
+    assert _parse(capabilities=capabilities, coords=POINT, crs=crs).crs == OGC_CRS_CRS84H
+
+
 def test_f_outside_the_formats_is_400():
     with pytest.raises(EdrParameterError) as error:
         _parse(coords=POINT, f="GeoJSON")
@@ -233,7 +242,7 @@ def test_accept_without_a_format_is_406():
 
 def test_f_coveragejson_is_chosen():
     assert _parse(coords=POINT, f="CoverageJSON").format_ == "CoverageJSON"
-    assert _parse(coords=POINT, accept="application/prs.coverage+json").format_ == "CoverageJSON"
+    assert _parse(coords=POINT, accept="application/vnd.cov+json").format_ == "CoverageJSON"
     assert _parse(coords=POINT, accept="*/*").format_ == "CoverageJSON"
     assert _parse(coords=POINT).format_ == "CoverageJSON"
 
