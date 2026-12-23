@@ -44,6 +44,7 @@ nav = [
       { "Editing the configuration" = "operators/how-to/configuration-editor.md" },
       { "Ingesting a Portolan catalog" = "operators/how-to/portolan-ingest.md" },
       { "Enabling the MCP server" = "operators/how-to/enabling-mcp.md" },
+      { "Using fastgeoapi from Python" = "operators/how-to/python.md" },
     ] },
     { "Reference" = [
       { "Configuration" = "operators/reference/configuration.md" },
