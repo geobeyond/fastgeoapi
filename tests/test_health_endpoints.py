@@ -18,9 +18,11 @@ from __future__ import annotations
 import logging
 import os
 import sys
+from typing import get_type_hints
 from unittest import mock
 
 import pytest
+from starlette.responses import JSONResponse
 from starlette.testclient import TestClient
 
 BASE_ENV = {
@@ -95,6 +97,13 @@ def test_readyz_reflects_holder_state(app_no_auth):
     finally:
         holder.current = saved
     assert client.get("/readyz").status_code == 200
+
+
+def test_the_readiness_probe_declares_its_response_type(app_no_auth):
+    """The readiness probe declares the response it returns on both paths."""
+    route = next(r for r in app_no_auth.routes if getattr(r, "path", None) == "/readyz")
+
+    assert get_type_hints(route.endpoint)["return"] is JSONResponse
 
 
 def test_health_endpoints_bypass_api_key_auth(app_with_api_key):

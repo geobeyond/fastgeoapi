@@ -25,6 +25,7 @@ from pygeoapi.l10n import LocaleError
 from pygeoapi.provider.base import ProviderConnectionError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.middleware.cors import CORSMiddleware
+from starlette.responses import JSONResponse
 
 from app.config.app import configuration as cfg
 from app.config.app import split_comma_separated
@@ -333,10 +334,8 @@ def create_app(lifespan=None):
         return {"status": "ok"}
 
     @app.get("/readyz", include_in_schema=False)
-    async def readyz():
+    async def readyz() -> JSONResponse:
         """Readiness probe: the programmatic pygeoapi sub-app is built."""
-        from starlette.responses import JSONResponse
-
         holder = getattr(app.state, "pygeoapi_holder", None)
         if holder is None or holder.current is None:
             return JSONResponse(
@@ -346,7 +345,7 @@ def create_app(lifespan=None):
                 },
                 status_code=503,
             )
-        return {"status": "ready"}
+        return JSONResponse({"status": "ready"})
 
     # Mount the holder wrapped with the middleware stack appropriate to
     # the current auth mode. Wrapping the HOLDER (not the concrete

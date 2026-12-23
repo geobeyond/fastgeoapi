@@ -17,7 +17,7 @@ from app.utils.pygeoapi_exceptions import (
 log_console = Console()
 err_console = Console(stderr=True, style="bold red")
 
-app = typer.Typer()
+app = typer.Typer(no_args_is_help=True)
 
 
 @app.callback()
@@ -220,7 +220,9 @@ def openapi() -> None:
         raise e
 
 
-config_app = typer.Typer(help="Work with the pygeoapi configuration document.")
+config_app = typer.Typer(
+    help="Work with the pygeoapi configuration document.", no_args_is_help=True
+)
 app.add_typer(config_app, name="config")
 
 

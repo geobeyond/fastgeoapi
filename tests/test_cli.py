@@ -3,6 +3,7 @@
 import os
 from unittest import mock
 
+import pytest
 from typer.testing import CliRunner
 
 from app.cli import app
@@ -32,3 +33,14 @@ def test_openapi_succeeds(runner: CliRunner) -> None:
     with mock.patch.dict(os.environ, env_vars, clear=False):
         result = runner.invoke(app, ["openapi"])
         assert result.exit_code == 0
+
+
+@pytest.mark.parametrize("arguments", [[], ["config"]], ids=["fastgeoapi", "config"])
+def test_a_command_group_without_a_command_shows_its_help(
+    runner: CliRunner, arguments: list[str]
+) -> None:
+    """A group called without a command lists its commands instead of failing."""
+    result = runner.invoke(app, arguments)
+
+    assert "Commands" in result.output
+    assert "Missing command" not in result.output
