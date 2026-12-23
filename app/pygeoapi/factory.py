@@ -1,9 +1,9 @@
 """Programmatic construction of the pygeoapi sub-app.
 
-Replaces the import of ``pygeoapi.starlette_app`` (module globals built
-from env+file at import time) with explicit construction from dicts.
-The execute shim and the route table are adapted from
-``pygeoapi/starlette_app.py`` (MIT); the parity test
+The sub-app is built from configuration dicts, without reading files
+or environment variables. pygeoapi's ``create_app`` assembles it from an
+``API`` instance and fastgeoapi's route table. The execute shim and the
+route table are adapted from ``pygeoapi/starlette_app.py`` (MIT), and
 ``tests/test_pygeoapi_route_parity.py`` keeps them aligned to upstream.
 """
 
@@ -16,10 +16,8 @@ import os
 from collections.abc import Awaitable, Callable
 from contextlib import suppress
 from http import HTTPStatus
-from pathlib import Path
 from typing import TYPE_CHECKING
 
-import pygeoapi
 import pygeoapi.api as core_api
 import pygeoapi.api.coverages as coverages_api
 import pygeoapi.api.environmental_data_retrieval as edr_api
@@ -33,12 +31,16 @@ from pygeoapi.api import API, CHARSET, SYSTEM_LOCALE, APIRequest, apply_gzip
 from pygeoapi.formats import F_GZIP, F_JSON
 from pygeoapi.openapi import get_oas
 from pygeoapi.provider.base import ProviderGenericError
+from pygeoapi.starlette_app import ApiRulesMiddleware, create_app
 from pygeoapi.util import get_api_rules, get_from_headers
 from starlette.applications import Starlette
+from starlette.datastructures import URL
+from starlette.middleware import Middleware
+from starlette.middleware.cors import CORSMiddleware
 from starlette.requests import Request
-from starlette.responses import HTMLResponse, JSONResponse, Response
+from starlette.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 from starlette.routing import Mount, Route
-from starlette.staticfiles import StaticFiles
+from starlette.types import Receive, Scope, Send
 
 from app.html.assets import ImmutableFiles
 from app.html.pages import NativePages
@@ -1022,6 +1024,42 @@ def build_routes(
     return [route for spec, route in table if spec in specs]
 
 
+class MountedApiRulesMiddleware(ApiRulesMiddleware):
+    """pygeoapi's trailing slash rules, read on the path below the mount.
+
+    Starlette keeps the whole path in ``scope["path"]`` inside a mount and
+    puts the mounted part in ``root_path``. pygeoapi's middleware compares
+    the whole path with the URL prefix, so under ``FASTGEOAPI_CONTEXT``
+    the landing page answers 404 with ``strict_slashes``. This one strips
+    ``root_path`` first.
+    """
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        """Refuse a trailing slash, or redirect the bare prefix to the landing page.
+
+        Parameters
+        ----------
+        scope
+            The ASGI scope of the request.
+        receive
+            The ASGI receive channel.
+        send
+            The ASGI send channel.
+        """
+        if scope["type"] == "http" and self.api_rules.strict_slashes:
+            path = scope["path"]
+            root_path = scope.get("root_path", "")
+            below = path[len(root_path) :] if path.startswith(root_path) else path
+            if below == self.prefix:
+                url = URL(scope=scope).replace(path=f"{path}/")
+                await RedirectResponse(url)(scope, receive, send)
+                return
+            if below != f"{self.prefix}/" and below.endswith("/"):
+                await Response(status_code=HTTPStatus.NOT_FOUND)(scope, receive, send)
+                return
+        await self.app(scope, receive, send)
+
+
 def build_pygeoapi_subapp(
     config: dict,
     openapi: dict,
@@ -1063,23 +1101,35 @@ def build_pygeoapi_subapp(
     from app.pygeoapi.registry import active_specs
 
     api = build_api(config, openapi)
-    static_dir = Path(pygeoapi.__file__).parent / "static"
-    try:
-        static_dir = Path(config["server"]["templates"]["static"])
-    except KeyError:
-        pass
-    url_prefix = get_api_rules(config).get_url_prefix("starlette")
     routes = build_routes(
         api,
         specs=active_specs(config),
         http_cache=http_cache if http_cache is not None else get_default_http_cache(),
         settings=settings,
     )
-    mounts = [Mount("/static", StaticFiles(directory=static_dir))]
     if pages is None:
         pages = default_pages()
     if pages is not None:
         routes = pages.wrap(api, routes)
-        if pages.static.is_dir():
-            mounts.append(Mount("/_html", app=ImmutableFiles(directory=pages.static)))
-    return Starlette(routes=[*mounts, Mount(url_prefix or "/", routes=routes)])
+    subapp = create_app(api, routes=routes)
+    subapp.user_middleware = [
+        Middleware(MountedApiRulesMiddleware, *middleware.args, **middleware.kwargs)
+        if middleware.cls is ApiRulesMiddleware
+        else middleware
+        for middleware in subapp.user_middleware
+        # The server sets CORS itself, around the whole application: a
+        # second layer here would send every CORS header twice.
+        if middleware.cls is not CORSMiddleware
+    ]
+    if pages is not None and pages.static.is_dir():
+        subapp.mount("/_html", app=ImmutableFiles(directory=pages.static))
+    # pygeoapi mounts the routes under the URL prefix before the schemas;
+    # without a prefix that mount takes every path, so it goes last.
+    prefix = get_api_rules(config).get_url_prefix("starlette").rstrip("/")
+    catch_all = [
+        route for route in subapp.router.routes if isinstance(route, Mount) and route.path == prefix
+    ]
+    subapp.router.routes[:] = [
+        route for route in subapp.router.routes if route not in catch_all
+    ] + catch_all
+    return subapp
