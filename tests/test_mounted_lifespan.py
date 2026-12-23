@@ -6,11 +6,13 @@ from unittest.mock import AsyncMock, patch
 import pytest
 from fastapi import FastAPI
 
-from fastgeoapi import main
-
 
 @pytest.mark.asyncio
 async def test_the_lifespan_handed_to_the_mounting_app_starts_the_poller():
+    # Imported here: other tests purge fastgeoapi from sys.modules, and a
+    # module imported at the top would still point at the purged ones.
+    from fastgeoapi import main
+
     geoapi = main.create_app()
     outer = FastAPI(lifespan=geoapi.router.lifespan_context)
     outer.mount("/ogc", geoapi)
