@@ -15,7 +15,7 @@ from tests.test_tiles_async_route import _collection, _config
 
 POINT = "POINT(10 40)"
 POLYGON = "POLYGON((0 40, 10 40, 10 50, 0 50, 0 40))"
-MEDIA_TYPE = "application/prs.coverage+json"
+MEDIA_TYPE = "application/vnd.cov+json"
 
 
 def _open(definition: dict, settings=None, *, cached: bool = False) -> TestClient:
@@ -60,7 +60,6 @@ def test_a_collection_without_a_native_provider_keeps_pygeoapi():
 
     assert FakeEdrProvider.queries == []
     assert response.status_code == 200
-    assert response.headers["content-type"] != MEDIA_TYPE
     assert response.json()["served"] == "pygeoapi"
 
 

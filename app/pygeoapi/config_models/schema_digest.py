@@ -10,10 +10,10 @@ compares this against the installed schema and goes red when they part.
 from pathlib import Path
 
 #: sha256 of the schema at generation time.
-SCHEMA_SHA256 = "5caa10cd9032873aa22c13621fe2bc531b142e24ff6817a551eaeee5e001bfd5"
+SCHEMA_SHA256 = "5481d87349ff079366bca1d5535ca559d3398c4570a0f78b570308b1228cae6e"
 
 #: pygeoapi version that shipped it, for the changelog entry.
-PYGEOAPI_VERSION = "0.24.0"
+PYGEOAPI_VERSION = "0.26.dev0"
 
 #: The copy kept beside the models, so a change can be diffed.
 SCHEMA_PATH = Path(__file__).parent / "pygeoapi-config-schema.yml"

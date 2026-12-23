@@ -460,6 +460,13 @@ class Format(BaseModel):
     mimetype: Annotated[str, Field(description='format mimetype')]
 
 
+class Validator(BaseModel):
+    model_config = ConfigDict(
+        extra='allow',
+    )
+    name: Annotated[str, Field(description='name of validator')]
+
+
 class Formatter(BaseModel):
     model_config = ConfigDict(
         extra='allow',
@@ -751,6 +758,9 @@ class Provider1(BaseModel):
     include_extra_query_parameters: Annotated[
         bool | None, Field(description='whether to include extra query parameters')
     ] = False
+    validator: Annotated[
+        Validator | None, Field(description='custom validator to apply on transactions')
+    ] = None
 
 
 class Resources(BaseModel):
