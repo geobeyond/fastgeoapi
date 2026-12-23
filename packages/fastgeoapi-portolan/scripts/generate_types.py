@@ -26,6 +26,7 @@ import argparse
 import ast
 import filecmp
 import re
+import shutil
 import subprocess  # ruff: ignore[suspicious-subprocess-import]
 import sys
 import tempfile
@@ -35,6 +36,18 @@ PACKAGE = Path(__file__).parent.parent / "fastgeoapi_portolan"
 SCHEMAS = PACKAGE / "catalog" / "schemas"
 TYPES = PACKAGE / "catalog" / "_generated"
 MODELS = PACKAGE / "models"
+SCRIPT_SCHEMAS = Path(__file__).parent / "schemas"
+
+# Where the generator finds the schemas the bundle references by URL, keyed by
+# host and path. The draft-07 meta-schema is the one copy the package does not
+# carry.
+LOCAL_REFS = {
+    "json-schema.org": SCRIPT_SCHEMAS / "json-schema.org",
+    "geojson.org/schema": SCHEMAS / "geojson",
+    "proj.org": SCHEMAS / "extensions" / "proj.org",
+    "schemas.stacspec.org/v1.0.0": SCHEMAS / "stac" / "1.0.0",
+    "schemas.stacspec.org/v1.1.0": SCHEMAS / "stac" / "1.1.0",
+}
 
 STAC = "stac/1.1.0"
 EXTENSIONS = "extensions/stac-extensions.github.io"
@@ -85,12 +98,26 @@ def _run(arguments: list[str]) -> None:
     )
 
 
-def _generate(schema: Path, target: Path, flags: list[str]) -> None:
+def copy_local_refs(root: Path) -> None:
+    """Copy the local schemas under ``root``, laid out by host and path.
+
+    Parameters
+    ----------
+    root
+        An empty directory, given to the generator as its local ref path.
+    """
+    for url_path, source in LOCAL_REFS.items():
+        shutil.copytree(source, root / url_path)
+
+
+def _generate(schema: Path, target: Path, flags: list[str], refs: Path) -> None:
     _run(
         [
             "datamodel_code_generator",
             "--input",
             str(schema),
+            "--http-local-ref-path",
+            str(refs),
             *COMMON,
             *flags,
             "--output",
@@ -177,6 +204,12 @@ def _typed_dicts_without_backports(path: Path) -> None:
 
 
 def _write_all(types: Path, models: Path) -> None:
+    with tempfile.TemporaryDirectory() as refs:
+        copy_local_refs(Path(refs))
+        _write_all_with(types, models, Path(refs))
+
+
+def _write_all_with(types: Path, models: Path, refs: Path) -> None:
     types.mkdir(parents=True, exist_ok=True)
     models.mkdir(parents=True, exist_ok=True)
     generated = [*types.glob("*.py"), *(p for p in models.glob("*.py") if p.name != "__init__.py")]
@@ -185,9 +218,9 @@ def _write_all(types: Path, models: Path) -> None:
     (types / "__init__.py").write_text(GENERATED_INIT, encoding="utf-8")
     for name, relative in INPUTS.items():
         schema = SCHEMAS / relative
-        _generate(schema, types / f"{name}.py", TYPED_DICT)
+        _generate(schema, types / f"{name}.py", TYPED_DICT, refs)
         _typed_dicts_without_backports(types / f"{name}.py")
-        _generate(schema, models / f"{name}.py", PYDANTIC)
+        _generate(schema, models / f"{name}.py", PYDANTIC, refs)
 
 
 def _names(directory: Path) -> list[str]:
