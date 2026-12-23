@@ -399,7 +399,7 @@ class EdrFormat(StrEnum):
     @property
     def media_type(self) -> str:
         """The media type of a response in this encoding."""
-        return "application/prs.coverage+json"
+        return "application/vnd.cov+json"
 
     @property
     def conformance_classes(self) -> tuple[str, str]:

@@ -115,8 +115,8 @@ def test_crs_and_f_are_enums_with_their_defaults(document, path):
 def test_the_answer_keeps_the_coveragejson_schema(document, path):
     content = document["paths"][path]["get"]["responses"]["200"]["content"]
 
-    assert list(content) == ["application/prs.coverage+json"]
-    assert content["application/prs.coverage+json"]["schema"]["$ref"].endswith(
+    assert list(content) == ["application/vnd.cov+json"]
+    assert content["application/vnd.cov+json"]["schema"]["$ref"].endswith(
         "/schemas/coverageJSON.yaml"
     )
 
