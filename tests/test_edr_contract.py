@@ -214,7 +214,7 @@ def test_a_non_native_edr_provider_is_not_checked():
 
 
 def test_the_covjson_conformance_classes_are_those_of_edr_1_0_and_1_1():
-    assert EdrFormat.COVERAGEJSON.media_type == "application/prs.coverage+json"
+    assert EdrFormat.COVERAGEJSON.media_type == "application/vnd.cov+json"
     assert EdrFormat.COVERAGEJSON.conformance_classes == (
         "http://www.opengis.net/spec/ogcapi-edr-1/1.0/conf/covjson",
         "http://www.opengis.net/spec/ogcapi-edr-1/1.1/conf/covjson",
