@@ -263,11 +263,19 @@ def create_app(lifespan=None):
     from contextlib import asynccontextmanager
 
     @asynccontextmanager
-    async def _lifespan(app: FastAPI):
+    async def _lifespan(_app: FastAPI):
         """Install the probe log filter, then defer to the caller's lifespan.
 
         Startup is the earliest point at which uvicorn is done configuring
-        logging, so a filter attached here survives.
+        logging, so a filter attached here survives. The state it reads
+        belongs to the app built here, so an application that mounts it
+        can pass this lifespan as its own.
+
+        Parameters
+        ----------
+        _app : FastAPI
+            The app the server runs: this one, or the application that
+            mounts it. The caller's lifespan receives it.
         """
         silence_probe_access_logs()
         poller = None
@@ -285,7 +293,7 @@ def create_app(lifespan=None):
             if lifespan is None:
                 yield
             else:
-                async with lifespan(app) as state:
+                async with lifespan(_app) as state:
                     yield state
         finally:
             if poller is not None:
