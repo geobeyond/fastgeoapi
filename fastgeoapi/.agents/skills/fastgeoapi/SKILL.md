@@ -38,13 +38,15 @@ application.mount("/ogc", geoapi)
 ```
 
 ```bash
-export ENV_STATE=dev
+export ENV_STATE=dev HOST=0.0.0.0 PORT=5000
 export DEV_PYGEOAPI_BASEURL=http://localhost:5000/ogc
 export DEV_PYGEOAPI_CONFIG=pygeoapi-config.yml
 export DEV_PYGEOAPI_OPENAPI=pygeoapi-openapi.yml
 export DEV_FASTGEOAPI_CONTEXT=/geoapi
 uvicorn geowrap.main:application --port 5000
 ```
+
+`HOST` and `PORT` have no prefix and no default, and uvicorn's `--port` does not set them. `pygeoapi-config.yml` is your pygeoapi configuration: the wheel does not carry one, and the [pygeoapi documentation](https://docs.pygeoapi.io/en/latest/configuration.html) describes its format.
 
 The OGC API answers under the mount prefix followed by `FASTGEOAPI_CONTEXT`: `/ogc/geoapi/`, `/ogc/geoapi/conformance`, `/ogc/geoapi/collections`. The probes are at `/ogc/healthz` and `/ogc/readyz`, and the configuration reload at `/ogc/admin/config/reload`.
 
@@ -82,11 +84,15 @@ The [configuration reference](https://geobeyond.github.io/fastgeoapi/operators/r
 
 ## The MCP server
 
-`create_app()` builds the OGC API without the MCP server. When `FASTGEOAPI_WITH_MCP` is set, `fastgeoapi.main.app` also serves `/mcp` and the OAuth discovery routes. Mount that application instead, in the same way:
+`create_app()` builds the OGC API without the MCP server. When `FASTGEOAPI_WITH_MCP` is set, `fastgeoapi.main.app` also serves `/mcp` and the OAuth discovery routes. Mount that application at the root of yours, after your own routes, and set `APP_URI` to the public origin:
 
 ```python
 from fastgeoapi.main import app as geoapi
+
+application.mount("/", geoapi)
 ```
+
+The MCP server does not work under a prefix: the OAuth discovery routes must answer at the root of the origin, under `/.well-known/`, and the server builds the URLs it advertises from `APP_URI`, which knows nothing of the mount.
 
 ## Your own providers
 
