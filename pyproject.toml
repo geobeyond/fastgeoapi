@@ -158,6 +158,9 @@ mlnative = [
     { url = "https://github.com/francbartoli/mlnative/releases/download/v0.4.0.dev1/mlnative-0.4.0.dev1-py3-none-manylinux_2_39_aarch64.whl", marker = "sys_platform == 'linux' and platform_machine == 'aarch64'" },
 ]
 
+[tool.fastapi]
+entrypoint = "app.main:app"
+
 [tool.hatch.build.targets.sdist]
 include = [
     "app",

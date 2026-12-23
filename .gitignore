@@ -146,8 +146,13 @@ dmypy.json
 .DS_Store
 .aider*
 
-# Local agent / session notes (Claude Code)
-.claude/
+# Local agent / session notes (Claude Code), except the skills that
+# library-skills links from the installed fastapi and typer packages
+.claude/*
+!.claude/skills/
+.claude/skills/*
+!.claude/skills/fastapi
+!.claude/skills/typer
 
 # fastgeoapi
 /pygeoapi-openapi.json
