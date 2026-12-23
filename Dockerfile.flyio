@@ -33,10 +33,17 @@ COPY pyproject.toml uv.lock pygeoapi-config.yml ./
 # with its new Host validation the day after its release. The export
 # keeps the lock's hashes and the install requires them, so the build
 # fails if a release asset of the mlnative fork is replaced under its URL.
+# pygeoapi comes from git, which has no hash to check, so it is installed
+# on its own from the commit the lock pins, after its dependencies.
 RUN --mount=type=cache,target=/root/.cache/uv \
     uv export --frozen --no-dev --group maps --no-emit-project \
-    --extra geoparquet --extra pmtiles -o /tmp/requirements.lock && \
-    uv pip install --system --break-system-packages --require-hashes -r /tmp/requirements.lock
+    --extra geoparquet --extra pmtiles --no-emit-package pygeoapi \
+    -o /tmp/requirements.lock && \
+    uv export --frozen --no-dev --group maps --no-emit-project \
+    --extra geoparquet --extra pmtiles --no-hashes --no-annotate \
+    | grep -E '^pygeoapi @ git\+' > /tmp/requirements-git.txt && \
+    uv pip install --system --break-system-packages --require-hashes -r /tmp/requirements.lock && \
+    uv pip install --system --break-system-packages --no-deps -r /tmp/requirements-git.txt
 
 # Create a normal non-root user to run the app
 RUN useradd --create-home appuser
