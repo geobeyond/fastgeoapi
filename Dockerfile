@@ -29,11 +29,17 @@ COPY pyproject.toml uv.lock ./
 # stale lock), so rebuilds are reproducible and never pick up new
 # upstream releases. The export keeps the lock's hashes and the install
 # requires them: a file replaced under the same URL fails the build.
+# pygeoapi comes from git, which has no hash to check, so it is installed
+# on its own from the commit the lock pins, after its dependencies.
 ENV UV_LINK_MODE=copy
 RUN --mount=type=cache,target=/root/.cache/uv \
     uv venv /opt/venv \
-    && uv export --frozen --no-dev --no-emit-project -o /tmp/requirements.lock \
-    && VIRTUAL_ENV=/opt/venv uv pip install --require-hashes -r /tmp/requirements.lock
+    && uv export --frozen --no-dev --no-emit-project --no-emit-package pygeoapi \
+    -o /tmp/requirements.lock \
+    && uv export --frozen --no-dev --no-emit-project --no-hashes --no-annotate \
+    | grep -E '^pygeoapi @ git\+' > /tmp/requirements-git.txt \
+    && VIRTUAL_ENV=/opt/venv uv pip install --require-hashes -r /tmp/requirements.lock \
+    && VIRTUAL_ENV=/opt/venv uv pip install --no-deps -r /tmp/requirements-git.txt
 
 # ---------- runtime ----------
 FROM python:3.12-slim AS runtime
