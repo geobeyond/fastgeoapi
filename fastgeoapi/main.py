@@ -7,6 +7,7 @@ import contextlib
 import os
 import secrets
 import sys
+from collections.abc import AsyncGenerator
 from pathlib import Path
 from typing import Any
 
@@ -397,6 +398,18 @@ def create_app(lifespan=None):
     return app
 
 
+async def close_mcp_api_client(client: httpx2.AsyncClient) -> None:
+    """Close the client the MCP server sends its API calls with.
+
+    Parameters
+    ----------
+    client : httpx2.AsyncClient
+        The client to close.
+    """
+    await client.aclose()
+    logger.info("MCP API client closed")
+
+
 def _public_base_url() -> str:
     """The origin clients reach this deployment at, without a trailing slash.
 
@@ -603,30 +616,26 @@ if cfg.FASTGEOAPI_WITH_MCP:
             logger.error(f"MCP server card not published: {type(exc).__name__}: {exc}")
 
         @asynccontextmanager
-        async def combined_lifespan(app):
-            """Combined lifespan that manages both MCP app and httpx client lifecycle.
+        async def combined_lifespan(_app: FastAPI) -> AsyncGenerator[None]:
+            """Run the MCP server's lifespan and close its API client at shutdown.
 
-            This ensures the httpx.AsyncClient is properly closed when the app
-            shuts down, preventing resource leaks (open connections, file descriptors).
+            Parameters
+            ----------
+            _app : FastAPI
+                The app the server runs. The MCP lifespan receives it.
+
+            Yields
+            ------
+            None
+                Control to the application while it serves.
             """
-            # Use MCP app's lifespan if available
-            if mcp_app.lifespan:
-                async with mcp_app.lifespan(app):
-                    try:
-                        yield
-                    finally:
-                        # Clean up the httpx client when app shuts down
-                        if mcp_api_client is not None:
-                            await mcp_api_client.aclose()
-                            logger.info("MCP API client closed")
-            else:
-                try:
-                    yield
-                finally:
-                    # Clean up the httpx client when app shuts down
-                    if mcp_api_client is not None:
-                        await mcp_api_client.aclose()
-                        logger.info("MCP API client closed")
+            async with contextlib.AsyncExitStack() as stack:
+                if mcp_app.lifespan:
+                    await stack.enter_async_context(mcp_app.lifespan(_app))
+                # Pushed last, so the client closes before the MCP lifespan ends.
+                if mcp_api_client is not None:
+                    stack.push_async_callback(close_mcp_api_client, mcp_api_client)
+                yield
 
         app = create_app(lifespan=combined_lifespan)
 
