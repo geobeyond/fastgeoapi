@@ -276,7 +276,24 @@ def protected_apikey_schema(create_protected_with_apikey_app):
     See test_openapi_contract.py for filter configuration.
     """
     app = create_protected_with_apikey_app()
-    return schemathesis.openapi.from_asgi("/geoapi/openapi?f=json", app=app)
+    schema = schemathesis.openapi.from_asgi("/geoapi/openapi?f=json", app=app)
+
+    # Given through a provider, the key is a credential schemathesis knows
+    # to be valid, so its `ignored_auth` check can drop it and expect a
+    # refusal.
+    @schema.auth()
+    class ApiKeyAuth:
+        """Attach the API key the app accepts."""
+
+        def get(self, case, context):
+            """Return the global API key of the app."""
+            return "pygeoapi"
+
+        def set(self, case, data, context):
+            """Attach the key as the X-API-KEY header."""
+            case.headers["X-API-KEY"] = data
+
+    return schema
 
 
 @pytest.fixture

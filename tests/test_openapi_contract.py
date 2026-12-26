@@ -147,10 +147,9 @@ REQUEST_TIMEOUT = 30
 def not_unauthorized(ctx, response, case):
     """Fail the fuzz run on 401 Unauthorized for positive cases.
 
-    A valid credential is always attached to positive cases: the bearer
-    schema carries a schemathesis auth provider (conftest) and the
-    API-key test sets the header explicitly. A 401 there means
-    authentication broke — and without this check the run would pass
+    A valid credential is always attached to positive cases: both
+    schemas carry a schemathesis auth provider (conftest). A 401 there
+    means authentication broke, and without this check the run would pass
     vacuously, with every fuzzed request bouncing off the guard instead
     of reaching the API. Negative cases are exempt: schemathesis
     deliberately mutates security parameters (e.g. a garbage
@@ -229,11 +228,14 @@ def test_api_with_apikey(case):
         case.path_parameters["jobId"] = (
             job_id.replace("\n", "").replace("\r", "").replace("%0A", "").replace("%0D", "")
         )
-    case.headers = {"X-API-KEY": "pygeoapi"}
-    # response = case.call()
+    # The X-API-KEY header comes from the auth provider in conftest.
     # Only check for server errors, skip schema validation due to pygeoapi issues
     case.call_and_validate(
-        checks=(schemathesis.checks.not_a_server_error, not_unauthorized),
+        checks=(
+            schemathesis.checks.not_a_server_error,
+            not_unauthorized,
+            schemathesis.checks.ignored_auth,
+        ),
         timeout=REQUEST_TIMEOUT,
     )
 
@@ -266,6 +268,10 @@ def test_api_with_bearer(case):
     # cached token, refetched and replayed on 401).
     # Only check for server errors, skip schema validation due to pygeoapi issues
     case.call_and_validate(
-        checks=(schemathesis.checks.not_a_server_error, not_unauthorized),
+        checks=(
+            schemathesis.checks.not_a_server_error,
+            not_unauthorized,
+            schemathesis.checks.ignored_auth,
+        ),
         timeout=REQUEST_TIMEOUT,
     )
