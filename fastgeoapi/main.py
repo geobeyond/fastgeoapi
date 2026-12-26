@@ -27,6 +27,7 @@ from pygeoapi.provider.base import ProviderConnectionError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.middleware.cors import CORSMiddleware
 from starlette.responses import JSONResponse
+from starlette.types import Receive, Scope, Send
 
 from fastgeoapi.config.app import configuration as cfg
 from fastgeoapi.config.app import split_comma_separated
@@ -65,12 +66,49 @@ if cfg.LOG_LEVEL == "debug":
 
 
 class FastGeoAPI(FastAPI):
-    """Subclass of FastAPI that possesses a logger attribute."""
+    """The FastAPI application of fastgeoapi.
 
-    def __init__(self, **extra: Any):
-        """Included the self.logger attribute."""
+    Attributes
+    ----------
+    logger : loguru.Logger
+        The application logger.
+    fixed_root_path : str or None
+        The ``root_path`` written into every request scope, or None to
+        keep the one the server sets. It is for deployments where no
+        server flag can set the path, as on AWS Lambda.
+    """
+
+    def __init__(self, *, fixed_root_path: str | None = None, **extra: Any):
+        """Build the application.
+
+        Parameters
+        ----------
+        fixed_root_path : str or None
+            The ``root_path`` written into every request scope, or None
+            to keep the one the server sets.
+        **extra
+            The FastAPI arguments.
+        """
         super().__init__(**extra)
         self.logger: loguru.Logger = logger
+        self.fixed_root_path = fixed_root_path
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        """Serve one ASGI connection under the configured root path.
+
+        Parameters
+        ----------
+        scope : Scope
+            The connection scope. Its ``root_path`` is replaced when one
+            is configured.
+        receive : Receive
+            The channel the server sends messages on.
+        send : Send
+            The channel the application answers on.
+        """
+        if self.fixed_root_path:
+            scope["root_path"] = self.fixed_root_path
+        await super().__call__(scope, receive, send)
 
 
 def _write_openapi_artifact(openapi: dict) -> None:
@@ -306,7 +344,7 @@ def create_app(lifespan=None):
 
     app = FastGeoAPI(
         title="fastgeoapi",
-        root_path=cfg.ROOT_PATH,
+        fixed_root_path=cfg.ROOT_PATH,
         debug=True,
         lifespan=_lifespan,
     )
