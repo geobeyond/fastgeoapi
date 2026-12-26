@@ -17,7 +17,6 @@ import portpicker
 import pytest
 import schemathesis
 import uvicorn
-from httpx import Client
 from typer.testing import CliRunner
 
 #: The configuration every test builds on. Small, local, and owned by the
@@ -55,8 +54,6 @@ for _name in (
 ):
     os.environ[_name] = "off"
 
-from fastgeoapi.auth.models import TokenPayload  # ruff: ignore[module-import-not-at-top-of-file]
-from fastgeoapi.config.app import configuration as cfg  # ruff: ignore[module-import-not-at-top-of-file]
 
 # Set environment variables at module level for skipif decorators
 # These need to be set before test collection happens
@@ -94,7 +91,9 @@ def iam_configuration(tmp_path_factory, iam_server_port) -> dict[str, Any]:
 
     os.environ["AUTHLIB_INSECURE_TRANSPORT"] = "1"
 
-    jwk = JWKRegistry.generate_key("RSA", 2048)
+    # The key names its algorithm, as Logto's do: fastgeoapi reads the
+    # algorithm from the published key set and refuses a key without one.
+    jwk = JWKRegistry.generate_key("RSA", 2048, parameters={"alg": "RS256"})
     jwk.ensure_kid()
 
     return {
@@ -228,8 +227,13 @@ def create_app_with_reverse_proxy_enabled(create_app):
 
 
 @pytest.fixture
-def create_protected_with_bearer_app(create_app):
-    """Return a protected app with a Bearer Token."""
+def create_protected_with_bearer_app(create_app, iam_server, iam_bearer_client):
+    """Return an app that accepts the tokens of the local identity provider.
+
+    It checks the audience and the issuer as well as the signature, so a
+    token issued to another client of the provider is refused.
+    """
+    iam_url = iam_server.url.rstrip("/")
 
     def _protected_app():
         with mock.patch.dict(
@@ -240,8 +244,10 @@ def create_protected_with_bearer_app(create_app):
                 "PORT": "5000",
                 "JWKS_ENABLED": "true",
                 "DEV_API_KEY_ENABLED": "false",
-                "DEV_OAUTH2_JWKS_ENDPOINT": "https://76hxgq.logto.app/oidc/jwks",
-                "DEV_OAUTH2_TOKEN_ENDPOINT": "https://76hxgq.logto.app/oidc/token",
+                "DEV_OAUTH2_JWKS_ENDPOINT": f"{iam_url}/oauth/jwks.json",
+                "DEV_OAUTH2_TOKEN_ENDPOINT": f"{iam_url}/oauth/token",
+                "DEV_OAUTH2_EXPECTED_AUDIENCE": iam_bearer_client.client_id,
+                "DEV_OAUTH2_EXPECTED_ISSUER": iam_url,
                 "DEV_JWKS_ENABLED": "true",
                 "DEV_OPA_ENABLED": "false",
                 # Disable MCP to avoid StreamableHTTPSessionManager reuse issues
@@ -280,7 +286,9 @@ def protected_bearer_app(create_protected_with_bearer_app):
 
 
 @pytest.fixture
-def protected_bearer_schema(create_protected_with_bearer_app):
+def protected_bearer_schema(
+    create_protected_with_bearer_app, iam_server, iam_bearer_client, iam_bearer_user
+):
     """Create a protected bearer token schema.
 
     Note: In schemathesis 4.x, filters must be applied on the LazySchema
@@ -290,19 +298,18 @@ def protected_bearer_schema(create_protected_with_bearer_app):
     app = create_protected_with_bearer_app()
     schema = schemathesis.openapi.from_asgi("/geoapi/openapi?f=json", app=app)
 
-    # Schema-level dynamic auth (schemathesis 4.24+): the token endpoint
-    # lives on an external IdP, so the config-based `auth.dynamic` (which
-    # fetches from a path on the app under test) does not apply — a
-    # Python provider does. Schemathesis caches the token between
-    # examples (default 300s) and, on a 401, refetches it and replays
-    # the request once before failing.
+    # The token endpoint belongs to the identity provider, not to the app
+    # under test, so the token comes from a Python provider rather than
+    # the `auth.dynamic` configuration. Schemathesis caches it between
+    # examples and, on a 401, fetches a new one and replays the request
+    # once before failing.
     @schema.auth(retry_on=[401])
-    class OAuth2ClientCredentialsProvider:
-        """Fetch an access token via client_credentials against the IdP."""
+    class IdentityProviderAuth:
+        """Fetch an access token from the local identity provider."""
 
         def get(self, case, context):
-            """Return a fresh access token (skips the test if IdP is down)."""
-            return get_access_token()
+            """Return a new access token."""
+            return fetch_iam_access_token(iam_server, iam_bearer_client, iam_bearer_user)
 
         def set(self, case, data, context):
             """Attach the token as a bearer Authorization header."""
@@ -349,41 +356,119 @@ def unprotected_app(create_unprotected_app):
     return create_unprotected_app()
 
 
-def get_access_token():
-    """Fetch an access token."""
-    try:
-        with Client(
-            base_url=cfg.OAUTH2_TOKEN_ENDPOINT,
-            timeout=30,
-        ) as client:
-            response = client.post(
-                "/",
-                headers={
-                    "Authorization": "Basic czRyZjIzbnlucmNvdGM4NnhuaWVxOlc2RHJhQWJ1MTZnb29yR0xWSE02WFlSUnI4aWpObUww",
-                    "Content-Type": "application/x-www-form-urlencoded",
-                },
-                data=TokenPayload(
-                    grant_type="client_credentials",
-                    resource="http://localhost:5000/geoapi/",
-                    scope="openid profile ci",
-                ).model_dump(),
-            )
-            if response.status_code == 200:
-                access_token = response.json()["access_token"]
-                return access_token
-            else:
-                pytest.skip("Unable to fetch access token - OAuth2 endpoint not available")
-    except Exception:
-        pytest.skip("Unable to fetch access token - OAuth2 endpoint not available")
+# The password of the user the bearer contract tests sign in as.
+IAM_BEARER_PASSWORD = "correct horse battery staple"
+
+
+def fetch_iam_access_token(iam_server, client, user) -> str:
+    """Fetch an access token for a user from the local identity provider.
+
+    The token comes from the password grant, because canaille issues a
+    signed JWT for it, while its client credentials grant issues an
+    opaque string that a JWKS cannot verify. A refused request raises
+    ``httpx.HTTPStatusError``, which fails the test that asked for it.
+
+    Parameters
+    ----------
+    iam_server : pytest_iam.Server
+        The local identity provider.
+    client : canaille.oidc.models.Client
+        The client the token is issued to, and so its audience.
+    user : canaille.core.models.User
+        The user who signs in, with the password ``IAM_BEARER_PASSWORD``.
+
+    Returns
+    -------
+    str
+        The access token, a JWT signed with a key of the provider's JWKS.
+    """
+    response = httpx.post(
+        f"{iam_server.url}oauth/token",
+        auth=(client.client_id, client.client_secret),
+        data={
+            "grant_type": "password",
+            "username": user.user_name,
+            "password": IAM_BEARER_PASSWORD,
+            "scope": "openid profile",
+        },
+        timeout=10,
+    )
+    response.raise_for_status()
+    return response.json()["access_token"]
 
 
 @pytest.fixture
-def access_token():
-    """Return the access token."""
-    _access_token = get_access_token()
-    if _access_token is None:
-        pytest.skip("Access token not available")
-    return _access_token
+def iam_bearer_client(iam_server):
+    """Register the client whose tokens the bearer app accepts."""
+    yield from register_iam_password_client(iam_server, "bearer-contract-client")
+
+
+@pytest.fixture
+def iam_other_client(iam_server):
+    """Register a client whose tokens carry another audience."""
+    yield from register_iam_password_client(iam_server, "other-client")
+
+
+def register_iam_password_client(iam_server, client_id: str):
+    """Register a client of the password grant and remove it afterwards.
+
+    Parameters
+    ----------
+    iam_server : pytest_iam.Server
+        The local identity provider.
+    client_id : str
+        The identifier of the client, and the audience of its tokens.
+
+    Yields
+    ------
+    canaille.oidc.models.Client
+        The registered client.
+    """
+    with iam_server.app.app_context():
+        for stale in iam_server.backend.query(iam_server.models.Client, client_id=client_id):
+            iam_server.backend.delete(stale)
+        client = iam_server.models.Client(
+            client_id=client_id,
+            client_secret=f"{client_id}-secret",
+            client_name=client_id,
+            redirect_uris=["http://localhost/callback"],
+            grant_types=["password"],
+            response_types=["code"],
+            scope=["openid", "profile"],
+            client_id_issued_at=datetime.datetime.now(datetime.UTC),
+            client_secret_expires_at=None,
+            token_endpoint_auth_method="client_secret_basic",
+        )
+        iam_server.backend.save(client)
+    try:
+        yield client
+    finally:
+        with iam_server.app.app_context():
+            for stale in iam_server.backend.query(iam_server.models.Client, client_id=client_id):
+                iam_server.backend.delete(stale)
+
+
+@pytest.fixture
+def iam_bearer_user(iam_server):
+    """Create the user the bearer contract tests sign in as."""
+    user = iam_server.random_user(password=IAM_BEARER_PASSWORD)
+    try:
+        yield user
+    finally:
+        with iam_server.app.app_context():
+            iam_server.backend.delete(user)
+
+
+@pytest.fixture
+def iam_bearer_token(iam_server, iam_bearer_client, iam_bearer_user) -> str:
+    """Return an access token the bearer app accepts."""
+    return fetch_iam_access_token(iam_server, iam_bearer_client, iam_bearer_user)
+
+
+@pytest.fixture
+def iam_other_token(iam_server, iam_other_client, iam_bearer_user) -> str:
+    """Return an access token issued to another client of the provider."""
+    return fetch_iam_access_token(iam_server, iam_other_client, iam_bearer_user)
 
 
 # ---------------------------------------------------------------------------
