@@ -91,9 +91,7 @@ def iam_configuration(tmp_path_factory, iam_server_port) -> dict[str, Any]:
 
     os.environ["AUTHLIB_INSECURE_TRANSPORT"] = "1"
 
-    # The key names its algorithm, as Logto's do: fastgeoapi reads the
-    # algorithm from the published key set and refuses a key without one.
-    jwk = JWKRegistry.generate_key("RSA", 2048, parameters={"alg": "RS256"})
+    jwk = JWKRegistry.generate_key("RSA", 2048)
     jwk.ensure_kid()
 
     return {
