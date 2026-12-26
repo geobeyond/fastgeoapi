@@ -53,6 +53,36 @@ class JWKSConfig:
     refresh_cooldown_seconds: float = field(default=60)
 
 
+# The algorithms each key type can verify. HMAC and "none" are left out:
+# a key from a published set is public and must not act as a shared secret.
+ALGORITHMS_BY_KEY_TYPE = {
+    "RSA": frozenset({"RS256", "RS384", "RS512", "PS256", "PS384", "PS512"}),
+    "EC": frozenset({"ES256", "ES384", "ES512", "ES256K"}),
+    "OKP": frozenset({"EdDSA"}),
+}
+
+
+def read_header(token: str) -> dict[str, typing.Any]:
+    """Read the header of a JWT.
+
+    Parameters
+    ----------
+    token : str
+        The compact serialization of the token.
+
+    Returns
+    -------
+    dict
+        The header, or an empty dict when it cannot be read. A malformed
+        token fails later, at decoding.
+    """
+    try:
+        header = json.loads(urlsafe_b64decode(token.split(".", 1)[0].encode()))
+    except ValueError:
+        return {}
+    return header if isinstance(header, dict) else {}
+
+
 def read_key_id(token: str) -> str | None:
     """Read the ``kid`` from the header of a JWT.
 
@@ -65,14 +95,53 @@ def read_key_id(token: str) -> str | None:
     -------
     str or None
         The key id, or None when the header has none or cannot be read.
-        A malformed token fails later, at decoding.
     """
-    try:
-        header = json.loads(urlsafe_b64decode(token.split(".", 1)[0].encode()))
-    except ValueError:
-        return None
-    kid = header.get("kid") if isinstance(header, dict) else None
+    kid = read_header(token).get("kid")
     return kid if isinstance(kid, str) else None
+
+
+def choose_algorithm(keys: list[dict[str, typing.Any]], header: dict[str, typing.Any]) -> str:
+    """Choose the algorithm that verifies a token.
+
+    The key is the one the token's ``kid`` names, or every key of the set
+    when the token names none. The ``alg`` of the key decides. A single
+    key without one, which RFC 7517 section 4.4 allows, takes the
+    token's own ``alg`` if the key's type can verify it.
+
+    Parameters
+    ----------
+    keys : list of dict
+        The keys of the published set, as JWK objects.
+    header : dict
+        The header of the token.
+
+    Returns
+    -------
+    str
+        The algorithm the token must be verified with.
+
+    Raises
+    ------
+    Oauth2Error
+        If no key matches the token, or the keys leave the algorithm
+        undecided, or the key's type cannot verify the token's algorithm.
+    """
+    kid = header.get("kid")
+    matching = [key for key in keys if key.get("kid") == kid] if kid else keys
+    if not matching:
+        raise Oauth2Error("Unable to find the key of the token")
+    declared = {key.get("alg") for key in matching}
+    if len(declared) == 1:
+        (only,) = declared
+        if isinstance(only, str):
+            return only
+    if len(matching) > 1:
+        raise Oauth2Error("Unable to decode the token with multiple algorithms")
+    alg = header.get("alg")
+    verifiable = ALGORITHMS_BY_KEY_TYPE.get(matching[0].get("kty"), frozenset())
+    if not isinstance(alg, str) or alg not in verifiable:
+        raise Oauth2Error("Unable to decode the token with an algorithm its key cannot verify")
+    return alg
 
 
 class JWKSAuthentication(AuthInterface):
@@ -246,15 +315,7 @@ class JWKSAuthentication(AuthInterface):
         try:
             jwks = await self.get_jwks(read_key_id(token))
             logger.debug(f"JSON Key Set: {jwks.as_json()}")
-            keys = jwks.as_dict()["keys"]
-            # Extract algs and remove None
-            algs = [item for item in tuple({key.get("alg") for key in keys}) if item is not None]
-            if len(algs) > 1:
-                logger.error("Multiple algorithms are not supported")
-                raise Oauth2Error("Unable to decode the token with multiple algorithms")
-            alg = algs[0]
-            if not alg:
-                raise Oauth2Error("Unable to decode the token with a missing algorithm")
+            alg = choose_algorithm(jwks.as_dict()["keys"], read_header(token))
             logger.debug(f"Algorithm used for decoding the token: {alg}")
 
             # Build claim validation options based on configuration
