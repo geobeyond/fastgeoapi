@@ -1,9 +1,14 @@
 """Auth JWKS module."""
 
+import asyncio
+import json
+import math
+import time
 import typing
 from dataclasses import dataclass, field
 
 import httpx
+from authlib.common.encoding import urlsafe_b64decode
 from authlib.jose import JsonWebKey, JsonWebToken, JWTClaims, KeySet, errors
 from starlette.requests import Request
 from starlette.responses import RedirectResponse
@@ -12,37 +17,188 @@ from fastgeoapi.auth.auth_interface import AuthInterface
 from fastgeoapi.auth.exceptions import Oauth2Error
 from fastgeoapi.config.logging import create_logger
 
-# from cachetools import cached
-# from cachetools import TTLCache
-
-
 logger = create_logger(__name__)
 
 
 @dataclass
 class JWKSConfig:
-    """JWKS configuration instance."""
+    """JWKS configuration instance.
+
+    Attributes
+    ----------
+    jwks_uri : str
+        The identity provider's JSON Web Key Set endpoint.
+    expected_audience : str or None
+        The ``aud`` a token must carry, or None to accept any.
+    expected_issuer : str or None
+        The ``iss`` a token must carry, or None to accept any.
+    cache_seconds : float
+        How long a fetched key set is used before it is fetched again.
+    refresh_cooldown_seconds : float
+        The shortest interval between two fetches once a key set is cached,
+        so that tokens naming unknown keys cannot make every request reach
+        the identity provider.
+    """
 
     jwks_uri: str = field(default="")
     expected_audience: str | None = field(default=None)
     expected_issuer: str | None = field(default=None)
+    cache_seconds: float = field(default=3600)
+    refresh_cooldown_seconds: float = field(default=60)
+
+
+def read_key_id(token: str) -> str | None:
+    """Read the ``kid`` from the header of a JWT.
+
+    Parameters
+    ----------
+    token : str
+        The compact serialization of the token.
+
+    Returns
+    -------
+    str or None
+        The key id, or None when the header has none or cannot be read.
+        A malformed token fails later, at decoding.
+    """
+    try:
+        header = json.loads(urlsafe_b64decode(token.split(".", 1)[0].encode()))
+    except ValueError:
+        return None
+    kid = header.get("kid") if isinstance(header, dict) else None
+    return kid if isinstance(kid, str) else None
 
 
 class JWKSAuthentication(AuthInterface):
-    """JWKS authentication instance."""
+    """JWKS authentication instance.
 
-    def __init__(self, config: JWKSConfig) -> None:
-        """Initialize the authentication."""
+    The key set is fetched on the first request and reused until
+    ``cache_seconds`` pass, or until a token names a key the set lacks.
+    Concurrent requests wait for one fetch. When a refresh fails, the
+    cached set stays in use.
+    """
+
+    def __init__(
+        self, config: JWKSConfig, transport: httpx.AsyncBaseTransport | None = None
+    ) -> None:
+        """Initialize the authentication.
+
+        Parameters
+        ----------
+        config : JWKSConfig
+            The endpoint, the claims to check and the cache timings.
+        transport : httpx.AsyncBaseTransport or None
+            The transport the key set is fetched with, or None for the
+            network.
+        """
         self.config = config
+        self._transport = transport
+        self._keys: KeySet | None = None
+        self._fetched_at = -math.inf
+        self._attempted_at = -math.inf
+        self._lock: asyncio.Lock | None = None
+        self._lock_loop: asyncio.AbstractEventLoop | None = None
 
-    # @cached(TTLCache(maxsize=1, ttl=3600))
-    async def get_jwks(self) -> KeySet:
-        """Get cached or new JWKS."""
+    def _get_lock(self) -> asyncio.Lock:
+        """Return the fetch lock of the running event loop.
+
+        Returns
+        -------
+        asyncio.Lock
+            The lock, created anew when the loop has changed.
+        """
+        loop = asyncio.get_running_loop()
+        if self._lock is None or self._lock_loop is not loop:
+            self._lock, self._lock_loop = asyncio.Lock(), loop
+        return self._lock
+
+    def _is_usable(self, kid: str | None) -> bool:
+        """Tell whether the cached set is fresh and holds ``kid``.
+
+        Parameters
+        ----------
+        kid : str or None
+            The key id the token names, or None when it names none.
+
+        Returns
+        -------
+        bool
+            True when a set is cached, younger than ``cache_seconds``, and
+            either ``kid`` is None or the set holds it.
+        """
+        if self._keys is None:
+            return False
+        if time.monotonic() - self._fetched_at >= self.config.cache_seconds:
+            return False
+        return kid is None or any(key.kid == kid for key in self._keys.keys)
+
+    def _is_cooling_down(self) -> bool:
+        """Tell whether the last fetch is too recent to try another.
+
+        Returns
+        -------
+        bool
+            True within ``refresh_cooldown_seconds`` of the last fetch,
+            whether it succeeded or not.
+        """
+        return time.monotonic() - self._attempted_at < self.config.refresh_cooldown_seconds
+
+    async def get_jwks(self, kid: str | None = None) -> KeySet:
+        """Get the cached key set, fetching it when needed.
+
+        Parameters
+        ----------
+        kid : str or None
+            The key id the token names. A set that lacks it is fetched
+            again, at most once per ``refresh_cooldown_seconds``.
+
+        Returns
+        -------
+        KeySet
+            The identity provider's keys. When the first fetch fails,
+            no set is cached and its error propagates.
+        """
+        keys = self._keys
+        if keys is not None and self._is_usable(kid):
+            return keys
+        async with self._get_lock():
+            keys = self._keys
+            if keys is not None and (self._is_usable(kid) or self._is_cooling_down()):
+                return keys
+            return await self._fetch_keys()
+
+    async def _fetch_keys(self) -> KeySet:
+        """Fetch the key set, or keep the cached one when the fetch fails.
+
+        Returns
+        -------
+        KeySet
+            The fetched set, or the cached one after a failed fetch.
+
+        Raises
+        ------
+        httpx.HTTPError
+            The request failed or the answer was not 2xx, and no set is
+            cached.
+        ValueError
+            The answer was not a key set, and no set is cached.
+        """
         url = self.config.jwks_uri
+        self._attempted_at = time.monotonic()
         logger.info(f"Fetching JSON Web Key Set from {url}")
-        async with httpx.AsyncClient(timeout=30) as client:
-            response = await client.get(url)
-            return JsonWebKey.import_key_set(response.json())
+        try:
+            async with httpx.AsyncClient(timeout=30, transport=self._transport) as client:
+                response = await client.get(url)
+                response.raise_for_status()
+                keys = JsonWebKey.import_key_set(response.json())
+        except (httpx.HTTPError, ValueError) as error:
+            cached = self._keys
+            if cached is None:
+                raise
+            logger.warning(f"Keeping the cached JSON Web Key Set: {error!r}")
+            return cached
+        self._keys, self._fetched_at = keys, self._attempted_at
+        return keys
 
     async def decode_token(
         self,
@@ -50,7 +206,7 @@ class JWKSAuthentication(AuthInterface):
     ) -> JWTClaims:
         """Validate and decode JWT."""
         try:
-            jwks = await self.get_jwks()
+            jwks = await self.get_jwks(read_key_id(token))
             logger.debug(f"JSON Key Set: {jwks.as_json()}")
             keys = jwks.as_dict()["keys"]
             # Extract algs and remove None
