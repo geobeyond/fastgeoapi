@@ -1,0 +1,141 @@
+"""The JWKS is fetched once and reused until it expires or a new key appears."""
+
+import asyncio
+import time
+import uuid
+
+import httpx
+import pytest
+from authlib.jose import JsonWebKey, jwt
+
+from fastgeoapi.auth.auth_jwks import JWKSAuthentication, JWKSConfig
+
+JWKS_URI = "https://idp.example.com/jwks"
+
+
+def _generate_key(kid):
+    return JsonWebKey.generate_key(
+        "RSA", 2048, {"kid": kid, "alg": "RS256", "use": "sig"}, is_private=True
+    )
+
+
+def _sign(key, kid):
+    now = int(time.time())
+    claims = {"sub": "user", "exp": now + 600, "iat": now, "jti": str(uuid.uuid4())}
+    return jwt.encode({"alg": "RS256", "kid": kid}, claims, key).decode()
+
+
+class _IdentityProvider:
+    """A JWKS endpoint that counts its requests and serves the keys it holds."""
+
+    def __init__(self, *keys):
+        self.keys = list(keys)
+        self.requests = 0
+        self.failing = False
+        self.delay = 0.0
+
+    async def handle(self, request):
+        self.requests += 1
+        await asyncio.sleep(self.delay)
+        if self.failing:
+            return httpx.Response(503)
+        return httpx.Response(
+            200, json={"keys": [key.as_dict(is_private=False, alg="RS256") for key in self.keys]}
+        )
+
+
+def _authenticate_with(idp, **options):
+    config = JWKSConfig(jwks_uri=JWKS_URI, **options)
+    return JWKSAuthentication(config, transport=httpx.MockTransport(idp.handle))
+
+
+@pytest.mark.asyncio
+async def test_two_tokens_cost_one_fetch():
+    key = _generate_key("one")
+    idp = _IdentityProvider(key)
+    auth = _authenticate_with(idp)
+
+    await auth.decode_token(_sign(key, "one"))
+    await auth.decode_token(_sign(key, "one"))
+
+    assert idp.requests == 1
+
+
+@pytest.mark.asyncio
+async def test_concurrent_first_requests_share_one_fetch():
+    key = _generate_key("one")
+    idp = _IdentityProvider(key)
+    idp.delay = 0.05
+    auth = _authenticate_with(idp)
+
+    await asyncio.gather(*(auth.decode_token(_sign(key, "one")) for _ in range(5)))
+
+    assert idp.requests == 1
+
+
+@pytest.mark.asyncio
+async def test_a_rotated_key_is_fetched_when_a_token_names_it():
+    old, new = _generate_key("old"), _generate_key("new")
+    idp = _IdentityProvider(old)
+    auth = _authenticate_with(idp, refresh_cooldown_seconds=0)
+    await auth.decode_token(_sign(old, "old"))
+
+    idp.keys = [new]
+    claims = await auth.decode_token(_sign(new, "new"))
+
+    assert claims["sub"] == "user"
+    assert idp.requests == 2
+
+
+@pytest.mark.asyncio
+async def test_unknown_keys_do_not_refetch_within_the_cooldown():
+    key = _generate_key("one")
+    idp = _IdentityProvider(key)
+    auth = _authenticate_with(idp, refresh_cooldown_seconds=60)
+    await auth.decode_token(_sign(key, "one"))
+
+    for kid in ("forged-1", "forged-2", "forged-3"):
+        await auth.get_jwks(kid)
+
+    assert idp.requests == 1
+
+
+@pytest.mark.asyncio
+async def test_an_expired_set_is_fetched_again():
+    key = _generate_key("one")
+    idp = _IdentityProvider(key)
+    auth = _authenticate_with(idp, cache_seconds=0, refresh_cooldown_seconds=0)
+
+    await auth.decode_token(_sign(key, "one"))
+    await auth.decode_token(_sign(key, "one"))
+
+    assert idp.requests == 2
+
+
+@pytest.mark.asyncio
+async def test_a_failed_refresh_keeps_the_cached_set():
+    key = _generate_key("one")
+    idp = _IdentityProvider(key)
+    auth = _authenticate_with(idp, cache_seconds=0, refresh_cooldown_seconds=0)
+    await auth.decode_token(_sign(key, "one"))
+
+    idp.failing = True
+    claims = await auth.decode_token(_sign(key, "one"))
+
+    assert claims["sub"] == "user"
+    assert idp.requests == 2
+
+
+@pytest.mark.asyncio
+async def test_a_failed_first_fetch_is_not_cached():
+    key = _generate_key("one")
+    idp = _IdentityProvider(key)
+    idp.failing = True
+    auth = _authenticate_with(idp, refresh_cooldown_seconds=60)
+
+    with pytest.raises(httpx.HTTPStatusError):
+        await auth.get_jwks("one")
+    idp.failing = False
+    keys = await auth.get_jwks("one")
+
+    assert [k.kid for k in keys.keys] == ["one"]

@@ -139,8 +139,8 @@ schema_bearer = (
 
 # Timeout for each contract request, in seconds. Since schemathesis 4.26
 # the ASGI transport applies one, 10 s by default. The bearer cases
-# validate every token against the identity provider's JWKS, fetched over
-# the network on each request, and on CI that fetch has taken longer than
+# validate tokens against the identity provider's JWKS, fetched over the
+# network on the first request, and on CI that fetch has taken longer than
 # 10 s.
 REQUEST_TIMEOUT = 30
 
