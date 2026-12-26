@@ -34,6 +34,11 @@ class JWKSConfig:
         The ``iss`` a token must carry, or None to accept any.
     cache_seconds : float
         How long a fetched key set is used before it is fetched again.
+    max_stale_seconds : float
+        How long past ``cache_seconds`` the set stays in use while it
+        cannot be fetched again. After that, authentication fails until a
+        fetch succeeds, so a key the identity provider has withdrawn does
+        not stay trusted through an outage.
     refresh_cooldown_seconds : float
         The shortest interval between two fetches once a key set is cached,
         so that tokens naming unknown keys cannot make every request reach
@@ -44,6 +49,7 @@ class JWKSConfig:
     expected_audience: str | None = field(default=None)
     expected_issuer: str | None = field(default=None)
     cache_seconds: float = field(default=3600)
+    max_stale_seconds: float = field(default=3600)
     refresh_cooldown_seconds: float = field(default=60)
 
 
@@ -74,8 +80,9 @@ class JWKSAuthentication(AuthInterface):
 
     The key set is fetched on the first request and reused until
     ``cache_seconds`` pass, or until a token names a key the set lacks.
-    Concurrent requests wait for one fetch. When a refresh fails, the
-    cached set stays in use.
+    Concurrent requests wait for one fetch and share its result, an error
+    included. When a refresh fails, the cached set stays in use for up to
+    ``max_stale_seconds`` more.
     """
 
     def __init__(
@@ -96,6 +103,10 @@ class JWKSAuthentication(AuthInterface):
         self._keys: KeySet | None = None
         self._fetched_at = -math.inf
         self._attempted_at = -math.inf
+        # Counts finished fetches, so a request that waited on the lock
+        # can tell that a fetch ended while it waited.
+        self._attempts = 0
+        self._failure: Exception | None = None
         self._lock: asyncio.Lock | None = None
         self._lock_loop: asyncio.AbstractEventLoop | None = None
 
@@ -132,6 +143,18 @@ class JWKSAuthentication(AuthInterface):
             return False
         return kid is None or any(key.kid == kid for key in self._keys.keys)
 
+    def _is_servable(self) -> bool:
+        """Tell whether the cached set is young enough to use after a failure.
+
+        Returns
+        -------
+        bool
+            True when a set is cached and younger than ``cache_seconds``
+            plus ``max_stale_seconds``.
+        """
+        limit = self.config.cache_seconds + self.config.max_stale_seconds
+        return self._keys is not None and time.monotonic() - self._fetched_at < limit
+
     def _is_cooling_down(self) -> bool:
         """Tell whether the last fetch is too recent to try another.
 
@@ -155,16 +178,26 @@ class JWKSAuthentication(AuthInterface):
         Returns
         -------
         KeySet
-            The identity provider's keys. When the first fetch fails,
-            no set is cached and its error propagates.
+            The identity provider's keys. When a fetch fails and no set
+            young enough is cached, the fetch error propagates to the
+            caller and to the requests that waited for it.
         """
         keys = self._keys
         if keys is not None and self._is_usable(kid):
             return keys
+        attempts = self._attempts
         async with self._get_lock():
             keys = self._keys
-            if keys is not None and (self._is_usable(kid) or self._is_cooling_down()):
+            if keys is not None and self._is_usable(kid):
                 return keys
+            is_retried = self._attempts != attempts
+            if keys is not None and (is_retried or self._is_cooling_down()):
+                if self._is_servable():
+                    return keys
+                if self._failure is not None:
+                    raise self._failure
+            elif is_retried and self._failure is not None:
+                raise self._failure
             return await self._fetch_keys()
 
     async def _fetch_keys(self) -> KeySet:
@@ -173,15 +206,17 @@ class JWKSAuthentication(AuthInterface):
         Returns
         -------
         KeySet
-            The fetched set, or the cached one after a failed fetch.
+            The fetched set, or the cached one after a failed fetch while
+            it is still within ``max_stale_seconds``.
 
         Raises
         ------
         httpx.HTTPError
-            The request failed or the answer was not 2xx, and no set is
-            cached.
+            The request failed or the answer was not 2xx, and no set young
+            enough is cached.
         ValueError
-            The answer was not a key set, and no set is cached.
+            The answer was not a key set, and no set young enough is
+            cached.
         """
         url = self.config.jwks_uri
         self._attempted_at = time.monotonic()
@@ -192,12 +227,15 @@ class JWKSAuthentication(AuthInterface):
                 response.raise_for_status()
                 keys = JsonWebKey.import_key_set(response.json())
         except (httpx.HTTPError, ValueError) as error:
+            self._attempts += 1
+            self._failure = error
             cached = self._keys
-            if cached is None:
+            if cached is None or not self._is_servable():
                 raise
             logger.warning(f"Keeping the cached JSON Web Key Set: {error!r}")
             return cached
-        self._keys, self._fetched_at = keys, self._attempted_at
+        self._attempts += 1
+        self._keys, self._fetched_at, self._failure = keys, self._attempted_at, None
         return keys
 
     async def decode_token(

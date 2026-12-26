@@ -139,3 +139,49 @@ async def test_a_failed_first_fetch_is_not_cached():
     keys = await auth.get_jwks("one")
 
     assert [k.kid for k in keys.keys] == ["one"]
+
+
+@pytest.mark.asyncio
+async def test_a_set_past_the_stale_limit_is_refused():
+    key = _generate_key("one")
+    idp = _IdentityProvider(key)
+    auth = _authenticate_with(idp, cache_seconds=0, max_stale_seconds=0, refresh_cooldown_seconds=0)
+    await auth.get_jwks("one")
+
+    idp.failing = True
+
+    with pytest.raises(httpx.HTTPStatusError):
+        await auth.get_jwks("one")
+
+
+@pytest.mark.asyncio
+async def test_a_set_past_the_stale_limit_is_refused_during_the_cooldown():
+    key = _generate_key("one")
+    idp = _IdentityProvider(key)
+    auth = _authenticate_with(idp, cache_seconds=0, max_stale_seconds=0, refresh_cooldown_seconds=0)
+    await auth.get_jwks("one")
+    idp.failing = True
+    with pytest.raises(httpx.HTTPStatusError):
+        await auth.get_jwks("one")
+
+    auth.config.refresh_cooldown_seconds = 60
+
+    with pytest.raises(httpx.HTTPStatusError):
+        await auth.get_jwks("one")
+    assert idp.requests == 2
+
+
+@pytest.mark.asyncio
+async def test_requests_waiting_on_a_failed_first_fetch_share_its_error():
+    key = _generate_key("one")
+    idp = _IdentityProvider(key)
+    idp.failing = True
+    idp.delay = 0.05
+    auth = _authenticate_with(idp)
+
+    results = await asyncio.gather(
+        *(auth.get_jwks("one") for _ in range(5)), return_exceptions=True
+    )
+
+    assert all(isinstance(result, httpx.HTTPStatusError) for result in results)
+    assert idp.requests == 1
