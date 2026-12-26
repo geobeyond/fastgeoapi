@@ -119,10 +119,11 @@ See Also
 """
 
 import os
+from types import SimpleNamespace
 
 import pytest
 import schemathesis
-from hypothesis import Phase, settings
+from hypothesis import Phase, given, settings
 
 # In schemathesis 4.x, filters must be applied on the LazySchema returned by from_fixture
 # not on the schema inside the fixture
@@ -156,10 +157,53 @@ def not_unauthorized(ctx, response, case):
     Authorization value, which the auth provider must not override),
     and rejecting those with a 401 is exactly the correct behaviour.
     """
-    meta = case.meta
-    if meta is not None and meta.generation.mode.is_negative:
+    if case.generation_mode is schemathesis.GenerationMode.NEGATIVE:
         return None
     assert response.status_code != 401, "Unexpected 401: authentication is broken"
+
+
+# One operation with a required integer, so negative cases exist for it.
+CHECKED_OPERATION = schemathesis.openapi.from_dict(
+    {
+        "openapi": "3.0.3",
+        "info": {"title": "checked", "version": "1"},
+        "paths": {
+            "/items": {
+                "get": {
+                    "parameters": [
+                        {
+                            "name": "limit",
+                            "in": "query",
+                            "required": True,
+                            "schema": {"type": "integer"},
+                        }
+                    ],
+                    "responses": {"200": {"description": "OK"}},
+                }
+            }
+        },
+    }
+)["/items"]["GET"]
+
+UNAUTHORIZED = SimpleNamespace(status_code=401)
+
+
+@given(case=CHECKED_OPERATION.as_strategy(generation_mode=schemathesis.GenerationMode.POSITIVE))
+@settings(max_examples=5, phases=[Phase.generate])
+def test_a_401_fails_a_positive_case(case):
+    with pytest.raises(AssertionError, match="Unexpected 401"):
+        not_unauthorized(None, UNAUTHORIZED, case)
+
+
+@given(case=CHECKED_OPERATION.as_strategy(generation_mode=schemathesis.GenerationMode.NEGATIVE))
+@settings(max_examples=5, phases=[Phase.generate])
+def test_a_401_passes_a_negative_case(case):
+    assert not_unauthorized(None, UNAUTHORIZED, case) is None
+
+
+def test_a_401_fails_a_case_built_by_hand():
+    with pytest.raises(AssertionError, match="Unexpected 401"):
+        not_unauthorized(None, UNAUTHORIZED, CHECKED_OPERATION.Case(query={"limit": 1}))
 
 
 @pytest.mark.skipif(
