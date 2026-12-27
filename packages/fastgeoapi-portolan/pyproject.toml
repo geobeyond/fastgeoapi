@@ -1,6 +1,6 @@
 [project]
 name = "fastgeoapi-portolan"
-version = "0.4.0"
+version = "0.5.0"
 description = "Ingest Portolan catalogs into a fastgeoapi configuration"
 authors = [{ name = "Francesco Bartoli", email = "francesco.bartoli@geobeyond.it" }]
 requires-python = ">=3.11"
