@@ -49,6 +49,14 @@ async def test_a_tool_that_answers_json_has_an_output_schema(mcp_main, name):
     assert (await _tools(mcp_main))[name].outputSchema is not None
 
 
+@pytest.mark.parametrize("name", ["getLandingPage", "getLakesFeatures"])
+@pytest.mark.asyncio
+async def test_a_tool_with_an_output_schema_offers_only_json_formats(mcp_main, name):
+    f = (await _tools(mcp_main))[name].inputSchema["properties"]["f"]
+
+    assert f["enum"] == ["json", "jsonld"]
+
+
 @pytest.mark.asyncio
 async def test_the_conformance_tool_answer_passes_its_own_schema(mcp_main):
     async with Client(mcp_main.mcp) as client:
