@@ -95,7 +95,9 @@ def _enums(openapi: OpenAPI) -> list[list | None]:
     """Give the inline enum of ``f`` per operation, None for a reference."""
     enums = []
     for path in ("/", "/items"):
-        (parameter,) = openapi.paths[path].get.parameters
+        operation = openapi.paths[path].get
+        assert operation and operation.parameters
+        (parameter,) = operation.parameters
         enums.append(parameter.param_schema.enum if isinstance(parameter, Parameter) else None)
     return enums
 
@@ -109,7 +111,10 @@ def test_an_operation_answering_json_offers_only_json_formats():
 def test_the_shared_format_parameter_is_left_alone():
     openapi = keep_json_formats(OpenAPI.model_validate(_formats_document("application/json")))
 
-    assert openapi.components.parameters["f"].param_schema.enum == ["json", "html", "jsonld"]
+    assert openapi.components and openapi.components.parameters
+    shared = openapi.components.parameters["f"]
+    assert isinstance(shared, Parameter)
+    assert shared.param_schema.enum == ["json", "html", "jsonld"]
 
 
 def test_an_operation_answering_html_keeps_its_formats():
