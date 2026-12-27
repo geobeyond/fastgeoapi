@@ -33,6 +33,22 @@ async def test_the_conformance_tool_expects_a_conformance_declaration(mcp_main):
     assert "links" not in schema.get("required", [])
 
 
+@pytest.mark.parametrize(
+    "name",
+    [
+        "getLandingPage",
+        "getConformanceDeclaration",
+        "getCollections",
+        "describeLakesCollection",
+        "getLakesFeatures",
+        "getLakesFeature",
+    ],
+)
+@pytest.mark.asyncio
+async def test_a_tool_that_answers_json_has_an_output_schema(mcp_main, name):
+    assert (await _tools(mcp_main))[name].outputSchema is not None
+
+
 @pytest.mark.asyncio
 async def test_the_conformance_tool_answer_passes_its_own_schema(mcp_main):
     async with Client(mcp_main.mcp) as client:
