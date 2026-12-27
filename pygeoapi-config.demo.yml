@@ -226,13 +226,13 @@ resources:
     providers:
       - type: feature
         name: fastgeoapi.provider.geoparquet.GeoParquetProvider
-        data: s3://overturemaps-us-west-2/release/2026-11-18.0/theme=places/type=place/
+        data: s3://overturemaps-us-west-2/release/2026-12-16.0/theme=places/type=place/
         id_field: id
         geometry_column: geometry
         count: false
         properties:
           - names
-          - categories
+          - taxonomy
           - confidence
           - operating_status
           - basic_category
@@ -322,7 +322,7 @@ resources:
     providers:
       - type: tile
         name: fastgeoapi.provider.pmtiles.PMTilesProvider
-        data: s3://overturemaps-extras-us-west-2/tiles/2026-11-18.0/places.pmtiles
+        data: s3://overturemaps-extras-us-west-2/tiles/2026-12-16.0/places.pmtiles
         store_options:
           endpoint: s3.us-west-2.amazonaws.com
           region: us-west-2

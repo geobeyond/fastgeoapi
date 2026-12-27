@@ -30,7 +30,7 @@ err_console = Console(stderr=True, style="bold red")
 app = typer.Typer(add_completion=False)
 
 OVERTURE_BUCKET = "s3://overturemaps-us-west-2"
-DEFAULT_RELEASE = "2026-11-18.0"
+DEFAULT_RELEASE = "2026-12-16.0"
 
 # Per theme, the projection that turns Overture's nested schema into flat
 # columns a client can filter on. `id` and `geometry` are added by the
@@ -40,7 +40,7 @@ DEFAULT_RELEASE = "2026-11-18.0"
 PROJECTIONS = {
     "places": [
         'names."primary" AS name',
-        'categories."primary" AS category',
+        'taxonomy."primary" AS category',
         "confidence",
         "operating_status",
         "basic_category",
