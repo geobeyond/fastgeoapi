@@ -920,7 +920,7 @@ wheels = [
 
 [[package]]
 name = "fastgeoapi"
-version = "0.5.0"
+version = "0.5.1"
 source = { editable = "." }
 dependencies = [
     { name = "authlib" },
@@ -1098,12 +1098,12 @@ maps = [
 
 [[package]]
 name = "fastgeoapi-html"
-version = "0.5.0"
+version = "0.5.1"
 source = { editable = "packages/fastgeoapi-html" }
 
 [[package]]
 name = "fastgeoapi-portolan"
-version = "0.5.0"
+version = "0.5.1"
 source = { editable = "packages/fastgeoapi-portolan" }
 dependencies = [
     { name = "click" },
