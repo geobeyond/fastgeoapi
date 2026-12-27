@@ -1,13 +1,14 @@
-"""``keep_json_bodies`` on responses shaped like pygeoapi's.
+"""``keep_json_bodies`` and ``keep_json_formats`` on pygeoapi-like documents.
 
 pygeoapi declares HTML next to JSON on most of its responses. A tool
 generated from a response that can answer HTML has no output schema,
-while the MCP server always receives JSON from pygeoapi.
+while the MCP server receives JSON from pygeoapi unless the request asks
+for another format with ``f``.
 """
 
-from openapi_pydantic.v3.v3_0 import OpenAPI
+from openapi_pydantic.v3.v3_0 import OpenAPI, Parameter
 
-from fastgeoapi.pygeoapi.openapi import keep_json_bodies
+from fastgeoapi.pygeoapi.openapi import keep_json_bodies, keep_json_formats
 
 SCHEMA = {"type": "object"}
 
@@ -59,3 +60,61 @@ def test_a_json_type_with_parameters_counts_as_json():
 
     expected = ["application/geo+json; charset=utf-8"]
     assert _media_types(openapi) == (expected, expected)
+
+
+F = {
+    "name": "f",
+    "in": "query",
+    "schema": {"type": "string", "enum": ["json", "html", "jsonld"], "default": "json"},
+}
+
+
+def _formats_document(*media_types: str) -> dict:
+    return {
+        "openapi": "3.0.2",
+        "info": {"title": "test", "version": "1"},
+        "paths": {
+            "/": {
+                "get": {
+                    "parameters": [{"$ref": "#/components/parameters/f"}],
+                    "responses": {"200": _response(*media_types)},
+                }
+            },
+            "/items": {
+                "get": {
+                    "parameters": [{**F, "schema": {**F["schema"], "enum": ["json", "csv"]}}],
+                    "responses": {"200": _response(*media_types)},
+                }
+            },
+        },
+        "components": {"parameters": {"f": F}},
+    }
+
+
+def _enums(openapi: OpenAPI) -> list[list | None]:
+    """Give the inline enum of ``f`` per operation, None for a reference."""
+    enums = []
+    for path in ("/", "/items"):
+        (parameter,) = openapi.paths[path].get.parameters
+        enums.append(parameter.param_schema.enum if isinstance(parameter, Parameter) else None)
+    return enums
+
+
+def test_an_operation_answering_json_offers_only_json_formats():
+    openapi = keep_json_formats(OpenAPI.model_validate(_formats_document("application/json")))
+
+    assert _enums(openapi) == [["json", "jsonld"], ["json"]]
+
+
+def test_the_shared_format_parameter_is_left_alone():
+    openapi = keep_json_formats(OpenAPI.model_validate(_formats_document("application/json")))
+
+    assert openapi.components.parameters["f"].param_schema.enum == ["json", "html", "jsonld"]
+
+
+def test_an_operation_answering_html_keeps_its_formats():
+    document = _formats_document("application/json", "text/html")
+
+    openapi = keep_json_formats(OpenAPI.model_validate(document))
+
+    assert _enums(openapi) == [None, ["json", "csv"]]

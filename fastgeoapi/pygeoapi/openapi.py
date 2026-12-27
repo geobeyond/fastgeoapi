@@ -18,6 +18,7 @@ from openapi_pydantic.v3.v3_0 import (
 from pydantic import BaseModel
 from pydantic_core import ValidationError
 from pygeoapi.crs import DEFAULT_CRS
+from pygeoapi.formats import FORMAT_TYPES
 from pygeoapi.openapi import OPENAPI_YAML
 from pygeoapi.openapi import (
     generate_openapi_document as _upstream_generate_openapi_document,
@@ -342,13 +343,8 @@ def _is_json_media_type(media_type: str) -> bool:
 def keep_json_bodies(openapi: OpenAPI) -> OpenAPI:
     """Drop the other media types of a response that declares a JSON one.
 
-    pygeoapi declares ``text/html`` next to JSON on most responses. FastMCP
-    gives no output schema to a tool whose success response can answer
-    something other than JSON, while the MCP server's requests ask for
-    ``*/*`` and pygeoapi answers them in JSON. Responses without
-    a JSON media type, such as maps and tiles, keep all of theirs. Both
-    the responses of the operations and those under
-    ``components.responses`` change.
+    Responses without a JSON media type keep all of theirs. Covers the
+    responses of the operations and those in ``components.responses``.
 
     Parameters
     ----------
@@ -374,6 +370,71 @@ def keep_json_bodies(openapi: OpenAPI) -> OpenAPI:
         }
         if json_types:
             response.content = json_types
+    return openapi
+
+
+def _answers_only_json(openapi: OpenAPI, operation: Operation) -> bool:
+    """Say whether every success response with a body is JSON only.
+
+    Parameters
+    ----------
+    openapi
+        The document, for the responses the operation references.
+    operation
+        The operation to look at.
+
+    Returns
+    -------
+    bool
+        True when at least one success response has a body and none of
+        them declares a media type other than JSON.
+    """
+    bodies = []
+    for status, response in (operation.responses or {}).items():
+        response = _dereference(openapi, response)
+        if status.startswith("2") and isinstance(response, Response) and response.content:
+            bodies.append(response.content)
+    return bool(bodies) and all(_is_json_media_type(name) for content in bodies for name in content)
+
+
+def keep_json_formats(openapi: OpenAPI) -> OpenAPI:
+    """Keep the JSON values of ``f`` on the operations that answer only JSON.
+
+    A value stays when pygeoapi maps it to a JSON media type. Each changed
+    operation gets its own copy of the parameter, and the shared entry in
+    ``components.parameters`` keeps every value.
+
+    Parameters
+    ----------
+    openapi
+        The document to correct.
+
+    Returns
+    -------
+    OpenAPI
+        The same document.
+    """
+    for item in (openapi.paths or {}).values():
+        for method in _HTTP_METHODS:
+            operation = getattr(item, method)
+            if operation is None or not _answers_only_json(openapi, operation):
+                continue
+            for index, entry in enumerate(operation.parameters or []):
+                parameter = _dereference(openapi, entry)
+                if not (
+                    isinstance(parameter, Parameter)
+                    and parameter.name == "f"
+                    and parameter.param_in == ParameterLocation.QUERY
+                    and isinstance(parameter.param_schema, Schema)
+                    and parameter.param_schema.enum
+                ):
+                    continue
+                enum = parameter.param_schema.enum
+                kept = [value for value in enum if _is_json_media_type(FORMAT_TYPES.get(value, ""))]
+                if kept and kept != enum:
+                    copy = parameter.model_copy(deep=True)
+                    copy.param_schema.enum = kept
+                    operation.parameters[index] = copy
     return openapi
 
 
@@ -465,6 +526,7 @@ def fix_resolved_document(doc: dict) -> dict:
     type_execute_request_maps(openapi)
     allow_unlocated_features(openapi)
     keep_json_bodies(openapi)
+    keep_json_formats(openapi)
     return dump_openapi(openapi)
 
 
