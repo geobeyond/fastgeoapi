@@ -47,12 +47,49 @@ jobs:
       # Runs after the deploy so the new release is serving when the
       # deployment reloads the object.
       - name: Upload the demo configuration
-        run: >-
-          aws s3 cp pygeoapi-config.demo.yml
-          s3://fastgeoapi-demo/pygeoapi-config.demo.yml
-          --endpoint-url https://fly.storage.tigris.dev
-          --content-type application/yaml
+        id: upload
+        run: |
+          echo "uploaded-at=$(date -u +%Y-%m-%dT%H:%M:%S)" >> "$GITHUB_OUTPUT"
+          etag=$(aws s3api put-object \
+            --bucket fastgeoapi-demo \
+            --key pygeoapi-config.demo.yml \
+            --body pygeoapi-config.demo.yml \
+            --content-type application/yaml \
+            --endpoint-url https://fly.storage.tigris.dev \
+            --query ETag --output text)
+          echo "etag=$etag" >> "$GITHUB_OUTPUT"
         env:
           AWS_ACCESS_KEY_ID: ${{ secrets.TIGRIS_ACCESS_KEY_ID }}
           AWS_SECRET_ACCESS_KEY: ${{ secrets.TIGRIS_SECRET_ACCESS_KEY }}
           AWS_REGION: auto
+
+      # A configuration that fails to build leaves the previous one serving,
+      # and the next restart would fail on it. The token comes from the
+      # public client of the demo, the one the getting-started tutorial uses.
+      - name: Wait for the deployment to load the configuration
+        run: |
+          token=$(curl -sf -X POST https://76hxgq.logto.app/oidc/token \
+            -H "Authorization: Basic czRyZjIzbnlucmNvdGM4NnhuaWVxOlc2RHJhQWJ1MTZnb29yR0xWSE02WFlSUnI4aWpObUww" \
+            -H "Content-Type: application/x-www-form-urlencoded" \
+            -d "grant_type=client_credentials&resource=https://fastgeoapi.fly.dev/geoapi/&scope=openid profile ci" \
+            | jq -r .access_token)
+          for i in $(seq 90); do
+            status=$(curl -sf -m 30 -H "Authorization: Bearer $token" \
+              https://fastgeoapi.fly.dev/admin/config/reload || echo '{}')
+            if [ "$(jq -r .etag <<<"$status")" = "$ETAG" ]; then
+              echo "The deployment serves $ETAG"
+              exit 0
+            fi
+            if [ "$(jq -r .last.outcome <<<"$status")" = failed ] \
+              && [[ "$(jq -r .last.at <<<"$status")" > "$UPLOADED_AT" ]]; then
+              echo "::error::The reload failed: $(jq -r .last.error <<<"$status")"
+              exit 1
+            fi
+            echo "Attempt $i: still serving $(jq -r .etag <<<"$status")"
+            sleep 10
+          done
+          echo "::error::The deployment did not load $ETAG within 15 minutes"
+          exit 1
+        env:
+          ETAG: ${{ steps.upload.outputs.etag }}
+          UPLOADED_AT: ${{ steps.upload.outputs.uploaded-at }}
