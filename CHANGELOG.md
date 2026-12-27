@@ -1,3 +1,14 @@
+## v0.5.1 (2026-12-27)
+
+### Fixes
+
+- **mcp**: offer only JSON formats on the tools that answer the same
+- **mcp**: drop HTML beside JSON so the tools keep an output schema
+
+### Notes
+
+- fastgeoapi requires fastmcp 4.2.10 or later, for its security fixes. The MCP tools built from pygeoapi's operations declare only JSON responses and the JSON values of `f`, so they keep their output schemas with that release.
+
 ## v0.5.0 (2026-12-27)
 
 ### BREAKING CHANGES

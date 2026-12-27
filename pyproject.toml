@@ -1,6 +1,6 @@
 [project]
 name = "fastgeoapi"
-version = "0.5.0"
+version = "0.5.1"
 description = "fastgeoapi"
 authors = [{ name = "Francesco Bartoli", email = "francesco.bartoli@geobeyond.it" }]
 maintainers = [{ name = "Youssef Harby", email = "youssef.harby@geobeyond.it" }]
@@ -82,11 +82,11 @@ pmtiles = [
 ]
 # fastgeoapi's own HTML pages (FASTGEOAPI_HTML_PAGES=native).
 html = [
-    "fastgeoapi-html==0.5.0",
+    "fastgeoapi-html==0.5.1",
 ]
 # `fastgeoapi config ingest --from-portolan`, with the providers its resources need.
 portolan = [
-    "fastgeoapi-portolan==0.5.0",
+    "fastgeoapi-portolan==0.5.1",
     "fastgeoapi[geoparquet,pmtiles]",
 ]
 # EDR queries answered by xpublish-edr over xarray.
