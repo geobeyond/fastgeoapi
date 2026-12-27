@@ -319,6 +319,64 @@ def allow_unlocated_features(openapi: OpenAPI) -> OpenAPI:
 _FLOAT_FIELDS = ("minimum", "maximum", "multipleOf")
 
 
+_HTTP_METHODS = ("get", "put", "post", "delete", "options", "head", "patch", "trace")
+
+
+def _is_json_media_type(media_type: str) -> bool:
+    """Say whether a media type is JSON, parameters and case aside.
+
+    Parameters
+    ----------
+    media_type
+        The media type as the response declares it.
+
+    Returns
+    -------
+    bool
+        True for ``application/json`` and for any ``+json`` type.
+    """
+    bare = media_type.split(";")[0].strip().lower()
+    return bare == "application/json" or bare.endswith("+json")
+
+
+def keep_json_bodies(openapi: OpenAPI) -> OpenAPI:
+    """Drop the other media types of a response that declares a JSON one.
+
+    pygeoapi declares ``text/html`` next to JSON on most responses. FastMCP
+    gives no output schema to a tool whose success response can answer
+    something other than JSON, while the MCP server's requests ask for
+    ``*/*`` and pygeoapi answers them in JSON. Responses without
+    a JSON media type, such as maps and tiles, keep all of theirs. Both
+    the responses of the operations and those under
+    ``components.responses`` change.
+
+    Parameters
+    ----------
+    openapi
+        The document to correct.
+
+    Returns
+    -------
+    OpenAPI
+        The same document.
+    """
+    responses = list((openapi.components.responses or {}).values()) if openapi.components else []
+    for item in (openapi.paths or {}).values():
+        for method in _HTTP_METHODS:
+            operation = getattr(item, method)
+            if operation is not None:
+                responses.extend((operation.responses or {}).values())
+    for response in responses:
+        if not isinstance(response, Response) or not response.content:
+            continue
+        json_types = {
+            name: media for name, media in response.content.items() if _is_json_media_type(name)
+        }
+        if json_types:
+            response.content = json_types
+    return openapi
+
+
 def _restore_whole_numbers(node) -> None:
     """Give the float fields of every schema under a node their integers back."""
     if isinstance(node, dict):
@@ -406,6 +464,7 @@ def fix_resolved_document(doc: dict) -> dict:
     openapi = OpenAPI.model_validate(doc)
     type_execute_request_maps(openapi)
     allow_unlocated_features(openapi)
+    keep_json_bodies(openapi)
     return dump_openapi(openapi)
 
 
