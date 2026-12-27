@@ -1027,7 +1027,7 @@ requires-dist = [
     { name = "fastgeoapi", extras = ["geoparquet", "pmtiles"], marker = "extra == 'portolan'" },
     { name = "fastgeoapi-html", marker = "extra == 'html'", editable = "packages/fastgeoapi-html" },
     { name = "fastgeoapi-portolan", marker = "extra == 'portolan'", editable = "packages/fastgeoapi-portolan" },
-    { name = "fastmcp", specifier = ">=4.2.1,<5" },
+    { name = "fastmcp", specifier = ">=4.2.10,<5" },
     { name = "fsspec", marker = "extra == 'geoparquet'", specifier = ">=2024.6" },
     { name = "geoalchemy2", specifier = ">=0.20,<0.21" },
     { name = "h11", specifier = ">=0.16,<0.17" },
