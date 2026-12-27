@@ -46,7 +46,7 @@ dependencies = [
     # scope set. `fastmcp` is a thin package that depends on
     # `fastmcp-slim[client, server]` at the same version, so naming it
     # alone is enough.
-    "fastmcp>=4.2.1,<5",
+    "fastmcp>=4.2.10,<5",
     "obstore>=0.12.1,<0.13",
     "zarr>=3.4,<4", # the GeoZarr EDR provider reads through obstore with it
     "h11>=0.16,<0.17", # direct dependency: the loopback server of byte ranges speaks HTTP/1.1 through it
