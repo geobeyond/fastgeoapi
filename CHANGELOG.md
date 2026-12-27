@@ -1,3 +1,170 @@
+## v0.5.0 (2026-12-27)
+
+### BREAKING CHANGES
+
+- The `app` package is now `fastgeoapi`. Code that imports from `app.*` has to import from `fastgeoapi.*`. The server entrypoint is `fastgeoapi.main:app`, so a command that starts `app.main:app` has to change.
+- A configuration that names a provider, a `renderer` or a `style_factory` under `app.*` still loads: the path is read as `fastgeoapi.*` and each rewrite is logged as a warning. The old names stop working in the next minor release.
+
+### Features
+
+- **pygeoapi**: build the sub application with pygeoapi's create_app
+- **edr**: answer CoverageJSON as application/vnd.cov+json mime type
+- **deps**: move pygeoapi to the master commit that adds create_app
+- **cli**: follow the fastapi and typer skills in the CLI and probes
+- **portolan**: ingest a Zarr collection as a native EDR resource
+- **edr**: serve EDR queries through xpublish-edr
+- **edr**: serve EDR queries from GeoZarr with zarr-python
+- **edr**: publish the queries a native EDR collection offers
+- **edr**: answer EDR queries on a native async route
+- **edr**: parse and check the parameters of an EDR query
+- **edr**: add the contract of native EDR providers
+- **maps**: accept a bbox of six numbers with its heights
+- **maps**: let providers add headers and read vendor parameters
+- **maps**: pass the map datetime parsed to the provider
+- **maps**: set a provider max_pixels default to None
+- **maps**: derive the conformance classes from the capabilities
+- **maps**: define a contract for native map providers
+- add an OGC datetime type for instants and intervals
+- **mcp**: serve the OGC API skills on the MCP server
+- **mcp**: add OGC API skills for features, processes, maps, tiles
+- **mcp**: choose skills from the operations of the API
+- **features**: describe filter on the items and take CQL2 JSON in it
+- **portolan**: read s3 hrefs with https alternates and custom-s3
+- **config**: resolve a relative id index beside the configuration
+- **geoparquet**: find a feature by id through its id index
+- **geoparquet**: look an id up in a published id index
+- **portolan**: write the row count of each file in the index
+- **geoparquet**: count and page unfiltered requests from the index
+- **geoparquet**: read the row count of each indexed file
+- **portolan**: write the file index beside the config
+- **portolan**: point globbed collections at a file index
+- **config**: resolve a relative file_index against the config
+- **geoparquet**: build a file index from STAC items and cache it
+- **geoparquet**: read only the files a bbox meets from a file index
+- **portolan**: check that the id column is unique
+- **cli**: ingest a Portolan catalog into the configuration
+- **portolan**: add the ingest command and the portolan-cli plugin
+- **portolan**: let the caller set the reading limits
+- **portolan**: write a configuration only if nobody changed it
+- **portolan**: merge ingested resources into a configuration
+- **portolan**: build pygeoapi resources from catalog collections
+- **portolan**: describe PMTiles assets as tile providers
+- **portolan**: describe GeoParquet assets as feature providers
+- **portolan**: read a Portolan catalog and its collections
+- **portolan**: check catalog documents against their schemas
+- **portolan**: walk a catalog without doing I/O
+- **portolan**: type catalog documents from their schemas
+- **portolan**: bundle the STAC and Portolan schemas
+- **portolan**: add the fastgeoapi-portolan package and its lane
+- **config**: validate the ingest key of a collection
+- **tiles**: draw a tile collection in each of its named styles
+- **tiles**: accept named styles and a default on tile providers
+
+### Fixes
+
+- **auth**: take the algorithm from the key that signed the token
+- **main**: set ROOT_PATH without FastAPI's root_path parameter
+- **auth**: bound the stale JWKS and share a failed fetch
+- **auth**: cache the JWKS instead of fetching it per request
+- **main**: let a mounting application run the lifespan
+- **portolan**: generate the types without fetching remote schemas
+- **config**: rewrite only old fastgeoapi paths included the editor
+- **ci**: build docker images
+- **docs**: keep the icon on the generated configuration reference
+- **cors**: expose Location, ETag, Content-Crs and Link headers to browsers
+- **edr**: keep the version read before the group opens
+- **portolan**: update the Zarr provider on a second ingest
+- **edr**: read an extent across the antimeridian as two boxes
+- **edr**: keep the fraction of a second in returned times
+- **edr**: version of the definition and the coordinate arrays
+- **portolan**: keep only Zarr variables in time, y, x order
+- **portolan**: skip Zarr variables off the time and space axes
+- **portolan**: read CRS84 Zarr grids and s3 regions from alternates
+- **edr**: stop xpublish-edr reprojecting and failing on edge cells
+- **edr**: read xarray fills, cap range reads and version by array
+- **edr**: publish the CoverageJSON schema and refuse unreadable CRSs
+- **edr**: bound point reads and unpack CF-packed values
+- **demo**: follow Overture release 2026-11-18.0
+- **maps**: publish no fixed default for bbox-crs
+- **maps**: drop the version of a map whose local file changed
+- **maps**: answer 400 to a CRS CURIE pygeoapi cannot read
+- **maps**: take the map formats as strings and expect 406 for Accept
+- **maps**: negotiate the map format, 400 for f and 406 for Accept
+- **editor**: check map providers only once they can be built
+- **editor**: refuse the map providers the start refuses
+- **maps**: describe the map crs and formats on the collection
+- **maps**: publish and serve maps as the provider draws them
+- **geoparquet**: treat an unknown filter property as null
+- **geoparquet**: use the file index for spatial CQL2 filters
+- **features**: keep the CQL2 body in the links of a POST
+- **geoparquet**: support CASEI and ACCENTI in CQL2 filters
+- bound the offset of an OGC datetime to RFC 3339
+- hold the OGC datetime type to RFC 3339 and its range
+- **geoparquet**: filter datetime with the OGC datetime type
+- **mcp**: keep the skills when the tools are rebuilt
+- **features**: keep the CQL2 JSON filter in links and check it
+- **portolan**: read alternates for globs, check catalog options
+- **factory**: run the pygeoapi call in the request's context
+- **geoparquet**: keep get right on stale or unusual id indexes
+- **geoparquet**: version the cache of collection indexes
+- **geoparquet**: read a page without a column over every file
+- **portolan**: keep provider keys added by hand on a re-ingest
+- **portolan**: refuse local item data from a remote catalog
+- **portolan**: refuse unsafe index names and local mirrors
+- **geoparquet**: resolve index hrefs on buckets and refuse local ones
+- **geoparquet**: let a glob of one schema skip union_by_name
+- **portolan**: skip only the providers' store_options in the guard
+- **frontend**: turn off the usage telemetry ReDoc 3 sends to Redocly
+- **deps**: raise authlib and joserfc above their advisories
+- **pmtiles**: open each archive version once, with or without ETag
+- **storage**: refuse oversized ranges and name GET on the 405
+- **storage**: close three range cache findings from the #470 review
+- bound the kill signal wait and interrupt cancelled DuckDB queries
+- **portolan**: skip a glob at an https URL outside a bucket
+- **provider**: read a GeoParquet file at an http(s) URL
+- **portolan**: check the profile URL for variables too
+- **portolan**: check local links against the linking document
+- **portolan**: end the last line before appending resources
+- **portolan**: skip collections with variables or failed reads
+- **storage**: read a bucket's https URLs without signing
+- **portolan**: read public S3 data without signing
+- **portolan**: refuse local files from remote catalogs, cap metadata
+- **portolan**: skip a collection whose items cannot be read
+- **portolan**: limit the size and number of documents a walk reads
+- **portolan**: keep a remote catalog off the local disk
+- **deps**: update locked packages with security advisories
+- **demo**: move the Overture paths to the latest release
+- **storage**: keep bucket options away from an https store
+
+### Performance
+
+- **geoparquet**: limit before the offset in the selection
+- **tiles**: keep the styles a page reads for a minute
+- **geoparquet**: let an item lookup skip row groups
+
+### Refactoring
+
+- **main**: close the MCP client through an exit stack
+- rename the app package to fastgeoapi
+- **edr**: keep the UCUM URI with the other OGC URIs
+- **maps**: parse the map datetime where it is read
+- **maps**: gather the bounds of Web Mercator in one module
+- name the OGC link relations in app.interfaces.ogc
+- **maps**: let the provider declare its default CRS
+- **maps**: return MapOutsideCrs for a bbox outside the CRS
+- **maps**: return the outcome of a draw from arender_map
+- **maps**: tidy the map provider protocols
+- name the configuration checks validate\_\*\_or_problem
+- **maps**: validate map providers with an \_or_problem function
+- **maps**: take the map limits from the settings object
+- **maps**: pass the map parameters as one object
+- **maps**: remove the internal media_types dictionary
+- **storage**: name the methods with a verb
+- **storage**: import obstore at the top of the factory
+- **geoparquet**: load duckdb through one helper
+- **storage**: name the touched functions with a verb first
+- **portolan**: rename result types and helper functions
+
 ## v0.4.0 (2026-10-14)
 
 ### BREAKING CHANGES
