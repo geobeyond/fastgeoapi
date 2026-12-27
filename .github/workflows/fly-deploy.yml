@@ -6,6 +6,9 @@ on:
       - main
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   deploy:
     name: Deploy to Fly.io
@@ -14,6 +17,8 @@ jobs:
     steps:
       - name: Check out the repository
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
 
       - name: Set up Fly.io CLI
         uses: superfly/flyctl-actions/setup-flyctl@ed8efb33836e8b2096c7fd3ba1c8afe303ebbff1 # branch master, 2026-09-16
@@ -38,3 +43,16 @@ jobs:
           done
           echo "Server did not become ready in time"
           exit 1
+
+      # Runs after the deploy so the new release is serving when the
+      # deployment reloads the object.
+      - name: Upload the demo configuration
+        run: >-
+          aws s3 cp pygeoapi-config.demo.yml
+          s3://fastgeoapi-demo/pygeoapi-config.demo.yml
+          --endpoint-url https://fly.storage.tigris.dev
+          --content-type application/yaml
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.TIGRIS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.TIGRIS_SECRET_ACCESS_KEY }}
+          AWS_REGION: auto

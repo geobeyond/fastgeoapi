@@ -32,9 +32,11 @@ trust. The same one lives in three places, deliberately:
 The object carries the same name as the file, so there is nothing to
 translate between the two.
 
-The first two are kept equal. Fetch the second and diff it against the
-first: if they differ, the repository is behind, and that is worth
-knowing rather than guessing.
+Each deployment from `main` copies `pygeoapi-config.demo.yml` to the
+object the deployment reads, so the two match after every release. To
+check, fetch the object and diff it against your copy of the file. A
+difference means the object was edited by hand after the last
+deployment, or your checkout has unreleased changes.
 
 ```bash
 curl -s https://fastgeoapi-demo.fly.storage.tigris.dev/pygeoapi-config.demo.yml \
