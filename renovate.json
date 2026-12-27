@@ -4,11 +4,53 @@
   "description": [
     "Every GitHub Action is referenced by commit digest with the version in a comment. Renovate already updated digests that were pinned by hand; the preset is what pins an action added later, so the policy holds without anyone remembering it."
   ],
+  "baseBranchPatterns": ["develop"],
+  "customDatasources": {
+    "overture": {
+      "description": "Releases listed in the Overture STAC catalog. Overture keeps about two and removes a release roughly two months after publishing it.",
+      "defaultRegistryUrlTemplate": "https://stac.overturemaps.org/catalog.json",
+      "transformTemplates": [
+        "{\"releases\": [links[rel = \"child\"].{\"version\": $split(href, \"/\")[-2]}]}"
+      ]
+    }
+  },
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "The Overture release in the demo configuration, in the guides and scripts that read the same data, and in the staging script's default.",
+      "managerFilePatterns": [
+        "/^pygeoapi-config\\.demo\\.yml$/",
+        "/^docs/operators/how-to/(geoparquet|pmtiles)\\.md$/",
+        "/^fastgeoapi/provider/pmtiles\\.py$/",
+        "/^scripts/(measure_pmtiles|stage_overture)\\.py$/"
+      ],
+      "matchStrings": [
+        "overturemaps-(?:extras-)?us-west-2/(?:release|tiles)/(?<currentValue>\\d{4}-\\d{2}-\\d{2}\\.\\d+)/",
+        "DEFAULT_RELEASE = \"(?<currentValue>\\d{4}-\\d{2}-\\d{2}\\.\\d+)\""
+      ],
+      "depNameTemplate": "overture-release",
+      "datasourceTemplate": "custom.overture",
+      "versioningTemplate": "regex:^(?<major>\\d{4})-(?<minor>\\d{2})-(?<patch>\\d{2})\\.(?<build>\\d+)$"
+    }
+  ],
   "packageRules": [
     {
       "matchPackageNames": ["typer"],
       "allowedVersions": "<0.16",
       "description": "Typer 0.17+ breaks safety CLI (AttributeError: module 'typer' has no attribute 'rich_utils'). Waiting for safety update."
+    },
+    {
+      "matchDatasources": ["custom.overture"],
+      "description": "A single pull request for each Overture release, including the first one of a year.",
+      "separateMajorMinor": false,
+      "semanticCommitType": "fix",
+      "semanticCommitScope": "demo",
+      "commitMessageTopic": "Overture release",
+      "commitMessageExtra": "to {{{newValue}}}",
+      "prBodyNotes": [
+        "Overture renames or drops columns between some releases, and the GeoParquet provider skips a property missing from the data without raising an error. Compare the release notes with the `properties` of the Overture collections in `pygeoapi-config.demo.yml` and with the projections in `scripts/stage_overture.py`.",
+        "The demo reads this release once fastgeoapi is next released: the deployment from `main` uploads `pygeoapi-config.demo.yml` to the bucket."
+      ]
     }
   ]
 }
