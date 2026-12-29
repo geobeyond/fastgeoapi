@@ -32,7 +32,20 @@ async def http_exception_handler(request: Request, exc: HTTPException) -> JSONRe
 async def request_validation_exception_handler(
     request: Request, exc: RequestValidationError
 ) -> JSONResponse:
-    """Handle validation exception result."""
+    """Answer a request that fails validation with its errors as JSON.
+
+    Parameters
+    ----------
+    request
+        The request that failed validation.
+    exc
+        The validation error with the list of failures.
+
+    Returns
+    -------
+    JSONResponse
+        A 422 with ``{"detail": [...]}``, one entry per failure.
+    """
     return JSONResponse(
         status_code=HTTP_422_UNPROCESSABLE_CONTENT,
         content={"detail": jsonable_encoder(exc.errors())},
