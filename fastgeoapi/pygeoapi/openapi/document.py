@@ -1,4 +1,4 @@
-"""Override vanilla openapi module."""
+"""Correct the pygeoapi OpenAPI document and secure its operations."""
 
 from collections.abc import Iterator
 from typing import Any, TypeGuard
@@ -33,25 +33,22 @@ logger = create_logger(__name__)
 
 
 def describe_servers(content: dict) -> None:
-    """State each server's audience and environment in the document.
+    """Mark each server as external and name its environment.
 
-    pygeoapi emits a bare ``url`` plus a generic description, which leaves
-    a consumer guessing whether they are looking at a staging box or the
-    real thing — and raises OWASP API9:2023 (improper inventory
-    management) on both counts.
+    A server without ``x-internal`` gets ``x-internal: false``. Its
+    description, or ``pygeoapi`` when it has none, gets the environment
+    appended, as in ``pygeoapi — local environment``. The environment is
+    ``production`` when ``ENV_STATE`` starts with ``prod`` and ``local``
+    otherwise. A description that already contains the environment name
+    keeps its text. OWASP API9:2023 asks for both.
 
-    ``x-internal`` is set to ``False`` because the surface pygeoapi serves
-    is meant for external consumers; an operator running it behind a
-    perimeter can override it. The environment is taken from
-    ``ENV_STATE`` rather than guessed from the URL, so it says what the
-    deployment was configured to be.
+    Parameters
+    ----------
+    content
+        The OpenAPI document as a mapping, changed in place.
     """
-    # Imported here rather than at module level. Building fastgeoapi's
-    # settings demands a configured fastgeoapi, and this module is
-    # reached — through the factory — by `fastgeoapi config edit`, which
-    # is meant to work for someone who has only pygeoapi and a document
-    # to fix. Nothing the editor calls needs these values; an import at
-    # the top would have demanded them all the same.
+    # Imported here: `fastgeoapi config edit` reaches this module through
+    # the factory without a configured fastgeoapi, which the settings need.
     from fastgeoapi.config.app import configuration as cfg
 
     servers = content.get("servers")
@@ -66,20 +63,18 @@ def describe_servers(content: dict) -> None:
 
 
 def describe_jwt_validation(content: dict) -> None:
-    """Describe what JWT validation actually enforces.
+    """Describe what the validation checks on each bearer JWT scheme.
 
-    OWASP API2:2023 asks a scheme declaring ``bearerFormat: JWT`` to say
-    what it does about RFC 8725. The tempting move is to write "supports
-    RFC 8725" and satisfy the linter, but our conformance is conditional:
-    issuer and audience are only checked when configured, and one IdP
-    (Cognito) gets its audience back-filled from ``client_id``. Declaring
-    flat support would be the same dishonesty as a check that cannot
-    fail — a reader would take it as a guarantee.
+    Only a scheme with ``bearerFormat: JWT`` and no description is touched.
+    The text it gets, which OWASP API2:2023 asks for, says the algorithm
+    comes from the provider's key set and never from the token header (RFC
+    8725, section 3.1). Issuer and audience are checked only when
+    ``OAUTH2_EXPECTED_ISSUER`` and ``OAUTH2_EXPECTED_AUDIENCE`` are set.
 
-    So this states the part that always holds (the algorithm comes from
-    the provider's key set, never from the token header, which is the
-    RFC 8725 §3.1 defence against algorithm confusion) and marks the rest
-    as conditional.
+    Parameters
+    ----------
+    content
+        The OpenAPI document as a mapping, changed in place.
     """
     schemes = (content.get("components") or {}).get("securitySchemes") or {}
     for scheme in schemes.values():
@@ -97,13 +92,34 @@ def describe_jwt_validation(content: dict) -> None:
 
 
 def augment_security(doc: str, security_schemes: list[SecurityScheme]) -> OpenAPI:
-    """Augment openapi document with security sections."""
-    # Imported here rather than at module level. Building fastgeoapi's
-    # settings demands a configured fastgeoapi, and this module is
-    # reached — through the factory — by `fastgeoapi config edit`, which
-    # is meant to work for someone who has only pygeoapi and a document
-    # to fix. Nothing the editor calls needs these values; an import at
-    # the top would have demanded them all the same.
+    """Secure the operations of a pygeoapi document with the auth mode's scheme.
+
+    On every path outside ``/openapi``, the ``get``, ``post``, ``options``
+    and ``delete`` operations require the scheme, and those with responses
+    declare a 401. The queryables schema is fixed on the way, and the
+    servers and the JWT validation are described.
+
+    Parameters
+    ----------
+    doc
+        The OpenAPI document as JSON.
+    security_schemes
+        The schemes of the auth mode. Only the last one is declared, under
+        ``pygeoapi <PYGEOAPI_SECURITY_SCHEME>``, and none when one of them
+        has a type OpenAPI 3.0 does not define.
+
+    Returns
+    -------
+    OpenAPI
+        The secured document.
+
+    Raises
+    ------
+    ValidationError
+        If ``doc`` is not a valid OpenAPI 3.0 document.
+    """
+    # Imported here: `fastgeoapi config edit` reaches this module through
+    # the factory without a configured fastgeoapi, which the settings need.
     from fastgeoapi.config.app import configuration as cfg
 
     try:
@@ -111,8 +127,7 @@ def augment_security(doc: str, security_schemes: list[SecurityScheme]) -> OpenAP
     except ValidationError as e:
         logger.error(e)
         raise
-    # The served spec must be as honest as the one handed to fastmcp:
-    # correct pygeoapi's queryables wrapper here too (Bug 3b).
+    # The served document gets the queryables schema the MCP tools get.
     fix_queryables_response_schema(openapi)
     key = f"pygeoapi {cfg.PYGEOAPI_SECURITY_SCHEME}"
     content = openapi.model_dump(by_alias=True, exclude_none=True)
@@ -190,19 +205,22 @@ def _secure_path(item: PathItem, key: str) -> None:
 
 
 def fix_queryables_response_schema(openapi: OpenAPI) -> OpenAPI:
-    """Replace pygeoapi's queryables wrapper schema with the real shape.
+    """Describe the queryables response as the JSON Schema the routes return.
 
-    Upstream declares ``components.schemas.queryables`` as a wrapper
-    object with a required ``queryables`` array
-    (``pygeoapi/openapi.py:440-451``, still present in 0.24), but the
-    handlers behind ``/collections/{id}/queryables`` (Features Part 3)
-    and ``/collections/{id}/schema`` (which reuses the same response
-    component) actually return a bare JSON Schema document. Consumers
-    that validate responses against the spec — fastmcp's output
-    validation on the generated MCP tools — reject every legitimate
-    200 with "Output validation error: 'queryables' is a required
-    property" (vault: Bug 3b). Rewrite the component to the truthful,
-    permissive shape. Remove once fixed upstream in pygeoapi.
+    pygeoapi wraps the schema in an object with a required ``queryables``
+    array, while the queryables and schema routes answer with the bare
+    JSON Schema. The replacement is a permissive object with the usual
+    JSON Schema keys.
+
+    Parameters
+    ----------
+    openapi
+        The document, changed in place.
+
+    Returns
+    -------
+    OpenAPI
+        The same document.
     """
     schemas = openapi.components.schemas if openapi.components else None
     if schemas and "queryables" in schemas:
@@ -228,17 +246,20 @@ def fix_queryables_response_schema(openapi: OpenAPI) -> OpenAPI:
 def fix_conformance_and_collections_responses(openapi: OpenAPI) -> OpenAPI:
     """Point /conformance and /collections at their own Part 1 responses.
 
-    pygeoapi references ``responses/LandingPage`` of OGC API - Features
-    Part 1 for the landing page, the conformance declaration and the list
-    of collections (``pygeoapi/openapi.py:298,347,365``, still in 0.24).
-    The landing page schema requires ``links``, and a conformance
-    declaration carries only ``conformsTo``, so a client that validates a
-    response against the document rejects a correct answer. The MCP tools
-    inherit the schema, and on the demo the Claude connector rejected every
-    result of ``getConformanceDeclaration``. The same Part 1 document
-    defines ``ConformanceDeclaration`` and ``Collections``, so only the
-    fragment of the reference changes. Remove once fixed upstream in
-    pygeoapi.
+    pygeoapi refers both to the landing page response of Features Part 1.
+    That schema requires ``links``, and a conformance declaration has
+    none. The reference stays in the same OGC document and moves to
+    ``ConformanceDeclaration`` or ``Collections``.
+
+    Parameters
+    ----------
+    openapi
+        The document, changed in place.
+
+    Returns
+    -------
+    OpenAPI
+        The same document.
     """
     own_response = {
         "/conformance": "ConformanceDeclaration",
@@ -255,7 +276,21 @@ def fix_conformance_and_collections_responses(openapi: OpenAPI) -> OpenAPI:
 
 
 def _dereference(openapi: OpenAPI, node):
-    """Follow a local ``#/components/...`` reference, or return the node as it is."""
+    """Follow the local ``#/components/...`` references from a node.
+
+    Parameters
+    ----------
+    openapi
+        The document whose components the references point at.
+    node
+        A model, a reference or any other value.
+
+    Returns
+    -------
+    Any
+        The target of the last reference, None when a target is missing, or
+        the node itself when it is not a local reference.
+    """
     while isinstance(node, Reference) and node.ref.startswith("#/components/"):
         _, _, section, name = node.ref.split("/", 3)
         entries = getattr(openapi.components, section, None) or {}
@@ -266,16 +301,21 @@ def _dereference(openapi: OpenAPI, node):
 def type_execute_request_maps(openapi: OpenAPI) -> OpenAPI:
     """Declare ``inputs`` and ``outputs`` of an execute request as objects.
 
-    The OGC API - Processes ``execute.yaml`` describes both as maps,
-    through ``additionalProperties``, and gives them no ``type``. A JSON
-    Schema reader may then accept any value for them, and on the demo the
-    Claude connector sent ``inputs`` as a JSON string: pygeoapi answered
-    400 ``'str' object has no attribute 'get'``. This runs on the
-    document after its remote references are resolved, because before
-    that the request body is a single ``$ref`` to the OGC file. A
-    property changes only when it has ``additionalProperties`` or
-    ``properties`` and no ``type``. Remove once the OGC schema declares
-    the type.
+    ``execute.yaml`` of OGC API - Processes gives both maps
+    ``additionalProperties`` and no ``type``, so a JSON string passes too.
+    Only a property with ``additionalProperties`` or ``properties`` and no
+    ``type`` changes.
+
+    Parameters
+    ----------
+    openapi
+        The document with its remote references resolved, changed in place.
+        Before that, the request body is a single ``$ref`` to the OGC file.
+
+    Returns
+    -------
+    OpenAPI
+        The same document.
     """
     for path, item in (openapi.paths or {}).items():
         if not path.endswith("/execution") or item.post is None:
@@ -339,22 +379,24 @@ def _is_untyped_map(node: Any) -> TypeGuard[Schema]:
 def allow_unlocated_features(openapi: OpenAPI) -> OpenAPI:
     """Let the geometry of a GeoJSON feature be ``null``.
 
-    The OGC ``featureGeoJSON.yaml`` of Features Part 1 requires a
-    ``geometry``, while RFC 7946 section 3.2 allows ``null`` for a feature
-    that has no location. pygeoapi returns ``null`` when a request asks
-    for ``skipGeometry=true``, and on the demo the Claude connector
-    rejected those results against the tool's output schema. FastMCP
-    turns ``nullable: true`` next to ``allOf`` into ``anyOf`` with
-    ``null`` and drops it next to a bare ``$ref``, so a referenced
-    geometry becomes ``allOf: [$ref]`` plus ``nullable: true``.
+    Features Part 1 requires ``geometry`` in ``featureGeoJSON.yaml``. RFC
+    7946, section 3.2, allows ``null``, and pygeoapi sends it for
+    ``skipGeometry=true``. Each schema in ``components.schemas`` whose
+    ``type`` property is limited to ``Feature`` gets a nullable geometry. A
+    ``$ref`` is wrapped in ``allOf`` first, since FastMCP ignores
+    ``nullable`` beside a bare reference.
 
-    The function looks only at ``components.schemas``. The resolver
-    moves the schemas of the remote OGC documents there, and in the
-    resolved document the feature schema is
-    ``ogcapi-features-1__featureGeoJSON``. The call with
-    ``skipGeometry=true`` in ``tests/test_mcp_tool_schemas.py`` fails if
-    that stops being true. Remove once the OGC schema allows a null
-    geometry.
+    Parameters
+    ----------
+    openapi
+        The document with its remote references resolved, changed in place.
+        The resolver moves the schemas of the remote OGC documents into
+        ``components.schemas``.
+
+    Returns
+    -------
+    OpenAPI
+        The same document.
     """
     schemas = openapi.components.schemas if openapi.components else None
     for schema in (schemas or {}).values():
@@ -578,7 +620,20 @@ def _restore_whole_numbers(node) -> None:
 def _order_like(node, original):
     """Put the keys of every mapping in the order the original has them.
 
-    Keys the original does not have come last, in the order of the model.
+    Keys missing from the original go last, in the model's order. A list
+    is walked item by item only when its length matches.
+
+    Parameters
+    ----------
+    node
+        The data to order.
+    original
+        The data to take the order from.
+
+    Returns
+    -------
+    Any
+        The ordered data, or the node itself when the shapes differ.
     """
     if isinstance(node, dict) and isinstance(original, dict):
         return _order_mapping_like(node, original)
@@ -608,15 +663,24 @@ def _order_mapping_like(node: dict, original: dict) -> dict:
 
 
 def dump_openapi(openapi: OpenAPI, like: dict | None = None) -> dict:
-    """The document a model holds, with nothing added and nothing retyped.
+    """Dump the fields the model holds, with whole numbers kept as integers.
 
-    ``exclude_unset`` keeps out the defaults the model would otherwise
-    write, ``deprecated: false`` on every operation among them, so only
-    what the corrections touched changes. The float fields get their
-    integers back, and the document reads ``minimum: 0`` as pygeoapi and
-    the OGC schemas write it. The model writes its fields in its own
-    order, ``name`` and ``in`` last in a parameter, so ``like`` is the
-    document to take the order of the keys from.
+    Defaults the model would add stay out, ``deprecated: false`` on each
+    operation for one. Float fields get back the integers pygeoapi wrote,
+    so ``minimum: 0`` does not turn into ``0.0``.
+
+    Parameters
+    ----------
+    openapi
+        The document.
+    like
+        A document to take the order of the keys from, or None for the
+        model's order, which puts ``name`` and ``in`` last in a parameter.
+
+    Returns
+    -------
+    dict
+        The document as JSON data.
     """
     doc = openapi.model_dump(mode="json", by_alias=True, exclude_unset=True)
     _restore_whole_numbers(doc)
@@ -634,11 +698,20 @@ def _unset(model: BaseModel, field: str) -> None:
 
 
 def _find_references(node):
-    """Every ``$ref`` under a node, whether the node is a model or plain data.
+    """Yield every ``$ref`` under a node, in a model or in plain data.
 
-    openapi-pydantic has no visitor of its own. Iterating a model yields
-    its fields and its extra members alike, and a reference can sit in
-    either.
+    A model yields its fields and its extra members when iterated, and
+    either can hold a reference.
+
+    Parameters
+    ----------
+    node
+        A model, a mapping, a list or any other value.
+
+    Yields
+    ------
+    str
+        The target of each reference.
     """
     if isinstance(node, Reference):
         yield node.ref
@@ -659,10 +732,21 @@ def _find_references(node):
 def fix_resolved_document(doc: dict) -> dict:
     """Apply the corrections that need the remote references resolved.
 
-    Every MCP server built from our document (runtime, reload, editor
-    preview) calls this on the output of ``resolve_external_refs``, so the
-    three agree on the tool schemas. The document goes through the
-    openapi-pydantic model once: validated, corrected, dumped.
+    Runs ``type_execute_request_maps``, ``allow_unlocated_features``,
+    ``keep_json_bodies`` and ``keep_json_formats`` in that order.
+    Every MCP server built from the document goes through here after
+    ``resolve_external_refs``: at startup, after a reload and in the
+    editor preview.
+
+    Parameters
+    ----------
+    doc
+        The document with its remote references resolved.
+
+    Returns
+    -------
+    dict
+        The corrected document, dumped with ``dump_openapi``.
     """
     openapi = OpenAPI.model_validate(doc)
     type_execute_request_maps(openapi)
@@ -693,12 +777,21 @@ CQL2_FILTERING_PROVIDERS = frozenset(
 def _does_provider_filter_cql2(name: str) -> bool:
     """Say whether the configured provider applies a CQL2 filter.
 
-    The name is resolved the way pygeoapi's ``load_plugin`` does: a short
-    name through the plugin registry, anything else as a dotted path. A
-    class that is not in ``CQL2_FILTERING_PROVIDERS`` still counts when
-    one of its bases is, so a subclass of the SQL provider keeps the
-    operation. The known classes are matched by name, without importing
-    their modules and the database drivers they need.
+    Short names go through the plugin registry and anything else is a dotted
+    path, as in pygeoapi's ``load_plugin``. A subclass of a listed class
+    counts too, so a provider built on the SQL one keeps the operation.
+    Known classes match by name, so their modules and database drivers are
+    never imported.
+
+    Parameters
+    ----------
+    name
+        The ``name`` of the provider in the configuration.
+
+    Returns
+    -------
+    bool
+        False also when the class cannot be resolved.
     """
     from pygeoapi.plugin import PLUGINS
 
@@ -717,10 +810,18 @@ def _does_provider_filter_cql2(name: str) -> bool:
 
 
 def _find_items_provider(resource: dict) -> dict | None:
-    """The provider pygeoapi uses for the items of a collection.
+    """Find the provider pygeoapi uses for the items of a collection.
 
-    ``get_oas_30`` takes the first ``record`` provider when there is one,
-    otherwise the first ``feature`` provider.
+    Parameters
+    ----------
+    resource
+        The configuration of the collection.
+
+    Returns
+    -------
+    dict or None
+        The first ``record`` provider, otherwise the first ``feature``
+        provider, as ``get_oas_30`` takes it. None when there is neither.
     """
     providers = resource.get("providers") or []
     for provider_type in ("record", "feature"):
@@ -767,16 +868,25 @@ def _do_items_filter_cql2(resource: dict) -> bool:
 
 
 def drop_unfiltered_cql2_operations(openapi: OpenAPI, config: dict) -> OpenAPI:
-    """Describe the CQL2 operation only where the provider filters.
+    """Remove the CQL2 operation where the provider ignores the filter.
 
-    pygeoapi writes ``POST /collections/{id}/items`` with a CQL2 JSON body
-    for every feature and record collection (``api/itemtypes.py``, 0.24).
-    Providers that do not use ``filterq``, CSV and GeoJSON among them,
-    answer that request with the whole collection, and an MCP agent that
-    calls the generated tool takes the result as filtered. This removes
-    the operation for those collections. An editable provider keeps it,
-    because the same ``POST`` adds a feature. Remove once pygeoapi writes
-    the operation according to what the provider supports.
+    pygeoapi writes ``POST /collections/{id}/items`` with a CQL2 body for
+    every feature and record collection. Providers that ignore ``filterq``,
+    CSV and GeoJSON for instance, answer with everything. Editable
+    providers keep the operation, since that ``POST`` also adds a feature,
+    and so do collections without an items provider.
+
+    Parameters
+    ----------
+    openapi
+        The document, changed in place.
+    config
+        The pygeoapi configuration.
+
+    Returns
+    -------
+    OpenAPI
+        The same document.
     """
     paths = openapi.paths or {}
     for name, resource in _iterate_collections(config):
@@ -887,26 +997,23 @@ def describe_filter_parameters(openapi: OpenAPI, config: dict) -> OpenAPI:
 
 
 def describe_tilesets(openapi: OpenAPI) -> OpenAPI:
-    """Write in the tileset description the server already answers.
+    """Add the tileset path pygeoapi serves and leaves out of the document.
 
-    `GET /collections/{collectionId}/tiles/{tileMatrixSetId}` is the
-    tileset resource. pygeoapi routes it (`starlette_app.py:195-203`) and
-    answers it — measured against the demo on 2026-09-16, 200 with the
-    tileset document — while `api/tiles.py` writes only the list at
-    `…/tiles` (line 471) and the tile data path (line 499). Nothing in
-    between, for any collection.
+    Every ``/tiles`` path with a ``GET`` gets ``/tiles/{tileMatrixSetId}``
+    next to it, unless the document has it already
+    (/req/tileset/description). The operation copies the list's tags,
+    description, parameters and responses, puts ``tileMatrixSetId`` first
+    and answers 200 with the OGC tileset response.
 
-    OGC API - Tiles states it with the verb it reserves for requirements:
-    `/req/tileset/description`, "the tileset endpoint SHALL support
-    negotiation of an application/json response". So the document
-    understates a server that conforms, and since the MCP tools are
-    generated from the document, an agent has no way to describe a
-    tileset it can already fetch tiles from.
+    Parameters
+    ----------
+    openapi
+        The document, changed in place.
 
-    The operation is built from the list beside it rather than written
-    from scratch: same tags, same error responses, same parameter
-    references, so the addition reads like the rest of the document
-    instead of like a patch. Remove once fixed upstream in pygeoapi.
+    Returns
+    -------
+    OpenAPI
+        The same document.
     """
     tiles_openapi = OPENAPI_YAML["oapit"]
     tile_set_response = f"{tiles_openapi.rsplit('/', 1)[0]}/responses/tiles-core/rTileSet.yaml"
@@ -996,25 +1103,21 @@ def _drop_unreferenced_tile_components(openapi: OpenAPI) -> None:
 
 
 def drop_unused_tags(openapi: OpenAPI) -> OpenAPI:
-    """Declare only the tags the document's own operations use.
+    """Keep only the tags an operation of the document uses.
 
-    Each pygeoapi API module returns a module-level tag object whether or
-    not it contributes a path, and the guard meant to drop them
-    (``pygeoapi/openapi.py:556``, 0.24) reads ``if not sub_tags and not
-    sub_paths`` — a conjunction over a list literal that is never empty,
-    so it never fires. Those module tags then go unused even when their
-    spec group is active, because operations are tagged with the id of
-    the collection or process they serve: on the demo, ``tiles`` and
-    ``features`` had no operation while tile and feature collections were
-    being served. Measured there on 2026-09-15: fifteen declared tags,
-    eight of them with no operation and no description.
+    pygeoapi adds one tag per API module, used or not, while operations
+    carry the id of their collection or process. Module tags such as
+    ``tiles`` and ``features`` can then end up with no operation.
 
-    An unused tag is not invalid, it is noise that spreads: a renderer
-    draws an empty section for each, and a generator makes an empty group.
-    Which is why the rule here is not the registry's — ``active_specs``
-    answers what the configuration mounts, and would keep ``tiles``
-    anyway — but the document's own: a tag survives if an operation
-    claims it. Remove once fixed upstream in pygeoapi.
+    Parameters
+    ----------
+    openapi
+        The document, changed in place.
+
+    Returns
+    -------
+    OpenAPI
+        The same document.
     """
     if not openapi.tags:
         return openapi
@@ -1032,14 +1135,24 @@ def drop_unused_tags(openapi: OpenAPI) -> OpenAPI:
 
 
 def generate_openapi_document(cfg_file, output_format="yaml"):
-    """Generate the pygeoapi OpenAPI document with fastgeoapi corrections.
+    """Generate the pygeoapi OpenAPI document with the queryables schema fixed.
 
-    Delegates to upstream ``pygeoapi.openapi.generate_openapi_document``
-    and applies the document-level fixes this package owns (currently
-    ``fix_queryables_response_schema``, Bug 3b) so that EVERY consumer
-    of the generated file — pygeoapi's own /openapi endpoint, the MCP
-    tool generation, external readers — inherits the corrections at the
-    source instead of patching at each consumption point.
+    Wraps pygeoapi's own ``generate_openapi_document`` with
+    ``fix_queryables_response_schema``. The generated file is the one
+    pygeoapi serves at ``/openapi``, so the fix reaches that reader too.
+    Keys keep pygeoapi's order.
+
+    Parameters
+    ----------
+    cfg_file
+        The pygeoapi configuration, as pygeoapi's function takes it.
+    output_format
+        ``yaml`` or ``json``.
+
+    Returns
+    -------
+    str
+        The document in ``output_format``.
     """
     raw = _upstream_generate_openapi_document(cfg_file, output_format=output_format)
     if output_format == "json":
