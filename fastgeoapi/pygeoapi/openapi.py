@@ -1,5 +1,8 @@
 """Override vanilla openapi module."""
 
+from collections.abc import Iterator
+from typing import Any, TypeGuard
+
 import yaml
 from openapi_pydantic.v3.v3_0 import (
     DataType,
@@ -121,54 +124,76 @@ def augment_security(doc: str, security_schemes: list[SecurityScheme]) -> OpenAP
     # The served spec must be as honest as the one handed to fastmcp:
     # correct pygeoapi's queryables wrapper here too (Bug 3b).
     fix_queryables_response_schema(openapi)
-    security_scheme_types = [security_scheme.type for security_scheme in security_schemes]
-    _security_schemes = {"securitySchemes": {}}  # type: dict[str, dict]
-    if all(item in ["http", "apiKey", "oauth2", "openIdConnect"] for item in security_scheme_types):
-        dumped_schemes = {}
-        for scheme in security_schemes:
-            dumped_schemes.update(
-                {
-                    f"pygeoapi {cfg.PYGEOAPI_SECURITY_SCHEME}": scheme.model_dump(
-                        by_alias=True, exclude_none=True
-                    )
-                }
-            )
-        _security_schemes["securitySchemes"] = dumped_schemes
+    key = f"pygeoapi {cfg.PYGEOAPI_SECURITY_SCHEME}"
     content = openapi.model_dump(by_alias=True, exclude_none=True)
     components = content.get("components")
     if components:
-        components.update(_security_schemes)
+        components["securitySchemes"] = _dump_security_schemes(security_schemes, key)
     content["components"] = components
     describe_servers(content)
     describe_jwt_validation(content)
-    paths = openapi.paths
-    secured_paths = {}
-    if paths:
-        for key, value in paths.items():
-            if "openapi" not in key:
-                if value.get:
-                    value.get.security = [{f"pygeoapi {cfg.PYGEOAPI_SECURITY_SCHEME}": []}]
-                    if value.get.responses:
-                        value.get.responses.update(unauthorized)
-                if value.post:
-                    value.post.security = [{f"pygeoapi {cfg.PYGEOAPI_SECURITY_SCHEME}": []}]
-                    if value.post.responses:
-                        value.post.responses.update(unauthorized)
-                if value.options:
-                    value.options.security = [{f"pygeoapi {cfg.PYGEOAPI_SECURITY_SCHEME}": []}]
-                    if value.options.responses:
-                        value.options.responses.update(unauthorized)
-                        # Remove when it is fixed from pygeoapi
-                        value.options.responses.update(not_found)
-                if value.delete:
-                    value.delete.security = [{f"pygeoapi {cfg.PYGEOAPI_SECURITY_SCHEME}": []}]
-                    if value.delete.responses:
-                        value.delete.responses.update(unauthorized)
-                secured_paths.update({key: value})
-
+    secured_paths = {
+        path: item for path, item in (openapi.paths or {}).items() if "openapi" not in path
+    }
+    for item in secured_paths.values():
+        _secure_path(item, key)
     if secured_paths:
         content["paths"] = secured_paths
     return OpenAPI(**content)
+
+
+#: The scheme types an OpenAPI 3.0 document can declare.
+_SCHEME_TYPES = ("http", "apiKey", "oauth2", "openIdConnect")
+
+#: The methods whose operations are secured.
+_SECURED_METHODS = ("get", "post", "options", "delete")
+
+
+def _dump_security_schemes(security_schemes: list[SecurityScheme], key: str) -> dict[str, dict]:
+    """Dump the security schemes to declare under one key.
+
+    Parameters
+    ----------
+    security_schemes
+        The schemes of the auth mode.
+    key
+        The name the operations use for the scheme.
+
+    Returns
+    -------
+    dict of str to dict
+        The last scheme under ``key``. An empty mapping when there is no
+        scheme or when a scheme has a type OpenAPI 3.0 does not define.
+    """
+    if not all(scheme.type in _SCHEME_TYPES for scheme in security_schemes):
+        return {}
+    if not security_schemes:
+        return {}
+    return {key: security_schemes[-1].model_dump(by_alias=True, exclude_none=True)}
+
+
+def _secure_path(item: PathItem, key: str) -> None:
+    """Require the scheme on the operations of a path and declare their 401.
+
+    An ``OPTIONS`` operation also declares a 404, which pygeoapi leaves out.
+    An operation without responses gets the requirement only.
+
+    Parameters
+    ----------
+    item
+        The path, changed in place.
+    key
+        The name of the scheme.
+    """
+    for method in _SECURED_METHODS:
+        operation = getattr(item, method)
+        if operation is None:
+            continue
+        operation.security = [{key: []}]
+        if operation.responses:
+            operation.responses.update(unauthorized)
+            if method == "options":
+                operation.responses.update(not_found)
 
 
 def fix_queryables_response_schema(openapi: OpenAPI) -> OpenAPI:
@@ -262,22 +287,60 @@ def type_execute_request_maps(openapi: OpenAPI) -> OpenAPI:
     for path, item in (openapi.paths or {}).items():
         if not path.endswith("/execution") or item.post is None:
             continue
-        body = _dereference(openapi, item.post.requestBody)
-        if not isinstance(body, RequestBody):
-            continue
-        media = body.content.get("application/json")
-        schema = _dereference(openapi, media.media_type_schema if media else None)
-        if not isinstance(schema, Schema) or not schema.properties:
+        schema = _find_execute_schema(openapi, item.post)
+        if schema is None:
             continue
         for name in ("inputs", "outputs"):
             prop = _dereference(openapi, schema.properties.get(name))
-            if (
-                isinstance(prop, Schema)
-                and prop.type is None
-                and (prop.additionalProperties is not None or prop.properties)
-            ):
+            if _is_untyped_map(prop):
                 prop.type = DataType.OBJECT
     return openapi
+
+
+def _find_execute_schema(openapi: OpenAPI, operation: Operation) -> Schema | None:
+    """Find the schema of the JSON body of an execute request.
+
+    Parameters
+    ----------
+    openapi
+        The document, for the references to follow.
+    operation
+        The ``POST`` of an execution path.
+
+    Returns
+    -------
+    Schema or None
+        The schema, when it has properties; None otherwise.
+    """
+    body = _dereference(openapi, operation.requestBody)
+    if not isinstance(body, RequestBody):
+        return None
+    media = body.content.get("application/json")
+    schema = _dereference(openapi, media.media_type_schema if media else None)
+    if isinstance(schema, Schema) and schema.properties:
+        return schema
+    return None
+
+
+def _is_untyped_map(node: Any) -> TypeGuard[Schema]:
+    """Say whether a schema describes a map or an object and declares no type.
+
+    Parameters
+    ----------
+    node
+        A property of the execute request.
+
+    Returns
+    -------
+    bool
+        True for a schema with ``additionalProperties`` or ``properties``
+        and no ``type``.
+    """
+    return (
+        isinstance(node, Schema)
+        and node.type is None
+        and (node.additionalProperties is not None or bool(node.properties))
+    )
 
 
 def allow_unlocated_features(openapi: OpenAPI) -> OpenAPI:
@@ -340,6 +403,46 @@ def _is_json_media_type(media_type: str) -> bool:
     return bare == "application/json" or bare.endswith("+json")
 
 
+def _iterate_operations(openapi: OpenAPI) -> Iterator[Operation]:
+    """Yield the operations of the document, path by path.
+
+    Parameters
+    ----------
+    openapi
+        The document.
+
+    Yields
+    ------
+    Operation
+        Each operation, in the order of the paths and then of
+        ``_HTTP_METHODS``.
+    """
+    for item in (openapi.paths or {}).values():
+        for method in _HTTP_METHODS:
+            operation = getattr(item, method)
+            if operation is not None:
+                yield operation
+
+
+def _collect_responses(openapi: OpenAPI) -> list[Response | Reference]:
+    """Collect the responses of ``components.responses`` and of every operation.
+
+    Parameters
+    ----------
+    openapi
+        The document.
+
+    Returns
+    -------
+    list of Response or Reference
+        The shared responses first, then those of the operations.
+    """
+    responses = list((openapi.components.responses or {}).values()) if openapi.components else []
+    for operation in _iterate_operations(openapi):
+        responses.extend((operation.responses or {}).values())
+    return responses
+
+
 def keep_json_bodies(openapi: OpenAPI) -> OpenAPI:
     """Drop the other media types of a response that declares a JSON one.
 
@@ -356,13 +459,7 @@ def keep_json_bodies(openapi: OpenAPI) -> OpenAPI:
     OpenAPI
         The same document.
     """
-    responses = list((openapi.components.responses or {}).values()) if openapi.components else []
-    for item in (openapi.paths or {}).values():
-        for method in _HTTP_METHODS:
-            operation = getattr(item, method)
-            if operation is not None:
-                responses.extend((operation.responses or {}).values())
-    for response in responses:
+    for response in _collect_responses(openapi):
         if not isinstance(response, Response) or not response.content:
             continue
         json_types = {
@@ -414,28 +511,62 @@ def keep_json_formats(openapi: OpenAPI) -> OpenAPI:
     OpenAPI
         The same document.
     """
-    for item in (openapi.paths or {}).values():
-        for method in _HTTP_METHODS:
-            operation = getattr(item, method)
-            if operation is None or not _answers_only_json(openapi, operation):
-                continue
-            for index, entry in enumerate(operation.parameters or []):
-                parameter = _dereference(openapi, entry)
-                if not (
-                    isinstance(parameter, Parameter)
-                    and parameter.name == "f"
-                    and parameter.param_in == ParameterLocation.QUERY
-                    and isinstance(parameter.param_schema, Schema)
-                    and parameter.param_schema.enum
-                ):
-                    continue
-                enum = parameter.param_schema.enum
-                kept = [value for value in enum if _is_json_media_type(FORMAT_TYPES.get(value, ""))]
-                if kept and kept != enum:
-                    copy = parameter.model_copy(deep=True)
-                    copy.param_schema.enum = kept
-                    operation.parameters[index] = copy
+    for operation in _iterate_operations(openapi):
+        if _answers_only_json(openapi, operation):
+            _keep_json_format_values(openapi, operation)
     return openapi
+
+
+def _read_format_values(node: Any) -> list | None:
+    """Read the values of the query parameter ``f``.
+
+    Parameters
+    ----------
+    node
+        A parameter of an operation, references followed.
+
+    Returns
+    -------
+    list or None
+        The ``enum`` of a query parameter named ``f``, or None for any
+        other parameter and for an ``f`` without values.
+    """
+    if (
+        isinstance(node, Parameter)
+        and node.name == "f"
+        and node.param_in == ParameterLocation.QUERY
+        and isinstance(node.param_schema, Schema)
+        and node.param_schema.enum
+    ):
+        return node.param_schema.enum
+    return None
+
+
+def _keep_json_format_values(openapi: OpenAPI, operation: Operation) -> None:
+    """Keep in the operation's ``f`` the values pygeoapi maps to JSON.
+
+    The operation gets a copy of the parameter, so a shared one keeps
+    every value. A parameter with no JSON value, or only JSON values, is
+    left as it is.
+
+    Parameters
+    ----------
+    openapi
+        The document, for the references to follow.
+    operation
+        The operation, changed in place.
+    """
+    parameters = operation.parameters or []
+    for index, entry in enumerate(parameters):
+        parameter = _dereference(openapi, entry)
+        enum = _read_format_values(parameter)
+        if enum is None:
+            continue
+        kept = [value for value in enum if _is_json_media_type(FORMAT_TYPES.get(value, ""))]
+        if kept and kept != enum:
+            copy = parameter.model_copy(deep=True)
+            copy.param_schema.enum = kept
+            parameters[index] = copy
 
 
 def _restore_whole_numbers(node) -> None:
@@ -457,12 +588,30 @@ def _order_like(node, original):
     Keys the original does not have come last, in the order of the model.
     """
     if isinstance(node, dict) and isinstance(original, dict):
-        keys = [key for key in original if key in node]
-        keys += [key for key in node if key not in original]
-        return {key: _order_like(node[key], original.get(key)) for key in keys}
+        return _order_mapping_like(node, original)
     if isinstance(node, list) and isinstance(original, list) and len(node) == len(original):
         return [_order_like(value, before) for value, before in zip(node, original, strict=True)]
     return node
+
+
+def _order_mapping_like(node: dict, original: dict) -> dict:
+    """Order the keys of a mapping as the original has them, at every level.
+
+    Parameters
+    ----------
+    node
+        The mapping to order.
+    original
+        The mapping to take the order from.
+
+    Returns
+    -------
+    dict
+        The keys the original has, in its order, then the others.
+    """
+    keys = [key for key in original if key in node]
+    keys += [key for key in node if key not in original]
+    return {key: _order_like(node[key], original.get(key)) for key in keys}
 
 
 def dump_openapi(openapi: OpenAPI, like: dict | None = None) -> dict:
@@ -588,6 +737,42 @@ def _find_items_provider(resource: dict) -> dict | None:
     return None
 
 
+def _iterate_collections(config: dict) -> Iterator[tuple[str, dict]]:
+    """Yield the collections of a pygeoapi configuration.
+
+    Parameters
+    ----------
+    config
+        The pygeoapi configuration.
+
+    Yields
+    ------
+    tuple of str and dict
+        The name and the configuration of each resource of type
+        ``collection``.
+    """
+    for name, resource in (config.get("resources") or {}).items():
+        if isinstance(resource, dict) and resource.get("type") == "collection":
+            yield name, resource
+
+
+def _do_items_filter_cql2(resource: dict) -> bool:
+    """Say whether the provider of a collection's items applies a CQL2 filter.
+
+    Parameters
+    ----------
+    resource
+        The configuration of the collection.
+
+    Returns
+    -------
+    bool
+        False also when the collection has no provider of items.
+    """
+    provider = _find_items_provider(resource)
+    return provider is not None and _does_provider_filter_cql2(str(provider.get("name", "")))
+
+
 def drop_unfiltered_cql2_operations(openapi: OpenAPI, config: dict) -> OpenAPI:
     """Describe the CQL2 operation only where the provider filters.
 
@@ -601,9 +786,7 @@ def drop_unfiltered_cql2_operations(openapi: OpenAPI, config: dict) -> OpenAPI:
     the operation according to what the provider supports.
     """
     paths = openapi.paths or {}
-    for name, resource in (config.get("resources") or {}).items():
-        if not isinstance(resource, dict) or resource.get("type") != "collection":
-            continue
+    for name, resource in _iterate_collections(config):
         item = paths.get(f"/collections/{name}/items")
         if item is None or item.post is None:
             continue
@@ -699,14 +882,9 @@ def describe_filter_parameters(openapi: OpenAPI, config: dict) -> OpenAPI:
     describe them in the document (``api/itemtypes.py``).
     """
     paths = openapi.paths or {}
-    for name, resource in (config.get("resources") or {}).items():
-        if not isinstance(resource, dict) or resource.get("type") != "collection":
-            continue
+    for name, resource in _iterate_collections(config):
         item = paths.get(f"/collections/{name}/items")
-        if item is None or item.get is None:
-            continue
-        provider = _find_items_provider(resource)
-        if provider is None or not _does_provider_filter_cql2(str(provider.get("name", ""))):
+        if item is None or item.get is None or not _do_items_filter_cql2(resource):
             continue
         parameters = list(item.get.parameters or [])
         described = {_parameter_name(parameter) for parameter in parameters}
@@ -809,11 +987,7 @@ def fix_map_operations(
     paths = openapi.paths or {}
     for name, resource in (config.get("resources") or {}).items():
         item = paths.get(f"/collections/{name}/map")
-        providers = (resource.get("providers") or []) if isinstance(resource, dict) else []
-        provider = next(
-            (p for p in providers if isinstance(p, dict) and p.get("type") == "map"),
-            None,
-        )
+        provider = _find_map_provider(resource)
         if item is None or item.get is None or provider is None:
             continue
         operation = item.get
@@ -822,33 +996,90 @@ def fix_map_operations(
             _publish_map_parameters(operation, resource, capabilities[name])
         if name in limits:
             _publish_map_sizes(operation, limits[name])
-        ok = operation.responses.get("200")
-        if name not in capabilities and isinstance(ok, Response):
-            # A native provider's types come from its capabilities; pygeoapi's from the config.
-            mimetype = (provider.get("format") or {}).get("mimetype", "image/png")
-            ok.content = {mimetype: MediaType()}
-        styles = ((provider.get("options") or {}).get("styles")) or {}
-        target = f"/collections/{name}/styles/{{styleId}}/map"
-        if styles and target not in paths:
-            paths[target] = PathItem(
-                get=Operation(
-                    tags=list(operation.tags or []),
-                    summary="Get a styled map",
-                    description=operation.description or "",
-                    operationId=f"get{name.capitalize()}StyledMap",
-                    parameters=[
-                        Parameter(
-                            name="styleId",
-                            param_in=ParameterLocation.PATH,
-                            required=True,
-                            param_schema=Schema(type=DataType.STRING, enum=sorted(styles)),
-                        ),
-                        *(operation.parameters or []),
-                    ],
-                    responses=dict(operation.responses),
-                )
-            )
+        if name not in capabilities:
+            _publish_configured_map_media_type(operation, provider)
+        _add_styled_map_path(paths, name, operation, provider)
     return openapi
+
+
+def _find_map_provider(resource: Any) -> dict | None:
+    """Find the map provider of a resource.
+
+    Parameters
+    ----------
+    resource
+        The configuration of the resource.
+
+    Returns
+    -------
+    dict or None
+        The first provider of type ``map``, or None.
+    """
+    providers = (resource.get("providers") or []) if isinstance(resource, dict) else []
+    return next((p for p in providers if isinstance(p, dict) and p.get("type") == "map"), None)
+
+
+def _publish_configured_map_media_type(operation: Operation, provider: dict) -> None:
+    """Publish in the map's 200 response the media type the configuration gives.
+
+    A provider without ``format.mimetype`` draws ``image/png``.
+
+    Parameters
+    ----------
+    operation
+        The map operation, changed in place.
+    provider
+        The configuration of the map provider.
+    """
+    ok = operation.responses.get("200")
+    if isinstance(ok, Response):
+        mimetype = (provider.get("format") or {}).get("mimetype", "image/png")
+        ok.content = {mimetype: MediaType()}
+
+
+def _add_styled_map_path(
+    paths: dict[str, PathItem], name: str, operation: Operation, provider: dict
+) -> None:
+    """Add the styled map path of a collection whose provider has styles.
+
+    The operation copies the map's tags, description, parameters and
+    responses, with ``styleId`` first among the parameters. A provider
+    without ``options.styles``, or a document that has the path already,
+    is left as it is.
+
+    Parameters
+    ----------
+    paths
+        The paths of the document, changed in place.
+    name
+        The name of the collection.
+    operation
+        The map operation of the collection.
+    provider
+        The configuration of the map provider.
+    """
+    styles = ((provider.get("options") or {}).get("styles")) or {}
+    target = f"/collections/{name}/styles/{{styleId}}/map"
+    if not styles or target in paths:
+        return
+    paths[target] = PathItem(
+        get=Operation(
+            tags=list(operation.tags or []),
+            summary="Get a styled map",
+            description=operation.description or "",
+            operationId=f"get{name.capitalize()}StyledMap",
+            parameters=[
+                Parameter(
+                    name="styleId",
+                    param_in=ParameterLocation.PATH,
+                    required=True,
+                    param_schema=Schema(type=DataType.STRING, enum=sorted(styles)),
+                ),
+                *(operation.parameters or []),
+            ],
+            responses=dict(operation.responses),
+        )
+    )
 
 
 def fix_edr_operations(
@@ -936,16 +1167,6 @@ def _publish_edr_parameters(
     """
     default = capabilities.default_crs
     crs = [default, *(uri for uri in capabilities.crs if uri != default)]
-    formats = [str(format_) for format_ in capabilities.formats]
-    # The datetime parameter is kept as pygeoapi refers to it.
-    datetime = next(
-        (
-            p
-            for p in operation.parameters or []
-            if isinstance(p, Reference) and p.ref.endswith("/parameters/datetime")
-        ),
-        None,
-    )
     published: list[Parameter | Reference] = [
         Parameter(
             name="coords",
@@ -955,41 +1176,114 @@ def _publish_edr_parameters(
             param_schema=Schema(type=DataType.STRING),
         )
     ]
+    # The datetime parameter is kept as pygeoapi refers to it.
+    datetime = _find_datetime_reference(operation)
     if datetime is not None:
         published.append(datetime)
-    published.extend(
-        [
-            Parameter(
-                name="parameter-name",
-                param_in=ParameterLocation.QUERY,
-                description="The parameters to return, separated by commas. All when left out.",
-                required=False,
-                style="form",
-                explode=False,
-                param_schema=Schema(
-                    type=DataType.ARRAY,
-                    items=Schema(
-                        type=DataType.STRING,
-                        enum=[parameter.name for parameter in capabilities.parameters],
-                    ),
-                ),
-            ),
-            _build_crs_parameter("crs", "The CRS of coords and of the answer.", crs, default),
-            Parameter(
-                name="f",
-                param_in=ParameterLocation.QUERY,
-                description="The format of the answer.",
-                required=False,
-                style="form",
-                explode=False,
-                param_schema=Schema(type=DataType.STRING, enum=formats, default=formats[0]),
-            ),
-        ]
-    )
+    published += [
+        _build_parameter_name_parameter(capabilities),
+        _build_crs_parameter("crs", "The CRS of coords and of the answer.", crs, default),
+        _build_edr_format_parameter(capabilities),
+    ]
     operation.parameters = published
     if limit is not None:
         note = f"A query returns at most {limit} values, counted over parameters, times and places."
         operation.description = f"{operation.description} {note}" if operation.description else note
+    _publish_edr_media_types(operation, capabilities)
+
+
+def _find_datetime_reference(operation: Operation) -> Reference | None:
+    """Find the reference to the shared ``datetime`` parameter.
+
+    Parameters
+    ----------
+    operation
+        An EDR query operation as pygeoapi writes it.
+
+    Returns
+    -------
+    Reference or None
+        The first reference that ends in ``/parameters/datetime``, or None.
+    """
+    return next(
+        (
+            p
+            for p in operation.parameters or []
+            if isinstance(p, Reference) and p.ref.endswith("/parameters/datetime")
+        ),
+        None,
+    )
+
+
+def _build_parameter_name_parameter(capabilities: EdrCapabilities) -> Parameter:
+    """Build the ``parameter-name`` parameter with the provider's parameters.
+
+    Parameters
+    ----------
+    capabilities
+        The capabilities of the native EDR provider.
+
+    Returns
+    -------
+    Parameter
+        An optional list of names separated by commas, each one of the
+        provider's parameters.
+    """
+    return Parameter(
+        name="parameter-name",
+        param_in=ParameterLocation.QUERY,
+        description="The parameters to return, separated by commas. All when left out.",
+        required=False,
+        style="form",
+        explode=False,
+        param_schema=Schema(
+            type=DataType.ARRAY,
+            items=Schema(
+                type=DataType.STRING,
+                enum=[parameter.name for parameter in capabilities.parameters],
+            ),
+        ),
+    )
+
+
+def _build_edr_format_parameter(capabilities: EdrCapabilities) -> Parameter:
+    """Build the ``f`` parameter of an EDR query.
+
+    Parameters
+    ----------
+    capabilities
+        The capabilities of the native EDR provider.
+
+    Returns
+    -------
+    Parameter
+        An optional choice among the provider's formats, the first one by
+        default.
+    """
+    formats = [str(format_) for format_ in capabilities.formats]
+    return Parameter(
+        name="f",
+        param_in=ParameterLocation.QUERY,
+        description="The format of the answer.",
+        required=False,
+        style="form",
+        explode=False,
+        param_schema=Schema(type=DataType.STRING, enum=formats, default=formats[0]),
+    )
+
+
+def _publish_edr_media_types(operation: Operation, capabilities: EdrCapabilities) -> None:
+    """List the media type of every format in the 200 response of an EDR query.
+
+    Each media type has the CoverageJSON schema of OGC API - EDR.
+
+    Parameters
+    ----------
+    operation
+        The query operation, changed in place.
+    capabilities
+        The capabilities of the native EDR provider.
+    """
     success_response = (operation.responses or {}).get("200")
     if isinstance(success_response, Response):
         schema = Reference(ref=f"{OPENAPI_YAML['oaedr']}/schemas/coverageJSON.yaml")
@@ -1036,39 +1330,17 @@ def _publish_map_parameters(
         The capabilities of its native map provider.
     """
     extents = resource.get("extents") or {}
-    additional = set(extents) - {"spatial", "temporal"}
-    bbox_crs = [
-        DEFAULT_CRS,
-        OGC_CRS_CRS84H,
-        *(
-            c
-            for c in capabilities.crs
-            if c.lower() not in (DEFAULT_CRS.lower(), OGC_CRS_CRS84H.lower())
-        ),
-    ]
+    has_other_extents = bool(set(extents) - {"spatial", "temporal"})
     published: list[Parameter | Reference] = []
     for parameter in operation.parameters or []:
         if isinstance(parameter, Reference):
-            target = parameter.ref.rsplit("/", 1)[-1]
-            if target == "bbox":
-                published.append(_build_bbox_parameter())
-            elif target == "bbox-crs-epsg":
-                published.append(
-                    _build_crs_parameter(
-                        "bbox-crs",
-                        "The CRS of the bbox coordinates. If you leave it out, a bbox "
-                        "of four numbers is read as CRS84 and one of six as CRS84h.",
-                        bbox_crs,
-                        None,
-                    )
-                )
-            elif target != "subset" or additional:
-                published.append(parameter)
+            replacement = _replace_map_parameter_reference(
+                parameter, capabilities, has_other_extents
+            )
+            if replacement is not None:
+                published.append(replacement)
             continue
-        if parameter.name == "f" and isinstance(parameter.param_schema, Schema):
-            parameter.param_schema.enum = list(capabilities.formats)
-            if parameter.param_schema.default not in capabilities.formats:
-                parameter.param_schema.default = capabilities.formats[0]
+        _restrict_map_formats(parameter, capabilities)
         published.append(parameter)
     published.append(
         _build_crs_parameter(
@@ -1094,6 +1366,90 @@ def _publish_map_parameters(
             )
         )
     operation.parameters = published
+
+
+def _replace_map_parameter_reference(
+    reference: Reference, capabilities: MapCapabilities, has_other_extents: bool
+) -> Parameter | Reference | None:
+    """Replace a referenced map parameter with the one the route applies.
+
+    ``bbox`` and ``bbox-crs-epsg`` become inline parameters. ``subset`` is
+    dropped unless the collection has an extent beyond ``spatial`` and
+    ``temporal``. The other references stay.
+
+    Parameters
+    ----------
+    reference
+        A parameter of the map operation, as pygeoapi refers to it.
+    capabilities
+        The capabilities of the native map provider.
+    has_other_extents
+        Whether the collection has an extent beyond ``spatial`` and
+        ``temporal``.
+
+    Returns
+    -------
+    Parameter or Reference or None
+        The parameter to publish, or None to drop it.
+    """
+    target = reference.ref.rsplit("/", 1)[-1]
+    if target == "bbox":
+        return _build_bbox_parameter()
+    if target == "bbox-crs-epsg":
+        return _build_crs_parameter(
+            "bbox-crs",
+            "The CRS of the bbox coordinates. If you leave it out, a bbox "
+            "of four numbers is read as CRS84 and one of six as CRS84h.",
+            _list_bbox_crs(capabilities),
+            None,
+        )
+    if target != "subset" or has_other_extents:
+        return reference
+    return None
+
+
+def _list_bbox_crs(capabilities: MapCapabilities) -> list[str]:
+    """List the CRSs a map's bbox can be given in.
+
+    Parameters
+    ----------
+    capabilities
+        The capabilities of the native map provider.
+
+    Returns
+    -------
+    list of str
+        CRS84 and CRS84h, then the provider's other CRSs in its order.
+    """
+    return [
+        DEFAULT_CRS,
+        OGC_CRS_CRS84H,
+        *(
+            c
+            for c in capabilities.crs
+            if c.lower() not in (DEFAULT_CRS.lower(), OGC_CRS_CRS84H.lower())
+        ),
+    ]
+
+
+def _restrict_map_formats(parameter: Parameter, capabilities: MapCapabilities) -> None:
+    """Limit the map's ``f`` to the formats the provider draws.
+
+    A default the provider does not draw becomes its first format. Any
+    other parameter is left as it is.
+
+    Parameters
+    ----------
+    parameter
+        A parameter of the map operation, changed in place.
+    capabilities
+        The capabilities of the native map provider.
+    """
+    if parameter.name != "f" or not isinstance(parameter.param_schema, Schema):
+        return
+    parameter.param_schema.enum = list(capabilities.formats)
+    if parameter.param_schema.default not in capabilities.formats:
+        parameter.param_schema.default = capabilities.formats[0]
 
 
 def _build_bbox_parameter() -> Parameter:
@@ -1220,7 +1576,18 @@ def fix_tileset_list_response(openapi: OpenAPI) -> OpenAPI:
         response = item.get.responses.get("200")
         if isinstance(response, Reference) and response.ref == "#/components/responses/Tiles":
             item.get.responses["200"] = Reference(ref=tile_sets_list)
+    _drop_unreferenced_tile_components(openapi)
+    return openapi
 
+
+def _drop_unreferenced_tile_components(openapi: OpenAPI) -> None:
+    """Remove the draft tile components nothing refers to.
+
+    Parameters
+    ----------
+    openapi
+        The document, changed in place.
+    """
     # In this order: each component is the only user of the next one.
     for section, name in (
         ("responses", "Tiles"),
@@ -1231,7 +1598,6 @@ def fix_tileset_list_response(openapi: OpenAPI) -> OpenAPI:
         pointer = f"#/components/{section}/{name}"
         if entries and name in entries and pointer not in set(_find_references(openapi)):
             del entries[name]
-    return openapi
 
 
 def drop_unused_tags(openapi: OpenAPI) -> OpenAPI:
