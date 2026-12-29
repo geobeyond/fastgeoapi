@@ -57,10 +57,19 @@ def test_an_operation_without_responses_gets_no_401():
     assert doc["paths"]["/c"]["get"]["responses"] == {}
 
 
-def test_the_openapi_paths_are_left_out():
+def test_the_openapi_path_stays_public():
     doc = _augment({"/openapi": {"get": {"responses": OK}}, "/c": {"get": {"responses": OK}}})
 
-    assert list(doc["paths"]) == ["/c"]
+    assert list(doc["paths"]) == ["/openapi", "/c"]
+    assert "security" not in doc["paths"]["/openapi"]["get"]
+    assert doc["paths"]["/openapi"]["get"]["responses"] == OK
+
+
+def test_a_collection_named_after_openapi_is_secured():
+    doc = _augment({"/collections/openapi-docs/items": {"get": {"responses": OK}}})
+
+    operation = doc["paths"]["/collections/openapi-docs/items"]["get"]
+    assert operation["security"] == [{_read_security_key(): []}]
 
 
 def test_empty_paths_stay_empty():
