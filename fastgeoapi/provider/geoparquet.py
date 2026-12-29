@@ -24,6 +24,7 @@ import glob
 import posixpath
 import re
 from collections.abc import Mapping
+from dataclasses import dataclass, replace
 from http import HTTPStatus
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -105,6 +106,75 @@ def _match_glob(path: str, pattern: str) -> bool:
     return len(parts) == len(pieces) and all(
         fnmatch.fnmatchcase(part, piece) for part, piece in zip(parts, pieces, strict=True)
     )
+
+
+@dataclass(frozen=True)
+class _Page:
+    """The page of features a request asks for.
+
+    Attributes
+    ----------
+    offset
+        The number of matching features to skip.
+    limit
+        The most features the page holds.
+    skip_geometry
+        Whether the features leave without their geometry.
+    select_properties
+        The properties each feature carries, or ``None`` for all of them.
+    """
+
+    offset: int
+    limit: int
+    skip_geometry: bool
+    select_properties: list[str] | None
+
+
+def _collect(features: list[dict], matched: int | None) -> dict:
+    """Gather the features of a page into a FeatureCollection.
+
+    Parameters
+    ----------
+    features
+        The features of the page.
+    matched
+        The number of features the request matches, or ``None`` to leave
+        ``numberMatched`` out.
+
+    Returns
+    -------
+    dict
+        The FeatureCollection, with ``numberMatched`` after ``numberReturned``.
+    """
+    collection: dict = {
+        "type": "FeatureCollection",
+        "features": features,
+        "numberReturned": len(features),
+    }
+    if matched is not None:
+        collection["numberMatched"] = matched
+    return collection
+
+
+def _count_only(matched: int) -> dict:
+    """Answer a ``hits`` request with the number of matching features.
+
+    Parameters
+    ----------
+    matched
+        The number of features the request matches.
+
+    Returns
+    -------
+    dict
+        A FeatureCollection without features.
+    """
+    return {
+        "type": "FeatureCollection",
+        "features": [],
+        "numberMatched": matched,
+        "numberReturned": 0,
+    }
 
 
 class GeoParquetProvider(AsyncProviderMixin, BaseProvider):
@@ -608,25 +678,22 @@ class GeoParquetProvider(AsyncProviderMixin, BaseProvider):
         **kwargs,
     ) -> dict:
         """Query the dataset, pushing every supported filter into DuckDB."""
+        bbox = bbox or []
         where = self._where_clauses(
-            bbox=bbox or [],
+            bbox=bbox,
             datetime_=datetime_,
             properties=properties or [],
             filterq=filterq,
         )
         clause = f" WHERE {' AND '.join(where)}" if where else ""
-        indexed_rows = count_rows(self._files) if self._files and not where and not sortby else None
+        page = _Page(offset, limit, skip_geometry, select_properties)
+        indexed_rows = self._count_from_index(where, sortby)
         if indexed_rows is not None:
-            return self._query_counted(
-                indexed_rows, offset, limit, resulttype, skip_geometry, select_properties
-            )
-        scan = self._scan_for(self._find_region(bbox or [], filterq))
+            return self._query_counted(indexed_rows, resulttype, page)
+        scan = self._scan_for(self._find_region(bbox, filterq))
         if scan is None:
             # The index places every file outside the region: nothing to read.
-            empty = {"type": "FeatureCollection", "features": [], "numberReturned": 0}
-            if self.count or resulttype == "hits":
-                empty["numberMatched"] = 0
-            return empty
+            return _collect([], 0 if self._wants_count(resulttype) else None)
 
         # `clause` never carries raw request input: CQL2 properties pass
         # through `field_mapping`, which doubles as an identifier allowlist,
@@ -638,44 +705,73 @@ class GeoParquetProvider(AsyncProviderMixin, BaseProvider):
         # `count: false` in the provider definition drops it, exactly as
         # upstream's SQL provider does — a hits request always counts,
         # since that number is the whole answer.
-        matched = None
-        if self.count or resulttype == "hits":
-            matched = self._rows(count_sql)[0][0]
+        matched = self._rows(count_sql)[0][0] if self._wants_count(resulttype) else None
         if resulttype == "hits":
-            return {
-                "type": "FeatureCollection",
-                "features": [],
-                "numberMatched": matched,
-                "numberReturned": 0,
-            }
+            return _count_only(matched)
+        features = self._select_features(scan, clause, self._order_by(sortby or []), page)
+        return _collect(features, matched)
 
-        features = self._select_features(
-            scan,
-            clause,
-            self._order_by(sortby or []),
-            limit,
-            offset,
-            skip_geometry,
-            select_properties,
-        )
-        collection = {
-            "type": "FeatureCollection",
-            "features": features,
-            "numberReturned": len(features),
-        }
-        if matched is not None:
-            collection["numberMatched"] = matched
-        return collection
+    def _count_from_index(self, where: list[str], sortby: list | None) -> int | None:
+        """Count the rows of the dataset from the row counts of the file index.
 
-    def _select_features(
-        self, scan, clause, order_by, limit, offset, skip_geometry, select_properties
-    ) -> list[dict]:
-        """Select one page of features from ``scan``."""
-        columns = self._select_columns(select_properties or [])
+        Parameters
+        ----------
+        where
+            The ``WHERE`` conditions of the request.
+        sortby
+            The sort keys of the request.
+
+        Returns
+        -------
+        int or None
+            The number of rows, or ``None`` when the request filters or
+            sorts, when there is no file index, or when a file lacks its
+            count.
+        """
+        if self._files and not where and not sortby:
+            return count_rows(self._files)
+        return None
+
+    def _wants_count(self, resulttype: str) -> bool:
+        """Decide whether the answer carries ``numberMatched``.
+
+        Parameters
+        ----------
+        resulttype
+            ``results`` or ``hits``.
+
+        Returns
+        -------
+        bool
+            ``True`` when the provider counts or the request asks only
+            for the count.
+        """
+        return bool(self.count) or resulttype == "hits"
+
+    def _select_features(self, scan: str, clause: str, order_by: str, page: _Page) -> list[dict]:
+        """Select one page of features from ``scan``.
+
+        Parameters
+        ----------
+        scan
+            The DuckDB expression that reads the files.
+        clause
+            The ``WHERE`` clause, or an empty string.
+        order_by
+            The ``ORDER BY`` clause, or an empty string.
+        page
+            The page to select.
+
+        Returns
+        -------
+        list of dict
+            The features of the page as GeoJSON.
+        """
+        columns = self._select_columns(page.select_properties or [])
         if self.id_field not in columns:
             columns = [self.id_field, *columns]
         projection = ", ".join(f'"{name}"' for name in columns)
-        geometry = "NULL" if skip_geometry else f"ST_AsGeoJSON({self._geometry_expression()})"
+        geometry = "NULL" if page.skip_geometry else f"ST_AsGeoJSON({self._geometry_expression()})"
         # `projection` quotes column names taken from the dataset schema,
         # `clause` is built as described in `_where_clauses`, and the paging
         # values are cast to int before they reach the string. With an OFFSET
@@ -684,42 +780,46 @@ class GeoParquetProvider(AsyncProviderMixin, BaseProvider):
         sql = (
             # ruff: ignore[hardcoded-sql-expression]
             f"SELECT * FROM (SELECT {projection}, {geometry} FROM {scan}{clause}"  # nosec B608
-            f"{order_by} LIMIT {int(offset) + int(limit)}) OFFSET {int(offset)}"
+            f"{order_by} LIMIT {int(page.offset) + int(page.limit)}) OFFSET {int(page.offset)}"
         )
         logger.debug(f"GeoParquet query: {sql}")
-        return self._rows_to_features(self._rows(sql), columns, skip_geometry)
+        return self._rows_to_features(self._rows(sql), columns, page.skip_geometry)
 
-    def _query_counted(
-        self, matched, offset, limit, resulttype, skip_geometry, select_properties
-    ) -> dict:
+    def _query_counted(self, matched: int, resulttype: str, page: _Page) -> dict:
         """Answer a request without filters from the row counts of the index.
 
         The count is the sum of the counts, and the page reads only the
         files its rows fall in, so no other file is opened.
+
+        Parameters
+        ----------
+        matched
+            The number of rows the index counts.
+        resulttype
+            ``results`` or ``hits``.
+        page
+            The page to answer.
+
+        Returns
+        -------
+        dict
+            The FeatureCollection of the page.
         """
-        collection: dict = {"type": "FeatureCollection", "features": [], "numberReturned": 0}
-        if self.count or resulttype == "hits":
-            collection["numberMatched"] = matched
+        shown = matched if self._wants_count(resulttype) else None
         if resulttype == "hits":
-            return collection
-        hrefs, local = select_page(self._files or [], int(offset), int(limit))
+            return _collect([], shown)
+        hrefs, local = select_page(self._files or [], int(page.offset), int(page.limit))
         if not hrefs:
-            return collection
+            return _collect([], shown)
         duckdb = load_duckdb()
         scan = scan_files(hrefs, union_by_name=self._union_by_name)
         try:
-            features = self._select_features(
-                scan, "", "", limit, local, skip_geometry, select_properties
-            )
+            features = self._select_features(scan, "", "", replace(page, offset=local))
         except duckdb.BinderException:
             # The schema comes from the first file; when the files of the page
             # lack one of its columns, only the whole dataset fills it with NULL.
-            features = self._select_features(
-                self._scan, "", "", limit, offset, skip_geometry, select_properties
-            )
-        collection["features"] = features
-        collection["numberReturned"] = len(features)
-        return collection
+            features = self._select_features(self._scan, "", "", page)
+        return _collect(features, shown)
 
     def get(self, identifier, **kwargs) -> dict:
         """Fetch a single feature by its identifier.
