@@ -183,6 +183,13 @@ def test_an_unknown_property_in_a_filter_matches_nothing(client, expression, lan
     assert r.json()["numberMatched"] == 0
 
 
+@pytest.mark.parametrize("value", ["yesterday", "2024-13-45"])
+def test_a_malformed_datetime_is_a_bad_request(client, value):
+    r = client.get("/collections/places/items", params={"f": "json", "datetime": value})
+    assert r.status_code == 400, r.text[:300]
+    assert r.json()["code"] == "InvalidParameterValue"
+
+
 def test_a_malformed_cql2_json_filter_is_a_bad_request(client):
     r = client.get(
         "/collections/places/items",
