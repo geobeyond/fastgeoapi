@@ -87,7 +87,6 @@ class EnvironmentConfig(GlobalConfig):
     PYGEOAPI_BASEURL: str
     PYGEOAPI_CONFIG: str
     PYGEOAPI_OPENAPI: str
-    PYGEOAPI_SECURITY_SCHEME: str | None = None
     FASTGEOAPI_CONTEXT: str
     FASTGEOAPI_REVERSE_PROXY: bool | None = None
     FASTGEOAPI_WITH_MCP: bool = False
