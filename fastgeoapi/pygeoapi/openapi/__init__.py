@@ -1,8 +1,14 @@
 """Correct the OpenAPI document pygeoapi generates."""
 
-from fastgeoapi.pygeoapi.openapi.document import (
+from fastgeoapi.pygeoapi.openapi.edr import (
+    fix_edr_operations,
+)
+from fastgeoapi.pygeoapi.openapi.maps import (
+    fix_map_operations,
+    publish_server_map_limits,
+)
+from fastgeoapi.pygeoapi.openapi.overrides import (
     allow_unlocated_features,
-    augment_security,
     describe_filter_parameters,
     describe_tilesets,
     drop_unfiltered_cql2_operations,
@@ -16,12 +22,8 @@ from fastgeoapi.pygeoapi.openapi.document import (
     keep_json_formats,
     type_execute_request_maps,
 )
-from fastgeoapi.pygeoapi.openapi.edr import (
-    fix_edr_operations,
-)
-from fastgeoapi.pygeoapi.openapi.maps import (
-    fix_map_operations,
-    publish_server_map_limits,
+from fastgeoapi.pygeoapi.openapi.security import (
+    augment_security,
 )
 
 __all__ = [

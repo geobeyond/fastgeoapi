@@ -12,7 +12,7 @@ validates the legitimate 200 against the wrong wrapper and every
 'queryables' is a required property``.
 
 Fixed by rewriting the schema in the document fed to fastmcp
-(``fastgeoapi/pygeoapi/openapi/document.py``, mirror of the upstream module that owns
+(``fastgeoapi/pygeoapi/openapi/overrides.py``, mirror of the upstream module that owns
 the defect). To be reported upstream to geopython/pygeoapi.
 """
 
