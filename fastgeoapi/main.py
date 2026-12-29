@@ -27,7 +27,7 @@ from pygeoapi.provider.base import ProviderConnectionError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.middleware.cors import CORSMiddleware
 from starlette.responses import JSONResponse
-from starlette.types import Receive, Scope, Send
+from starlette.types import ASGIApp, Lifespan, Receive, Scope, Send
 
 from fastgeoapi.config.app import configuration as cfg
 from fastgeoapi.config.app import split_comma_separated
@@ -201,77 +201,134 @@ def _bootstrap_pygeoapi() -> tuple[PygeoapiHolder, dict]:
     return holder, openapi
 
 
-def _wrap_pygeoapi_asgi(asgi_app):
-    """Wrap an ASGI app with the auth stack of the configured mode.
+def _reject_combined_auth_modes() -> None:
+    """Refuse a configuration that enables more than one auth mode.
 
-    Manual composition equivalent to the previous ``add_middleware``
-    calls (the last one added was outermost):
-    ``OpenapiSecurity(auth(Forwarded(app)))``. Used both for the
-    pygeoapi mount and for the ``/admin`` mount: "security according to
-    the configuration" means the very same chain.
+    Raises
+    ------
+    ValueError
+        When two or more of ``OPA_ENABLED``, ``JWKS_ENABLED`` and
+        ``API_KEY_ENABLED`` are set.
     """
-    wrapped = asgi_app
-    if cfg.FASTGEOAPI_REVERSE_PROXY:
-        wrapped = ForwardedLinksMiddleware(wrapped)
+    enabled = [cfg.OPA_ENABLED, cfg.JWKS_ENABLED, cfg.API_KEY_ENABLED]
+    if sum(map(bool, enabled)) > 1:
+        raise ValueError("OPA_ENABLED, JWKS_ENABLED and API_KEY_ENABLED are mutually exclusive")
 
-    security_schemes: list[SecurityScheme] = []
+
+def _wrap_with_opa(app: ASGIApp) -> tuple[ASGIApp, list[SecurityScheme]]:
+    """Put the app behind Open Policy Agent, authenticated with OpenID Connect.
+
+    Parameters
+    ----------
+    app : ASGIApp
+        The app to protect.
+
+    Returns
+    -------
+    tuple of ASGIApp and list of SecurityScheme
+        The protected app and the scheme the OpenAPI document declares.
+    """
+    from fastgeoapi.config.auth import auth_config
+
+    scheme = SecurityScheme(type="openIdConnect", openIdConnectUrl=cfg.OIDC_WELL_KNOWN_ENDPOINT)
+    return OPAMiddleware(app, config=auth_config), [scheme]
+
+
+def _wrap_with_jwks(app: ASGIApp) -> tuple[ASGIApp, list[SecurityScheme]]:
+    """Put the app behind bearer tokens checked against the JWKS of the issuer.
+
+    Parameters
+    ----------
+    app : ASGIApp
+        The app to protect.
+
+    Returns
+    -------
+    tuple of ASGIApp and list of SecurityScheme
+        The protected app and the schemes the OpenAPI document declares:
+        the client credentials flow and the bearer token it issues.
+    """
+    from fastgeoapi.config.auth import auth_config
+
+    schemes = [
+        SecurityScheme(
+            type="oauth2",
+            name="pygeoapi",
+            flows=OAuthFlows(
+                clientCredentials=OAuthFlow(tokenUrl=cfg.OAUTH2_TOKEN_ENDPOINT, scopes={})
+            ),
+        ),
+        SecurityScheme(type="http", name="pygeoapi", scheme="bearer", bearerFormat="JWT"),
+    ]
+    return Oauth2Middleware(app, config=auth_config), schemes
+
+
+def _wrap_with_api_key(app: ASGIApp) -> tuple[ASGIApp, list[SecurityScheme]]:
+    """Put the app behind the ``X-API-KEY`` header, leaving the OpenAPI document public.
+
+    The key is exported as ``PYGEOAPI_KEY_GLOBAL``, the variable the
+    middleware reads.
+
+    Parameters
+    ----------
+    app : ASGIApp
+        The app to protect.
+
+    Returns
+    -------
+    tuple of ASGIApp and list of SecurityScheme
+        The protected app and the scheme the OpenAPI document declares.
+
+    Raises
+    ------
+    ValueError
+        When ``PYGEOAPI_KEY_GLOBAL`` is not set.
+    """
+    if not cfg.PYGEOAPI_KEY_GLOBAL:
+        raise ValueError("pygeoapi API KEY is missing")
+    from fastapi_key_auth import AuthorizerMiddleware
+
+    os.environ["PYGEOAPI_KEY_GLOBAL"] = cfg.PYGEOAPI_KEY_GLOBAL
+    protected = AuthorizerMiddleware(
+        app,
+        public_paths=[f"{cfg.FASTGEOAPI_CONTEXT}/openapi"],
+        key_pattern="PYGEOAPI_KEY_",
+    )
+    scheme = SecurityScheme(type="apiKey", name="X-API-KEY", security_scheme_in="header")
+    return protected, [scheme]
+
+
+def _wrap_pygeoapi_asgi(asgi_app: ASGIApp) -> tuple[ASGIApp, list[SecurityScheme]]:
+    """Wrap an app with the auth chain of the configured mode.
+
+    The chain, from the outside in, is the OpenAPI security middleware,
+    the auth middleware and the forwarded links middleware. Without an
+    auth mode only the last one applies, and only behind a reverse proxy.
+    A configuration with more than one auth mode, or with the API key
+    mode and no key, raises ``ValueError``.
+
+    Parameters
+    ----------
+    asgi_app : ASGIApp
+        The app to protect: the pygeoapi mount or the admin mount.
+
+    Returns
+    -------
+    tuple of ASGIApp and list of SecurityScheme
+        The wrapped app and the schemes its OpenAPI document declares,
+        empty without an auth mode.
+    """
+    _reject_combined_auth_modes()
+    wrapped = ForwardedLinksMiddleware(asgi_app) if cfg.FASTGEOAPI_REVERSE_PROXY else asgi_app
     if cfg.OPA_ENABLED:
-        if cfg.API_KEY_ENABLED or cfg.JWKS_ENABLED:
-            raise ValueError("OPA_ENABLED, JWKS_ENABLED and API_KEY_ENABLED are mutually exclusive")
-        from fastgeoapi.config.auth import auth_config
-
-        wrapped = OPAMiddleware(wrapped, config=auth_config)
-
-        security_schemes = [
-            SecurityScheme(
-                type="openIdConnect",
-                openIdConnectUrl=cfg.OIDC_WELL_KNOWN_ENDPOINT,
-            )
-        ]
+        wrapped, schemes = _wrap_with_opa(wrapped)
     elif cfg.JWKS_ENABLED:
-        if cfg.API_KEY_ENABLED or cfg.OPA_ENABLED:
-            raise ValueError("OPA_ENABLED, JWKS_ENABLED and API_KEY_ENABLED are mutually exclusive")
-        from fastgeoapi.config.auth import auth_config
-
-        wrapped = Oauth2Middleware(wrapped, config=auth_config)
-
-        security_schemes = [
-            SecurityScheme(
-                type="oauth2",
-                name="pygeoapi",
-                flows=OAuthFlows(
-                    clientCredentials=OAuthFlow(tokenUrl=cfg.OAUTH2_TOKEN_ENDPOINT, scopes={})
-                ),
-            ),
-            SecurityScheme(
-                type="http",
-                name="pygeoapi",
-                scheme="bearer",
-                bearerFormat="JWT",
-            ),
-        ]
+        wrapped, schemes = _wrap_with_jwks(wrapped)
     elif cfg.API_KEY_ENABLED:
-        if cfg.OPA_ENABLED:
-            raise ValueError("OPA_ENABLED and API_KEY_ENABLED are mutually exclusive")
-        if not cfg.PYGEOAPI_KEY_GLOBAL:
-            raise ValueError("pygeoapi API KEY is missing")
-        from fastapi_key_auth import AuthorizerMiddleware
-
-        os.environ["PYGEOAPI_KEY_GLOBAL"] = cfg.PYGEOAPI_KEY_GLOBAL
-
-        wrapped = AuthorizerMiddleware(
-            wrapped,
-            public_paths=[f"{cfg.FASTGEOAPI_CONTEXT}/openapi"],
-            key_pattern="PYGEOAPI_KEY_",
-        )
-
-        security_schemes = [
-            SecurityScheme(type="apiKey", name="X-API-KEY", security_scheme_in="header")
-        ]
-
-    if security_schemes:
-        wrapped = OpenapiSecurityMiddleware(wrapped, security_schemes=security_schemes)
-    return wrapped, security_schemes
+        wrapped, schemes = _wrap_with_api_key(wrapped)
+    else:
+        return wrapped, []
+    return OpenapiSecurityMiddleware(wrapped, security_schemes=schemes), schemes
 
 
 def _openapi_cache_dir() -> Path:
@@ -293,11 +350,105 @@ def _openapi_cache_dir() -> Path:
 INSTANCE = secrets.token_hex(4)
 
 
-def create_app(lifespan=None):
-    """Handle application creation.
+def _add_exception_handlers(app: FastAPI) -> None:
+    """Answer HTTP, validation and application errors with JSON bodies.
 
-    Args:
-        lifespan: Optional lifespan context manager for the app.
+    Parameters
+    ----------
+    app : FastAPI
+        The root app.
+    """
+    app.add_exception_handler(StarletteHTTPException, http_exception_handler)
+    app.add_exception_handler(RequestValidationError, request_validation_exception_handler)
+    app.add_exception_handler(AppExceptionError, app_exception_handler)
+
+
+def _add_probes(app: FastAPI) -> None:
+    """Add the liveness and readiness probes.
+
+    They sit on the root app, outside the context path and the auth
+    chain, so an orchestrator can probe without credentials in any auth
+    mode.
+
+    Parameters
+    ----------
+    app : FastAPI
+        The root app.
+    """
+
+    @app.get("/healthz", include_in_schema=False)
+    async def healthz() -> dict[str, str]:
+        """Answer while the process serves requests.
+
+        Returns
+        -------
+        dict of str to str
+            ``{"status": "ok"}``.
+        """
+        return {"status": "ok"}
+
+    @app.get("/readyz", include_in_schema=False)
+    async def readyz() -> JSONResponse:
+        """Answer 503 until the pygeoapi app is built.
+
+        Returns
+        -------
+        JSONResponse
+            ``{"status": "ready"}``, or the reason with status 503.
+        """
+        holder = getattr(app.state, "pygeoapi_holder", None)
+        if holder is None or holder.current is None:
+            return JSONResponse(
+                {"status": "not-ready", "reason": "pygeoapi sub-app not built"},
+                status_code=503,
+            )
+        return JSONResponse({"status": "ready"})
+
+
+def _build_reload_manager() -> ReloadManager:
+    """Build the manager that reloads the pygeoapi configuration.
+
+    With MCP enabled, a reload also regenerates the MCP tools and updates
+    the server card, since both come from the OpenAPI document the new
+    configuration produces.
+
+    Returns
+    -------
+    ReloadManager
+        The manager of the pygeoapi holder.
+    """
+    on_reload = None
+    if mcp is not None and mcp_api_client is not None:
+        from fastgeoapi.mcp.tools import refresh_tools
+
+        def on_reload(openapi: dict) -> None:
+            refresh_tools(mcp, openapi, client=mcp_api_client, cache_dir=_openapi_cache_dir())
+            if server_card is not None:
+                server_card.update(openapi)
+
+    return ReloadManager(
+        _pygeoapi_holder,
+        cfg.PYGEOAPI_CONFIG,
+        artifact_target=cfg.PYGEOAPI_OPENAPI,
+        on_reload=on_reload,
+        instance=INSTANCE,
+    )
+
+
+def create_app(lifespan: Lifespan[FastAPI] | None = None) -> FastGeoAPI:
+    """Create the fastgeoapi app.
+
+    Parameters
+    ----------
+    lifespan : Lifespan or None
+        The lifespan of an application that mounts this one. It runs
+        inside the lifespan built here and receives the same app.
+
+    Returns
+    -------
+    FastGeoAPI
+        The app, with pygeoapi mounted at the context path and the
+        reload endpoint at ``/admin``.
     """
     from contextlib import asynccontextmanager
 
@@ -359,40 +510,8 @@ def create_app(lifespan=None):
         expose_headers=split_comma_separated(cfg.FASTGEOAPI_CORS_EXPOSE_HEADERS),
     )
 
-    @app.exception_handler(StarletteHTTPException)
-    async def custom_http_exception_handler(request, e):
-        return await http_exception_handler(request, e)
-
-    @app.exception_handler(RequestValidationError)
-    async def custom_validation_exception_handler(request, e):
-        return await request_validation_exception_handler(request, e)
-
-    @app.exception_handler(AppExceptionError)
-    async def custom_app_exception_handler(request, e):
-        return await app_exception_handler(request, e)
-
-    # Liveness/readiness probes (fastgeoapi.cloud P0.a): registered on
-    # the ROOT app, outside FASTGEOAPI_CONTEXT and outside every auth
-    # middleware (those wrap the pygeoapi sub-app only), so orchestrators
-    # can probe without credentials in any auth mode.
-    @app.get("/healthz", include_in_schema=False)
-    async def healthz() -> dict[str, str]:
-        """Liveness probe: the process is up and serving."""
-        return {"status": "ok"}
-
-    @app.get("/readyz", include_in_schema=False)
-    async def readyz() -> JSONResponse:
-        """Readiness probe: the programmatic pygeoapi sub-app is built."""
-        holder = getattr(app.state, "pygeoapi_holder", None)
-        if holder is None or holder.current is None:
-            return JSONResponse(
-                {
-                    "status": "not-ready",
-                    "reason": "pygeoapi sub-app not built",
-                },
-                status_code=503,
-            )
-        return JSONResponse({"status": "ready"})
+    _add_exception_handlers(app)
+    _add_probes(app)
 
     # Mount the holder wrapped with the middleware stack appropriate to
     # the current auth mode. Wrapping the HOLDER (not the concrete
@@ -403,30 +522,7 @@ def create_app(lifespan=None):
     app.state.pygeoapi_openapi = _pygeoapi_openapi
     app.state.pygeoapi_source = cfg.PYGEOAPI_CONFIG
 
-    # Reload webhook (ADR-0003): protected by the SAME auth chain as the
-    # pygeoapi surface — "security according to the configuration".
-    # The MCP tools are generated from the OpenAPI document, so they have
-    # to follow it across a reload — otherwise the server keeps offering
-    # the collections the previous configuration exposed and only a
-    # process restart fixes it.
-    on_reload = None
-    if mcp is not None and mcp_api_client is not None:
-        from fastgeoapi.mcp.tools import refresh_tools
-
-        def on_reload(openapi: dict) -> None:
-            refresh_tools(mcp, openapi, client=mcp_api_client, cache_dir=_openapi_cache_dir())
-            # The server card describes the very document the tools are
-            # generated from, so it moves with them.
-            if server_card is not None:
-                server_card.update(openapi)
-
-    reload_manager = ReloadManager(
-        _pygeoapi_holder,
-        cfg.PYGEOAPI_CONFIG,
-        artifact_target=cfg.PYGEOAPI_OPENAPI,
-        on_reload=on_reload,
-        instance=INSTANCE,
-    )
+    reload_manager = _build_reload_manager()
     wrapped_admin, _ = _wrap_pygeoapi_asgi(build_admin_app(reload_manager))
     app.mount("/admin", wrapped_admin)
     app.state.reload_manager = reload_manager
@@ -460,73 +556,26 @@ def _public_base_url() -> str:
     return f"http://{cfg.HOST}:{cfg.PORT}"
 
 
-# MCP Server setup from the in-memory OpenAPI document (ADR-0003)
-def create_mcp_server(
-    api_client: httpx2.AsyncClient | None = None,
-    openapi_spec: dict | None = None,
-):
-    """Create MCP server from the OGC API OpenAPI specification.
+def _build_mcp_auth() -> tuple[Any, list]:
+    """Build the OIDC authentication of the MCP server.
 
-    Parameters
-    ----------
-    api_client : httpx2.AsyncClient | None
-        Optional async client for MCP to make API requests. If not provided,
-        a new client will be created. When provided, the caller is responsible
-        for managing the client lifecycle (closing it when done).
-    openapi_spec : dict | None
-        The OpenAPI document to generate tools from. Defaults to the
-        document built programmatically at bootstrap — no file is read.
+    MCP without authentication exposes every tool and, behind them, the
+    pygeoapi app without its auth chain. A missing OIDC setting therefore
+    stops the startup, unless ``FASTGEOAPI_MCP_ALLOW_UNAUTHENTICATED``
+    opts in to an open server.
 
     Returns
     -------
-        Tuple of (mcp_server, mcp_app, well_known_routes, api_client) where:
-        - well_known_routes are the OAuth discovery routes to mount at root level
-        - api_client is the httpx2.AsyncClient used by MCP (for lifecycle management)
+    tuple
+        The auth provider and the OAuth discovery routes to mount on the
+        root app, or None and an empty list for an open server.
+
+    Raises
+    ------
+    MCPAuthMisconfiguredError
+        When ``JWKS_ENABLED`` or ``OIDC_WELL_KNOWN_ENDPOINT`` is missing
+        and the opt-in is not set.
     """
-    from fastgeoapi.mcp.card import fastgeoapi_version
-    from fastgeoapi.mcp.instructions import build_server_instructions
-    from fastgeoapi.mcp.skills.provider import OgcApiSkillProvider
-    from fastgeoapi.pygeoapi.openapi import fix_resolved_document
-    from fastgeoapi.utils.openapi_resolver import resolve_external_refs
-
-    base_spec = openapi_spec if openapi_spec is not None else _pygeoapi_openapi
-
-    # Resolve external $ref references with disk caching
-    cache_dir = _openapi_cache_dir()
-    logger.info("Resolving external OpenAPI references...")
-    openapi_spec = fix_resolved_document(resolve_external_refs(base_spec, cache_dir=cache_dir))
-    logger.info("OpenAPI references resolved successfully")
-
-    # When no client is provided, build a default that routes MCP→pygeoapi
-    # calls in-process via httpx.ASGITransport. The target is a *raw*
-    # pygeoapi sub-app with no auth/security middleware, so no bypass is
-    # needed: the middleware chain simply isn't on this path.
-    #
-    # `base_url` uses a virtual hostname (not loopback, not an IP) so that
-    # even if the client object is somehow leaked, the request can't reach
-    # an external network — it can only be served by the ASGI transport.
-    # The raw sub-app's routes live at the root (no FASTGEOAPI_CONTEXT
-    # prefix), so the base URL must not include the context either.
-    if api_client is None:
-        # httpx2, not httpx: FastMCP 4 builds its OpenAPI provider around
-        # the new client and deprecates the old one. The rest of the code
-        # base still uses httpx — only the client FastMCP consumes moves.
-        api_client = httpx2.AsyncClient(
-            transport=httpx2.ASGITransport(app=_pygeoapi_holder),
-            base_url="http://mcp-internal",
-            timeout=30.0,
-        )
-
-    # Configure OIDC authentication if JWKS is enabled
-    # fastmcp's OIDCProxy provides provider-agnostic OIDC configuration
-    auth = None
-    well_known_routes = []
-    # Fail-closed by design: MCP without authentication exposes every
-    # generated tool AND the raw pygeoapi sub-app behind it (the internal
-    # ASGI hop carries no auth middleware). A typo'd OIDC env var must
-    # abort startup, not silently publish an open API. The explicit
-    # opt-in below is the first-class passthrough mode (dev flows and
-    # the fastgeoapi.cloud anonymous tiers).
     if not (cfg.JWKS_ENABLED and cfg.OIDC_WELL_KNOWN_ENDPOINT):
         from fastgeoapi.auth.mcp_auth_provider import MCPAuthMisconfiguredError
 
@@ -543,40 +592,80 @@ def create_mcp_server(
             "(FASTGEOAPI_MCP_ALLOW_UNAUTHENTICATED=true): every MCP tool and "
             "the pygeoapi API behind them are publicly accessible."
         )
-    if cfg.JWKS_ENABLED and cfg.OIDC_WELL_KNOWN_ENDPOINT:
-        from fastgeoapi.auth.mcp_auth_provider import configure_mcp_auth
+        return None, []
 
-        # Trailing slash for IdP compatibility. Same origin the server
-        # card advertises: the two must never disagree.
-        mcp_base_url = f"{_public_base_url()}/mcp/"
+    from fastgeoapi.auth.mcp_auth_provider import configure_mcp_auth
 
-        logger.info(f"Configuring MCP with OIDC authentication via {cfg.OIDC_WELL_KNOWN_ENDPOINT}")
+    logger.info(f"Configuring MCP with OIDC authentication via {cfg.OIDC_WELL_KNOWN_ENDPOINT}")
+    return configure_mcp_auth(
+        oidc_well_known_endpoint=cfg.OIDC_WELL_KNOWN_ENDPOINT,
+        client_id=cfg.OIDC_CLIENT_ID,
+        client_secret=cfg.OIDC_CLIENT_SECRET,
+        # The trailing slash is for the identity providers that need it.
+        # The origin is the one the server card advertises.
+        mcp_base_url=f"{_public_base_url()}/mcp/",
+        # Without `offline_access` the identity provider issues no
+        # refresh token, and the client repeats the whole authorization,
+        # consent page included, every time the access token expires.
+        scopes=["openid", "profile", "email", "offline_access"],
+        consent_mode=getattr(cfg, "FASTGEOAPI_MCP_CONSENT_MODE", None),
+        access_token_expiry_seconds=getattr(
+            cfg, "FASTGEOAPI_MCP_ACCESS_TOKEN_EXPIRY_SECONDS", None
+        ),
+        trusted_issuers=split_comma_separated(getattr(cfg, "FASTGEOAPI_MCP_TRUSTED_ISSUERS", None)),
+    )
 
-        # Provider-agnostic OIDC via fastmcp's OIDCProxy
-        # (Logto, Auth0, Keycloak and any OIDC IdP without custom code)
-        auth, well_known_routes = configure_mcp_auth(
-            oidc_well_known_endpoint=cfg.OIDC_WELL_KNOWN_ENDPOINT,
-            client_id=cfg.OIDC_CLIENT_ID,
-            client_secret=cfg.OIDC_CLIENT_SECRET,
-            mcp_base_url=mcp_base_url,
-            # `offline_access` is required so the IdP issues a refresh token;
-            # without it the MCP client cannot refresh silently and re-runs the
-            # full authorization (browser + consent) on every access-token
-            # expiry — which both reopens the consent page and breaks the MCP
-            # session continuity mid-conversation.
-            scopes=["openid", "profile", "email", "offline_access"],
-            consent_mode=getattr(cfg, "FASTGEOAPI_MCP_CONSENT_MODE", None),
-            # Client-facing token TTL decoupled from the IdP `expires_in`
-            # (defaults to 24h inside `configure_mcp_auth`); reduces re-auth
-            # friction for clients that keep tokens only in memory.
-            access_token_expiry_seconds=getattr(
-                cfg, "FASTGEOAPI_MCP_ACCESS_TOKEN_EXPIRY_SECONDS", None
-            ),
-            # Enterprise IdPs whose ID-JAG assertions we honour (EMA).
-            trusted_issuers=split_comma_separated(
-                getattr(cfg, "FASTGEOAPI_MCP_TRUSTED_ISSUERS", None)
-            ),
+
+def create_mcp_server(
+    api_client: httpx2.AsyncClient | None = None,
+    openapi_spec: dict | None = None,
+):
+    """Create the MCP server whose tools are the operations of the OGC API.
+
+    Without the OIDC settings it raises ``MCPAuthMisconfiguredError``,
+    unless an open server was requested.
+
+    Parameters
+    ----------
+    api_client : httpx2.AsyncClient or None
+        The client the tools send their requests with. The caller closes
+        it. When None, a client is built that calls the pygeoapi app in
+        process.
+    openapi_spec : dict or None
+        The OpenAPI document to generate the tools from, or None for the
+        document built at startup.
+
+    Returns
+    -------
+    tuple
+        The MCP server, its ASGI app, the OAuth discovery routes to mount
+        on the root app and the client the tools use.
+    """
+    from fastgeoapi.mcp.card import fastgeoapi_version
+    from fastgeoapi.mcp.instructions import build_server_instructions
+    from fastgeoapi.mcp.skills.provider import OgcApiSkillProvider
+    from fastgeoapi.pygeoapi.openapi import fix_resolved_document
+    from fastgeoapi.utils.openapi_resolver import resolve_external_refs
+
+    base_spec = openapi_spec if openapi_spec is not None else _pygeoapi_openapi
+
+    # Resolve external $ref references with disk caching
+    cache_dir = _openapi_cache_dir()
+    logger.info("Resolving external OpenAPI references...")
+    openapi_spec = fix_resolved_document(resolve_external_refs(base_spec, cache_dir=cache_dir))
+    logger.info("OpenAPI references resolved successfully")
+
+    # The default client calls the raw pygeoapi app in process, without
+    # the auth chain. The virtual host name keeps a leaked client off the
+    # network, and the routes sit at the root, without the context path.
+    if api_client is None:
+        api_client = httpx2.AsyncClient(
+            transport=httpx2.ASGITransport(app=_pygeoapi_holder),
+            base_url="http://mcp-internal",
+            timeout=30.0,
         )
+
+    auth, well_known_routes = _build_mcp_auth()
 
     # Create MCP server from OpenAPI spec
     mcp_server = FastMCP.from_openapi(
@@ -604,13 +693,9 @@ def create_mcp_server(
 
     return (
         mcp_server,
-        # Stateless Streamable HTTP: every request is self-contained (a
-        # fresh transport per request), so fly.io auto-suspend and image
-        # redeploys can't strand clients on dead server-side sessions
-        # (Claude Desktop kept a stale mcp-session-id and failed tool
-        # approvals after each idle suspend). The trade-off — no
-        # server-initiated notifications — is irrelevant for this
-        # tools-only, OpenAPI-generated server.
+        # Stateless: a server that fly.io suspends or redeploys leaves no
+        # session behind for a client to resume. A tools-only server has
+        # no use for the notifications this gives up.
         mcp_server.http_app(path="/", stateless_http=True),
         well_known_routes,
         api_client,
