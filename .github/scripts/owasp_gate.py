@@ -52,6 +52,12 @@ ACCEPTED: dict[str, str] = {
         "service is served over https, so gating on this would fail the "
         "build for a property of the build environment."
     ),
+    "owasp:api2:2023-short-lived-access-tokens": (
+        "The rule asks for a refreshUrl on the oauth2 scheme. Its only flow "
+        "is client credentials, where the authorization server should not "
+        "issue a refresh token (RFC 6749, section 4.4.3): the client asks "
+        "for a new access token with its own credentials instead."
+    ),
 }
 
 # Fixed rather than accepted, on 2026-08-12 — listed so nobody re-adds them

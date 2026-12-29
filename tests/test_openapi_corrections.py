@@ -19,11 +19,11 @@ def _dump(openapi: OpenAPI) -> dict:
     return openapi.model_dump(mode="json", by_alias=True, exclude_none=True)
 
 
-def _read_security_key() -> str:
-    # Imported here: other tests purge fastgeoapi from sys.modules.
-    from fastgeoapi.config.app import configuration as cfg
-
-    return f"pygeoapi {cfg.PYGEOAPI_SECURITY_SCHEME}"
+API_KEY = "pygeoapi apiKey"
+JWKS_SCHEMES = [
+    SecurityScheme(type="oauth2", flows={"clientCredentials": {"tokenUrl": "t", "scopes": {}}}),
+    SecurityScheme(type="http", scheme="bearer", bearerFormat="JWT"),
+]
 
 
 def _augment(paths: dict, schemes: list[SecurityScheme] | None = None, **extra) -> dict:
@@ -37,23 +37,22 @@ def _augment(paths: dict, schemes: list[SecurityScheme] | None = None, **extra) 
 def test_every_method_is_secured_and_may_answer_401():
     methods = ("get", "post", "options", "delete")
     doc = _augment({"/c": {m: {"responses": OK} for m in methods}}, components={"schemas": {}})
-    key = _read_security_key()
 
     for method in methods:
         operation = doc["paths"]["/c"][method]
-        assert operation["security"] == [{key: []}]
+        assert operation["security"] == [{API_KEY: []}]
         assert "401" in operation["responses"]
     assert "404" in doc["paths"]["/c"]["options"]["responses"]
     assert "404" not in doc["paths"]["/c"]["get"]["responses"]
     assert doc["components"]["securitySchemes"] == {
-        key: {"type": "apiKey", "name": "X-API-KEY", "in": "header"}
+        API_KEY: {"type": "apiKey", "name": "X-API-KEY", "in": "header"}
     }
 
 
 def test_an_operation_without_responses_gets_no_401():
     doc = _augment({"/c": {"get": {"responses": {}}}})
 
-    assert doc["paths"]["/c"]["get"]["security"] == [{_read_security_key(): []}]
+    assert doc["paths"]["/c"]["get"]["security"] == [{API_KEY: []}]
     assert doc["paths"]["/c"]["get"]["responses"] == {}
 
 
@@ -69,7 +68,7 @@ def test_a_collection_named_after_openapi_is_secured():
     doc = _augment({"/collections/openapi-docs/items": {"get": {"responses": OK}}})
 
     operation = doc["paths"]["/collections/openapi-docs/items"]["get"]
-    assert operation["security"] == [{_read_security_key(): []}]
+    assert operation["security"] == [{API_KEY: []}]
 
 
 def test_empty_paths_stay_empty():
@@ -306,12 +305,34 @@ def test_no_scheme_declares_no_scheme():
     assert doc["components"]["securitySchemes"] == {}
 
 
-def test_of_several_schemes_only_the_last_is_declared():
-    schemes = [
-        SecurityScheme(type="oauth2", flows={"clientCredentials": {"tokenUrl": "t", "scopes": {}}}),
-        SecurityScheme(type="http", scheme="bearer", bearerFormat="JWT"),
+def test_every_scheme_is_declared_under_its_type():
+    doc = _augment({"/c": {"get": {"responses": OK}}}, JWKS_SCHEMES, components={"schemas": {}})
+
+    schemes = doc["components"]["securitySchemes"]
+    assert list(schemes) == ["pygeoapi oauth2", "pygeoapi http"]
+    assert schemes["pygeoapi oauth2"]["flows"]["clientCredentials"]["tokenUrl"] == "t"
+    assert schemes["pygeoapi http"]["bearerFormat"] == "JWT"
+
+
+def test_any_declared_scheme_grants_access():
+    doc = _augment({"/c": {"get": {"responses": OK}}}, JWKS_SCHEMES, components={"schemas": {}})
+
+    assert doc["paths"]["/c"]["get"]["security"] == [
+        {"pygeoapi oauth2": []},
+        {"pygeoapi http": []},
     ]
 
-    doc = _augment({"/c": {"get": {"responses": OK}}}, schemes, components={"schemas": {}})
 
-    assert [s["type"] for s in doc["components"]["securitySchemes"].values()] == ["http"]
+def test_without_a_scheme_the_operations_stay_open():
+    doc = _augment({"/c": {"get": {"responses": OK}}}, [], components={"schemas": {}})
+
+    assert "security" not in doc["paths"]["/c"]["get"]
+    assert doc["paths"]["/c"]["get"]["responses"] == OK
+
+
+def test_an_oauth2_scheme_describes_the_jwt_validation():
+    doc = _augment({"/c": {"get": {"responses": OK}}}, JWKS_SCHEMES, components={"schemas": {}})
+
+    schemes = doc["components"]["securitySchemes"]
+    assert "RFC8725" in schemes["pygeoapi oauth2"]["description"]
+    assert schemes["pygeoapi oauth2"]["description"] == schemes["pygeoapi http"]["description"]
