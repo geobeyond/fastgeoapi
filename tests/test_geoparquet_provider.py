@@ -178,9 +178,9 @@ def test_an_offset_names_the_instant_in_utc(provider):
 
 @pytest.mark.parametrize("value", ["../..", "1700000000", "9999-12-31T23:59:59-01:00"])
 def test_a_datetime_outside_the_ogc_grammar_is_refused(provider, value):
-    from pygeoapi.provider.base import ProviderQueryError
+    from pygeoapi.provider.base import ProviderInvalidQueryError
 
-    with pytest.raises(ProviderQueryError):
+    with pytest.raises(ProviderInvalidQueryError):
         provider.query(datetime_=value)
 
 
@@ -202,10 +202,26 @@ def test_a_datetime_that_is_not_one_is_refused(provider, hostile):
     be read as logic — `'2020-01-01' OR 1=1 --` selects the whole
     collection.
     """
-    from pygeoapi.provider.base import ProviderQueryError
+    from pygeoapi.provider.base import ProviderInvalidQueryError
 
-    with pytest.raises(ProviderQueryError):
+    with pytest.raises(ProviderInvalidQueryError):
         provider.query(datetime_=hostile)
+
+
+def test_a_malformed_datetime_is_refused_before_the_time_field_is_checked(dataset):
+    from pygeoapi.provider.base import ProviderInvalidQueryError
+
+    without_time = GeoParquetProvider(
+        {
+            "name": "fastgeoapi.provider.geoparquet.GeoParquetProvider",
+            "type": "feature",
+            "data": dataset,
+            "id_field": "id",
+            "geometry_column": "geom",
+        }
+    )
+    with pytest.raises(ProviderInvalidQueryError):
+        without_time.query(datetime_="whenever")
 
 
 def test_datetime_without_time_field_is_refused(dataset):

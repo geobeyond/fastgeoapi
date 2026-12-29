@@ -536,18 +536,20 @@ class GeoParquetProvider(AsyncProviderMixin, BaseProvider):
 
         Raises
         ------
+        ProviderInvalidQueryError
+            The value is not an instant or an interval of them. The route
+            answers 400.
         ProviderQueryError
-            The provider has no ``time_field``, or the value is not an
-            instant or an interval of them.
+            The provider has no ``time_field``.
         """
+        try:
+            parsed = parse_ogc_datetime(datetime_)
+        except ValueError as error:
+            raise ProviderInvalidQueryError(user_msg=str(error)) from error
         if not self.time_field:
             raise ProviderQueryError(
                 "datetime filtering needs time_field in the provider configuration"
             )
-        try:
-            parsed = parse_ogc_datetime(datetime_)
-        except ValueError as error:
-            raise ProviderQueryError(str(error)) from error
         column = f'"{self.time_field}"'
         if not isinstance(parsed, TimeInterval):
             return f"{column} = '{parsed.isoformat()}'"
