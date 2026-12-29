@@ -132,14 +132,17 @@ def augment_security(doc: str, security_schemes: list[SecurityScheme]) -> OpenAP
     content["components"] = components
     describe_servers(content)
     describe_jwt_validation(content)
-    secured_paths = {
-        path: item for path, item in (openapi.paths or {}).items() if "openapi" not in path
-    }
-    for item in secured_paths.values():
-        _secure_path(item, key)
-    if secured_paths:
-        content["paths"] = secured_paths
+    paths = openapi.paths or {}
+    for path, item in paths.items():
+        if not path.startswith(_PUBLIC_PATH):
+            _secure_path(item, key)
+    if paths:
+        content["paths"] = paths
     return OpenAPI(**content)
+
+
+#: The path prefix the auth middleware lets through without credentials.
+_PUBLIC_PATH = "/openapi"
 
 
 #: The scheme types an OpenAPI 3.0 document can declare.
