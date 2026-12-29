@@ -677,7 +677,47 @@ class GeoParquetProvider(AsyncProviderMixin, BaseProvider):
         filterq=None,
         **kwargs,
     ) -> dict:
-        """Query the dataset, pushing every supported filter into DuckDB."""
+        """Query the dataset, pushing every supported filter into DuckDB.
+
+        Parameters
+        ----------
+        offset
+            The number of matching features to skip.
+        limit
+            The most features the page holds (/req/core/fc-limit-definition).
+        resulttype
+            ``results`` for the features, ``hits`` for the count alone.
+        bbox
+            The box the features must intersect, or ``None``
+            (/req/core/fc-bbox-definition).
+        datetime_
+            The instant or interval ``time_field`` must fall in, or ``None``
+            (/req/core/fc-time-definition).
+        properties
+            ``(name, value)`` pairs each feature must match exactly.
+        sortby
+            The sort keys, each a mapping with ``property`` and ``order``.
+        skip_geometry
+            Whether the features leave without their geometry.
+        select_properties
+            The properties each feature carries, or ``None`` for all of them.
+        crs_transform_spec
+            Ignored.
+        q
+            Ignored.
+        language
+            Ignored.
+        filterq
+            The parsed CQL2 filter, or ``None`` (/req/filter/filter-param).
+        **kwargs
+            Ignored.
+
+        Returns
+        -------
+        dict
+            A FeatureCollection. It carries ``numberMatched`` when the
+            provider counts or the request asks for ``hits``.
+        """
         bbox = bbox or []
         where = self._where_clauses(
             bbox=bbox,
@@ -837,6 +877,18 @@ class GeoParquetProvider(AsyncProviderMixin, BaseProvider):
         has a covering column. Every file is read when the row names no
         file, a file outside the dataset or a file that cannot be read, and
         when the index cannot be read.
+
+        Parameters
+        ----------
+        identifier
+            The value of ``id_field`` that names the feature.
+        **kwargs
+            Ignored.
+
+        Returns
+        -------
+        dict
+            The feature as GeoJSON.
         """
         duckdb = load_duckdb()
         row = self._look_up(str(identifier))
