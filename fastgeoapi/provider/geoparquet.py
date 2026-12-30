@@ -509,7 +509,7 @@ class GeoParquetProvider(AsyncProviderMixin, BaseProvider):
             f"{column}.ymin <= {maxy} AND {column}.ymax >= {miny}"
         )
 
-    def _datetime_clause(self, datetime_: str) -> str:
+    def _datetime_clause(self, datetime_: str) -> str | None:
         """Filter ``time_field`` on an instant or an interval.
 
         With ``time_field: ts``, the instants are written in UTC::
@@ -524,6 +524,10 @@ class GeoParquetProvider(AsyncProviderMixin, BaseProvider):
         written from the parsed datetimes, so ``2020-01-01' OR 1=1 --`` is
         refused instead of reaching SQL.
 
+        Without ``time_field`` the features have no temporal geometry, and
+        a valid ``datetime`` matches all of them
+        (/req/core/fc-time-response).
+
         Parameters
         ----------
         datetime_
@@ -531,25 +535,22 @@ class GeoParquetProvider(AsyncProviderMixin, BaseProvider):
 
         Returns
         -------
-        str
-            The condition on ``time_field``, with the instants in UTC.
+        str or None
+            The condition on ``time_field``, with the instants in UTC, or
+            ``None`` when the provider has no ``time_field``.
 
         Raises
         ------
         ProviderInvalidQueryError
             The value is not an instant or an interval of them. The route
             answers 400.
-        ProviderQueryError
-            The provider has no ``time_field``.
         """
         try:
             parsed = parse_ogc_datetime(datetime_)
         except ValueError as error:
             raise ProviderInvalidQueryError(user_msg=str(error)) from error
         if not self.time_field:
-            raise ProviderQueryError(
-                "datetime filtering needs time_field in the provider configuration"
-            )
+            return None
         column = f'"{self.time_field}"'
         if not isinstance(parsed, TimeInterval):
             return f"{column} = '{parsed.isoformat()}'"
@@ -570,20 +571,46 @@ class GeoParquetProvider(AsyncProviderMixin, BaseProvider):
             clauses.append(f"\"{name}\" = '{escaped}'")
         if bbox:
             clauses.append(self._bbox_clause(bbox))
-        if datetime_:
-            clauses.append(self._datetime_clause(datetime_))
+        if datetime_ and (condition := self._datetime_clause(datetime_)):
+            clauses.append(condition)
         if filterq is not None:
-            from fastgeoapi.provider.cql2_duckdb import UnsupportedFilterError, to_duckdb_where
+            clauses.extend(self._filter_clauses(filterq))
+        return clauses
 
-            mapping = {name: name for name in self._types}
-            try:
-                clauses.append(to_duckdb_where(filterq, mapping))
-            except UnsupportedFilterError as e:
-                raise ProviderInvalidQueryError(user_msg=str(e)) from e
-            envelope = self._find_filter_envelope(filterq)
-            overlap = self._overlap_clause(list(envelope)) if envelope else None
-            if overlap:
-                clauses.append(overlap)
+    def _filter_clauses(self, filterq) -> list[str]:
+        """Translate a CQL2 filter into SQL predicates.
+
+        When the data has a covering column and the filter bounds its
+        matches to an envelope, an overlap test on that column follows the
+        translated filter, so DuckDB can skip row groups.
+
+        Parameters
+        ----------
+        filterq
+            The parsed CQL2 filter.
+
+        Returns
+        -------
+        list of str
+            The translated filter, then the overlap test if there is one.
+
+        Raises
+        ------
+        ProviderInvalidQueryError
+            The filter uses something the provider cannot serve. The route
+            answers 400.
+        """
+        from fastgeoapi.provider.cql2_duckdb import UnsupportedFilterError, to_duckdb_where
+
+        mapping = {name: name for name in self._types}
+        try:
+            clauses = [to_duckdb_where(filterq, mapping)]
+        except UnsupportedFilterError as e:
+            raise ProviderInvalidQueryError(user_msg=str(e)) from e
+        envelope = self._find_filter_envelope(filterq)
+        overlap = self._overlap_clause(list(envelope)) if envelope else None
+        if overlap:
+            clauses.append(overlap)
         return clauses
 
     def _find_filter_envelope(self, filterq) -> tuple[float, float, float, float] | None:

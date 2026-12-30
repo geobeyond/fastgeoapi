@@ -224,9 +224,7 @@ def test_a_malformed_datetime_is_refused_before_the_time_field_is_checked(datase
         without_time.query(datetime_="whenever")
 
 
-def test_datetime_without_time_field_is_refused(dataset):
-    from pygeoapi.provider.base import ProviderQueryError
-
+def test_without_a_time_field_a_datetime_matches_every_feature(dataset):
     without_time = GeoParquetProvider(
         {
             "name": "fastgeoapi.provider.geoparquet.GeoParquetProvider",
@@ -236,8 +234,8 @@ def test_datetime_without_time_field_is_refused(dataset):
             "geometry_column": "geom",
         }
     )
-    with pytest.raises(ProviderQueryError, match="time_field"):
-        without_time.query(datetime_="2022-06-01T10:00:00Z")
+    for value in ("2022-06-01T10:00:00Z", "2022-01-01/.."):
+        assert without_time.query(datetime_=value)["numberMatched"] == 3
 
 
 def test_cql2_scalar_filter(provider):
