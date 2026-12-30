@@ -328,31 +328,25 @@ class TestStartupWorkflowMiddleware:
         # Credentials in headers still reach the API from another origin.
         assert preflight.headers["access-control-allow-headers"] == "authorization,x-api-key"
 
+    def _fail_inside_the_api(self, env_vars):
+        """Answer a landing page request whose handler raises an exception."""
+        with mock.patch.dict(os.environ, env_vars, clear=False):
+            app = reload_app_with_env(env_vars)
+            secret = RuntimeError("SELECT * FROM 's3://private-bucket/key'")
+            with mock.patch("pygeoapi.api.landing_page", side_effect=secret):
+                client = TestClient(app, raise_server_exceptions=False)
+                return client.get("/geoapi/?f=json")
+
     def test_an_unhandled_error_answers_without_its_traceback(self):
         """A 500 tells the client nothing about the code or the data behind it."""
-        with mock.patch.dict(os.environ, self._CORS_ENV, clear=False):
-            app = reload_app_with_env(self._CORS_ENV)
-
-            def fail():
-                raise RuntimeError("SELECT * FROM 's3://private-bucket/key'")
-
-            app.add_api_route("/fail", fail)
-            response = TestClient(app, raise_server_exceptions=False).get("/fail")
+        response = self._fail_inside_the_api(self._CORS_ENV)
         assert response.status_code == 500
         assert "private-bucket" not in response.text
         assert "Traceback" not in response.text
 
     def test_debug_shows_the_traceback_of_an_unhandled_error(self):
         """FASTGEOAPI_DEBUG turns the traceback on, for a developer's own machine."""
-        env = self._CORS_ENV | {"DEV_FASTGEOAPI_DEBUG": "true"}
-        with mock.patch.dict(os.environ, env, clear=False):
-            app = reload_app_with_env(env)
-
-            def fail():
-                raise RuntimeError("SELECT * FROM 's3://private-bucket/key'")
-
-            app.add_api_route("/fail", fail)
-            response = TestClient(app, raise_server_exceptions=False).get("/fail")
+        response = self._fail_inside_the_api(self._CORS_ENV | {"DEV_FASTGEOAPI_DEBUG": "true"})
         assert response.status_code == 500
         assert "Traceback" in response.text
         assert "private-bucket" in response.text

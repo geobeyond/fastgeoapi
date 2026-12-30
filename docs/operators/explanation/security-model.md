@@ -42,9 +42,10 @@ response would show anyone who can trigger an error the SQL the provider ran,
 the paths of the bucket and parts of the configuration.
 
 `FASTGEOAPI_DEBUG=true`, with the `DEV_` or `PROD_` prefix of your
-`ENV_STATE`, puts the traceback back in the response. It is off by default in
-both environments, and fastgeoapi starts with any value. Turn it on only where
-nobody else can reach the server. The
+`ENV_STATE`, puts the traceback in the responses of the API under the context
+path and of the probes. `/admin` and `/mcp` keep it in the log either way. It
+is off by default in both environments, and fastgeoapi starts with any value.
+Turn it on only where nobody else can reach the server. The
 [how-to guide](../how-to/index.md#see-the-traceback-of-a-server-error) shows
 the settings for a local run.
 

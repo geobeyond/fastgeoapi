@@ -128,7 +128,7 @@ Related knob: `FASTGEOAPI_CACHE_DIR` relocates the external-refs schema cache an
 
 ## See the traceback of a server error
 
-By default an unhandled error answers `500 Internal Server Error` and nothing else. The traceback goes to the log. To see it in the response while you develop, set `FASTGEOAPI_DEBUG` with the `DEV_` or `PROD_` prefix of your `ENV_STATE`:
+By default an unhandled error answers `500 Internal Server Error` and nothing else. The traceback goes to the log. To see it in the responses of the API while you develop, set `FASTGEOAPI_DEBUG` with the `DEV_` or `PROD_` prefix of your `ENV_STATE`:
 
 ```shell
 DEV_FASTGEOAPI_DEBUG=true
