@@ -44,6 +44,7 @@ from fastgeoapi.middleware.proxy import (
     MCPMountRootRewriteMiddleware,
 )
 from fastgeoapi.middleware.pygeoapi import OpenapiSecurityMiddleware
+from fastgeoapi.middleware.security_headers import SecurityHeadersMiddleware
 from fastgeoapi.provider.storage import loopback
 from fastgeoapi.provider.storage.cache import get_cache_base_dir
 from fastgeoapi.pygeoapi.holder import PygeoapiHolder
@@ -527,6 +528,7 @@ def create_app(lifespan: Lifespan[FastAPI] | None = None) -> FastGeoAPI:
     wrapped_admin, _ = _wrap_pygeoapi_asgi(build_admin_app(reload_manager))
     app.mount("/admin", wrapped_admin)
     app.state.reload_manager = reload_manager
+    app.add_middleware(SecurityHeadersMiddleware)
 
     app.logger = create_logger(__name__)
 
