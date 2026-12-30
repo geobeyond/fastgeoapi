@@ -1,0 +1,2 @@
+90004	IGNORE	(Insufficient Site Isolation Against Spectre: every origin may read the API by design, so a Cross-Origin-Resource-Policy header would only restate cross-origin)
+100001	IGNORE	(Unexpected Content-Type: OGC API resources have an HTML representation, and text/html is one of the formats the document declares)
