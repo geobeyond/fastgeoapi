@@ -73,7 +73,9 @@ class OpenAPIResponder:
             self.headers.update(headers_dict)
         if message_type == "http.response.body":
             initial_body = message.get("body", b"").decode()
-            if "<!-- HTML" not in initial_body:
+            # Only a 200 carries the document. An error keeps pygeoapi's body.
+            is_document = self.initial_message.get("status") == 200
+            if is_document and "<!-- HTML" not in initial_body:
                 openapi_body = augment_security(
                     doc=initial_body, security_schemes=self.security_schemes
                 )
