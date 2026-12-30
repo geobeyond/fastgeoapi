@@ -498,7 +498,22 @@ class GeoParquetProvider(AsyncProviderMixin, BaseProvider):
         return f"({overlap} AND {exact})"
 
     def _overlap_clause(self, bbox: list) -> str | None:
-        """Envelope overlap of the covering column with ``bbox``, or None without one."""
+        """Build the overlap test of the covering column with ``bbox``.
+
+        A row passes when its bounding box meets ``bbox``. DuckDB can
+        check that against the statistics of the column in each row group.
+
+        Parameters
+        ----------
+        bbox
+            The box, as ``minx, miny, maxx, maxy``.
+
+        Returns
+        -------
+        str or None
+            The condition on the covering column, or ``None`` when the
+            dataset has no covering column.
+        """
         covering = self.covering_bbox_column
         if covering is None:
             return None
@@ -602,7 +617,25 @@ class GeoParquetProvider(AsyncProviderMixin, BaseProvider):
         return f"\"{name}\" = '{escaped}'"
 
     def _where_clauses(self, bbox, datetime_, properties, filterq) -> list[str]:
-        """SQL predicates for every supported filter, CQL2 included."""
+        """Build the ``WHERE`` conditions of a request.
+
+        Parameters
+        ----------
+        bbox
+            The bounding box, or an empty list (/req/core/fc-bbox-definition).
+        datetime_
+            The ``datetime`` parameter, or ``None`` (/req/core/fc-time-definition).
+        properties
+            The property filters, as ``(name, value)`` pairs.
+        filterq
+            The parsed CQL2 filter, or ``None`` (/req/filter/filter-param).
+
+        Returns
+        -------
+        list of str
+            The conditions to join with ``AND``, empty when the request
+            does not filter.
+        """
         clauses = [self._property_clause(name, value) for name, value in properties]
         if bbox:
             clauses.append(self._bbox_clause(bbox))
