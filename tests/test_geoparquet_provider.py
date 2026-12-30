@@ -783,6 +783,15 @@ def test_a_bbox_that_meets_no_file_answers_zero_features(indexed):
     assert result["numberMatched"] == 0
 
 
+def test_without_a_count_a_bbox_that_meets_no_file_answers_without_a_match(indexed):
+    provider = _indexed_provider(indexed, count=False)
+
+    result = provider.query(bbox=[50, 50, 51, 51])
+
+    assert result == {"type": "FeatureCollection", "features": [], "numberReturned": 0}
+    assert provider.query(bbox=[50, 50, 51, 51], resulttype="hits")["numberMatched"] == 0
+
+
 def test_count_and_rows_read_the_same_files(indexed):
     provider = _indexed_provider(indexed)
 
@@ -937,6 +946,16 @@ def test_a_file_without_rows_does_not_shift_the_page(counted):
         assert _ids(provider.query(offset=offset, limit=2)) == _ids(
             glob.query(offset=offset, limit=2)
         )
+
+
+def test_without_a_count_the_index_answers_the_page_without_a_match(counted):
+    provider = _indexed_provider(counted, count=False)
+
+    result = provider.query(limit=2)
+
+    assert _ids(result) == [1, 2]
+    assert "numberMatched" not in result
+    assert provider.query(resulttype="hits")["numberMatched"] == 5
 
 
 def test_an_offset_past_the_end_answers_no_feature(counted):
