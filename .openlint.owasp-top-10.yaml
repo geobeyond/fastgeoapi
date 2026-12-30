@@ -31,7 +31,5 @@ rules:
   owasp:api4:2023-rate-limit: warn
 
   # CORS is configured in the application, not declared in the document, so
-  # this rule cannot see the real setting. Tracked separately: the root app
-  # currently allows every origin *with* credentials, which deserves its own
-  # look rather than a linter annotation.
+  # this rule cannot see the real setting: every origin, without credentials.
   owasp:api8:2023-define-cors-origin: warn

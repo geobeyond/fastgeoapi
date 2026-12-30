@@ -64,3 +64,44 @@ Some paths answer without credentials in every authentication mode:
 
 Everything else under the context path needs the API key or a valid bearer
 token when an authentication mode is on.
+
+## What the CI checks
+
+Every push and pull request runs two OWASP checks.
+
+The first is a ZAP scan of the API itself, with the API key on. ZAP reads the
+OpenAPI document to find the operations, then tries its passive and active
+rules on each, the alpha ones too. A warning fails the job unless
+`.zap/rules.tsv` lists its rule.
+
+The second lints the generated document against Stoplight's OWASP API
+Security Top 10 2023 ruleset, version 2.0.1. Much of what it reports comes
+from the OGC schemas the document links to, and those findings never fail
+the job. An error in our own documents does, unless
+`.github/scripts/owasp_gate.py` accepts it.
+
+ZAP also looks at response headers. fastgeoapi sends
+`X-Content-Type-Options: nosniff`, so a browser won't treat a JSON answer as
+HTML, and removes the `X-Powered-By: pygeoapi <version>` header that would
+point an attacker at the flaws of one release.
+
+Rate limiting is not done here. Configure it in the reverse proxy or the
+platform.
+
+Rules the checks don't enforce are in the table. A test fails if a check
+relaxes a rule without a row for it.
+
+| Rule                                        | Check              | Reason                                                                                                                                                        |
+| ------------------------------------------- | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `90004`, site isolation against Spectre     | ZAP, ignored       | Every origin may read the API, so a `Cross-Origin-Resource-Policy` header could only say `cross-origin`.                                                      |
+| `100001`, unexpected content type           | ZAP, ignored       | OGC API resources have an HTML representation, and the document declares `text/html`.                                                                         |
+| `owasp:api4:2023-string-limit`              | OpenLint, warning  | The findings sit in the OGC schemas the document references, which predate the rule.                                                                          |
+| `owasp:api4:2023-string-restricted`         | OpenLint, warning  | As above.                                                                                                                                                     |
+| `owasp:api4:2023-array-limit`               | OpenLint, warning  | As above.                                                                                                                                                     |
+| `owasp:api4:2023-integer-limit-legacy`      | OpenLint, warning  | As above.                                                                                                                                                     |
+| `owasp:api4:2023-integer-format`            | OpenLint, warning  | As above.                                                                                                                                                     |
+| `owasp:api4:2023-rate-limit`                | OpenLint, warning  | Rate limiting belongs to the proxy in front of fastgeoapi, and the warning keeps the gap visible.                                                             |
+| `owasp:api8:2023-define-cors-origin`        | OpenLint, warning  | CORS is set in the application, and the document cannot declare it.                                                                                           |
+| `owasp:api1:2023-no-numeric-ids`            | OpenLint, accepted | The flagged `id` and `stn_id` are queryables of the sample datasets, whose keys happen to be integers.                                                        |
+| `owasp:api8:2023-no-server-http`            | OpenLint, accepted | CI builds the document against `http://localhost`. The server URL comes from `PYGEOAPI_BASEURL`, and the deployed service uses https.                         |
+| `owasp:api2:2023-short-lived-access-tokens` | OpenLint, accepted | The rule asks for a `refreshUrl`. The oauth2 scheme has only the client credentials flow, where the server issues no refresh token (RFC 6749, section 4.4.3). |
