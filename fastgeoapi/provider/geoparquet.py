@@ -88,7 +88,18 @@ _TYPE_MAP: tuple[tuple[str, tuple[str, str | None]], ...] = (
 
 
 def _normalize_href(href: str) -> str:
-    """``href`` in one spelling: a resolved path on disk, a normalised key in a bucket."""
+    """Spell ``href`` one way: a resolved path on disk, a normalised key in a bucket.
+
+    Parameters
+    ----------
+    href
+        A local path, or a URL with a scheme.
+
+    Returns
+    -------
+    str
+        The absolute path of a local file, or the URL with its path normalised.
+    """
     parts = urlsplit(href)
     if not parts.scheme:
         return str(Path(href).resolve())
@@ -96,9 +107,21 @@ def _normalize_href(href: str) -> str:
 
 
 def _match_glob(path: str, pattern: str) -> bool:
-    """Whether ``path`` is one of the files the glob ``pattern`` reads.
+    """Decide whether ``path`` is one of the files the glob ``pattern`` reads.
 
     As in DuckDB, ``*`` stays within one folder and only ``**`` crosses folders.
+
+    Parameters
+    ----------
+    path
+        The normalised path or URL of a file.
+    pattern
+        The glob.
+
+    Returns
+    -------
+    bool
+        ``True`` when the glob reads the file.
     """
     if "**" in pattern:
         return fnmatch.fnmatchcase(path, pattern)
@@ -204,7 +227,19 @@ class GeoParquetProvider(AsyncProviderMixin, BaseProvider):
     THREAD_SAFE = True
 
     def __init__(self, provider_def):
-        """Open the engine and read the dataset schema once."""
+        """Open the engine and read the dataset schema once.
+
+        Parameters
+        ----------
+        provider_def
+            The provider definition from the pygeoapi configuration.
+
+        Raises
+        ------
+        ProviderQueryError
+            The definition has no ``id_field``, or the dataset lacks the
+            configured geometry column.
+        """
         super().__init__(provider_def)
         if not self.id_field:
             raise ProviderQueryError("id_field is required by the GeoParquet provider")
@@ -251,7 +286,20 @@ class GeoParquetProvider(AsyncProviderMixin, BaseProvider):
         self.get_fields()
 
     def _read_file_index(self, provider_def: dict) -> list[FileEntry] | None:
-        """Read the index of the files of the dataset, when the definition names one."""
+        """Read the index of the files of the dataset, when the definition names one.
+
+        Parameters
+        ----------
+        provider_def
+            The provider definition.
+
+        Returns
+        -------
+        list of FileEntry or None
+            The entries of the index, or ``None`` when the definition names
+            no index, the index is empty or it cannot be read. Without
+            entries every file is read.
+        """
         location = provider_def.get("file_index")
         if not location:
             return None
@@ -268,7 +316,19 @@ class GeoParquetProvider(AsyncProviderMixin, BaseProvider):
         return entries or None
 
     def _read_id_index(self, provider_def: dict) -> RetrievedIdIndex | None:
-        """Read the ``id_index`` mapping, when the definition has one."""
+        """Read the ``id_index`` mapping, when the definition has one.
+
+        Parameters
+        ----------
+        provider_def
+            The provider definition.
+
+        Returns
+        -------
+        RetrievedIdIndex or None
+            The index, or ``None`` when the definition has none or it is
+            not valid.
+        """
         definition = provider_def.get("id_index")
         if not isinstance(definition, Mapping):
             return None
@@ -279,10 +339,22 @@ class GeoParquetProvider(AsyncProviderMixin, BaseProvider):
             return None
 
     def _find_dataset_file(self, href: str) -> str | None:
-        """``href`` as the dataset spells it, or None when it is not a file of the dataset.
+        """Spell ``href`` as the dataset does.
 
-        With a file index the files are its entries; without one, the files
-        the ``data`` glob matches or that lie under the folder it names.
+        With a file index the files of the dataset are its entries. Without
+        one they are the files the ``data`` glob matches, or that lie under
+        the folder it names.
+
+        Parameters
+        ----------
+        href
+            The path or URL of a file.
+
+        Returns
+        -------
+        str or None
+            The normalised ``href``, or ``None`` when it is not a file of
+            the dataset.
         """
         normalized = _normalize_href(href)
         if self._files:
@@ -298,9 +370,23 @@ class GeoParquetProvider(AsyncProviderMixin, BaseProvider):
         return None
 
     def _look_up(self, identifier: str) -> IdRow | None:
-        """The row of ``identifier`` in the id index; raises a 404 when the index has none.
+        """Look up ``identifier`` in the id index.
 
-        None means the index cannot answer, and every file is read.
+        Parameters
+        ----------
+        identifier
+            The feature identifier.
+
+        Returns
+        -------
+        IdRow or None
+            The row of the identifier, or ``None`` when the provider has no
+            id index or cannot read it, and every file is read.
+
+        Raises
+        ------
+        ProviderItemNotFoundError
+            The index has no such identifier. The route answers 404.
         """
         if self._id_index is None:
             return None
@@ -343,26 +429,49 @@ class GeoParquetProvider(AsyncProviderMixin, BaseProvider):
         return scan_files(hrefs, union_by_name=self._union_by_name)
 
     def _cursor(self):
-        """A cursor for one operation.
+        """Open a cursor for one operation.
 
         pygeoapi drives providers from a threadpool, and a single DuckDB
         connection shared across threads loses results: one thread's
         ``execute`` resets another's pending result, so ``fetchone``
         returns None and a fraction of concurrent requests answer wrong
         (measured: 4 of 24 with 6 workers). ``cursor()`` is DuckDB's
-        documented pattern for concurrent use — it shares the database
+        documented pattern for concurrent use. It shares the database
         while keeping the result state per operation.
 
         DuckDB interrupts a query on the cursor that runs it, not on the
         connection the cursor came from, so each cursor is registered
         with the request on its own.
+
+        Returns
+        -------
+        duckdb.DuckDBPyConnection
+            A cursor on the connection of the provider.
         """
         cursor = self._connection.cursor()
         on_interrupt(cursor.interrupt)
         return cursor
 
     def _rows(self, sql: str, parameters: list | None = None) -> list:
-        """The rows of ``sql``; a store that does not answer in time raises a 504."""
+        """Run ``sql`` and return its rows.
+
+        Parameters
+        ----------
+        sql
+            The query.
+        parameters
+            The values bound to its placeholders, or ``None``.
+
+        Returns
+        -------
+        list
+            The rows of the result.
+
+        Raises
+        ------
+        StoreTimeoutError
+            The store does not answer in time. The route answers 504.
+        """
         duckdb = load_duckdb()
 
         try:
@@ -375,7 +484,16 @@ class GeoParquetProvider(AsyncProviderMixin, BaseProvider):
             raise StoreTimeoutError(user_msg=StoreTimeoutError.default_msg) from error
 
     def _describe(self) -> dict[str, str]:
-        """Column name → DuckDB type, read once per version of a remote dataset's objects."""
+        """Read the column types of the dataset.
+
+        The schema of a remote dataset is read once per version of its
+        objects.
+
+        Returns
+        -------
+        dict of str to str
+            The DuckDB type of each column, by name.
+        """
         if is_remote(self._schema_source):
             types = geoparquet_schema.remote_schema(
                 self._schema_source,
@@ -387,7 +505,13 @@ class GeoParquetProvider(AsyncProviderMixin, BaseProvider):
         return self._describe_natively()
 
     def _describe_natively(self) -> dict[str, str]:
-        """Column name → DuckDB type, from DuckDB's own read of the dataset."""
+        """Read the column types from DuckDB's own scan of the dataset.
+
+        Returns
+        -------
+        dict of str to str
+            The DuckDB type of each column, by name.
+        """
         scan = scan_files([self._schema_source], union_by_name=False) if self._files else self._scan
         # The scan is derived from the provider definition's `data` or its
         # file index, never from request input, and nothing else is
@@ -398,13 +522,25 @@ class GeoParquetProvider(AsyncProviderMixin, BaseProvider):
         return {row[0]: str(row[1]).upper() for row in rows}
 
     def _detect_covering_bbox_column(self) -> str | None:
-        """The GeoParquet covering column, when the dataset carries one.
+        """Find the GeoParquet covering column of the dataset.
 
         A covering is a struct of xmin/xmax/ymin/ymax doubles that mirrors
         each geometry's envelope. Unlike a spatial predicate it carries
         row-group statistics, so a filter expressed on it lets DuckDB skip
-        row groups outright — measured on a 578 MB Overture file over S3,
-        19s against 64s for the same window.
+        row groups outright. On a 578 MB Overture file over S3 the same
+        window took 19s against 64s.
+
+        Returns
+        -------
+        str or None
+            The configured ``bbox_column``, else the first struct column
+            with ``xmin``, ``xmax``, ``ymin`` and ``ymax`` fields, or
+            ``None`` when there is none.
+
+        Raises
+        ------
+        ProviderQueryError
+            The configured ``bbox_column`` is not in the dataset.
         """
         if self._configured_covering:
             if self._configured_covering not in self._types:
@@ -421,11 +557,16 @@ class GeoParquetProvider(AsyncProviderMixin, BaseProvider):
         return None
 
     def _geometry_expression(self) -> str:
-        """The SQL expression yielding a geometry for the geometry column.
+        """Build the SQL expression that reads the geometry column as a geometry.
 
         DuckDB hands back a GEOMETRY for files it wrote itself, while a
         third-party GeoParquet arrives as a WKB BLOB that needs an
         explicit conversion.
+
+        Returns
+        -------
+        str
+            The quoted column, or ``ST_GeomFromWKB`` over it for WKB.
         """
         column = f'"{self.geometry_column}"'
         if self._types.get(self.geometry_column, "").startswith("GEOMETRY"):
@@ -433,7 +574,14 @@ class GeoParquetProvider(AsyncProviderMixin, BaseProvider):
         return f"ST_GeomFromWKB({column})"
 
     def get_fields(self) -> dict:
-        """Queryable properties and their JSON Schema types."""
+        """Describe the queryable properties with their JSON Schema types.
+
+        Returns
+        -------
+        dict
+            The JSON Schema type of each property, with its ``format`` for
+            dates and times, by name.
+        """
         if not self._fields:
             for name, duckdb_type in self._types.items():
                 # The geometry and its covering are storage detail, not
@@ -452,7 +600,25 @@ class GeoParquetProvider(AsyncProviderMixin, BaseProvider):
         return self._fields
 
     def _select_columns(self, select_properties: list[str]) -> list[str]:
-        """Property columns to return, honouring config and request."""
+        """Choose the property columns the features carry.
+
+        Parameters
+        ----------
+        select_properties
+            The properties the request asks for, or an empty list.
+
+        Returns
+        -------
+        list of str
+            The requested properties, else the configured ``properties``
+            the dataset has, else every column but the geometry and its
+            covering.
+
+        Raises
+        ------
+        ProviderQueryError
+            The request names a property the dataset lacks.
+        """
         available = [
             name
             for name in self._types
@@ -468,7 +634,24 @@ class GeoParquetProvider(AsyncProviderMixin, BaseProvider):
         return available
 
     def _order_by(self, sortby: list[dict]) -> str:
-        """ORDER BY clause from pygeoapi's sortby structure."""
+        """Build the ``ORDER BY`` clause of a ``sortby``.
+
+        Parameters
+        ----------
+        sortby
+            The sort keys as pygeoapi passes them, each with ``property``
+            and ``order``.
+
+        Returns
+        -------
+        str
+            The clause, led by a space, or an empty string.
+
+        Raises
+        ------
+        ProviderQueryError
+            A key names a column the dataset lacks.
+        """
         if not sortby:
             return ""
         parts = []
@@ -481,13 +664,23 @@ class GeoParquetProvider(AsyncProviderMixin, BaseProvider):
         return " ORDER BY " + ", ".join(parts)
 
     def _bbox_clause(self, bbox: list) -> str:
-        """Intersection against the request bbox, evaluated in-engine.
+        """Build the intersection test with the request bbox.
 
-        With a covering column the clause gains an envelope-overlap
-        pre-filter on it. That test is a superset of the real one — a
-        bbox can overlap where the geometry does not — so the exact
-        ``ST_Intersects`` stays and decides. What the pre-filter buys is
-        row-group pruning, which a spatial predicate cannot do.
+        With a covering column the clause gains an envelope overlap test
+        on it. An envelope can meet the bbox where the geometry does not,
+        so the exact ``ST_Intersects`` stays and decides. The overlap test
+        lets DuckDB skip row groups, which a spatial predicate cannot do.
+
+        Parameters
+        ----------
+        bbox
+            The box, as ``minx, miny, maxx, maxy``.
+
+        Returns
+        -------
+        str
+            The condition, with the overlap test first when the dataset
+            has a covering column.
         """
         minx, miny, maxx, maxy = (float(value) for value in bbox[:4])
         envelope = f"ST_MakeEnvelope({minx}, {miny}, {maxx}, {maxy})"
@@ -736,7 +929,23 @@ class GeoParquetProvider(AsyncProviderMixin, BaseProvider):
         return region
 
     def _rows_to_features(self, rows, columns: list[str], skip_geometry: bool) -> list[dict]:
-        """Assemble GeoJSON features from the engine's own output."""
+        """Build GeoJSON features from the rows of a query.
+
+        Parameters
+        ----------
+        rows
+            The rows, with the columns followed by the geometry as GeoJSON
+            text.
+        columns
+            The names of the columns, in the order of the rows.
+        skip_geometry
+            Whether the features carry no geometry.
+
+        Returns
+        -------
+        list of dict
+            The features, with the value of ``id_field`` as their ``id``.
+        """
         import json
 
         features = []
@@ -1016,7 +1225,27 @@ class GeoParquetProvider(AsyncProviderMixin, BaseProvider):
             return self._get_from(self._scan, "", identifier)
 
     def _get_from(self, scan: str, clause: str, identifier) -> dict:
-        """The feature ``identifier`` in ``scan``, under the extra predicate ``clause``."""
+        """Fetch the feature ``identifier`` from ``scan``.
+
+        Parameters
+        ----------
+        scan
+            The DuckDB expression that reads the files.
+        clause
+            Further conditions, each led by `` AND ``, or an empty string.
+        identifier
+            The feature identifier.
+
+        Returns
+        -------
+        dict
+            The feature as GeoJSON.
+
+        Raises
+        ------
+        ProviderItemNotFoundError
+            No row has the identifier. The route answers 404.
+        """
         columns = self._select_columns([])
         if self.id_field not in columns:
             columns = [self.id_field, *columns]
