@@ -183,6 +183,13 @@ def test_an_unknown_property_in_a_filter_matches_nothing(client, expression, lan
     assert r.json()["numberMatched"] == 0
 
 
+@pytest.mark.parametrize("value", ["2024-01-01T00:00:00Z", "2024-01-01T00:00:00Z/.."])
+def test_a_datetime_matches_every_feature_of_a_collection_without_time(client, value):
+    r = client.get("/collections/places/items", params={"f": "json", "datetime": value})
+    assert r.status_code == 200, r.text[:300]
+    assert sorted(f["id"] for f in r.json()["features"]) == [1, 2]
+
+
 @pytest.mark.parametrize("value", ["yesterday", "2024-13-45"])
 def test_a_malformed_datetime_is_a_bad_request(client, value):
     r = client.get("/collections/places/items", params={"f": "json", "datetime": value})

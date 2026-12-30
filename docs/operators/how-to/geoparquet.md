@@ -140,17 +140,17 @@ The same key carries `endpoint` for an S3-compatible service.
 
 ## Query capabilities
 
-| Capability            | Notes                                                          |
-| --------------------- | -------------------------------------------------------------- |
-| `limit` / `offset`    | Pushed down as `LIMIT`/`OFFSET`                                |
-| `bbox`                | `ST_Intersects` against the request envelope, in-engine        |
-| `datetime`            | Instants and intervals, `..` for open ends; needs `time_field` |
-| Property equality     | e.g. `?country=it`                                             |
-| `properties` (select) | Column projection                                              |
-| `skipGeometry`        | Skips the geometry entirely                                    |
-| `sortby`              | Ascending and descending                                       |
-| `resulttype=hits`     | `COUNT` only, no features materialised                         |
-| `filter` (CQL2)       | `cql2-text` and `cql2-json`                                    |
+| Capability            | Notes                                                                                  |
+| --------------------- | -------------------------------------------------------------------------------------- |
+| `limit` / `offset`    | Pushed down as `LIMIT`/`OFFSET`                                                        |
+| `bbox`                | `ST_Intersects` against the request envelope, in-engine                                |
+| `datetime`            | Instants and intervals, `..` for open ends. Without `time_field` every feature matches |
+| Property equality     | e.g. `?country=it`                                                                     |
+| `properties` (select) | Column projection                                                                      |
+| `skipGeometry`        | Skips the geometry entirely                                                            |
+| `sortby`              | Ascending and descending                                                               |
+| `resulttype=hits`     | `COUNT` only, no features materialised                                                 |
+| `filter` (CQL2)       | `cql2-text` and `cql2-json`                                                            |
 
 CQL2 support covers comparisons, `AND`/`OR`/`NOT`, `LIKE`, `IN`,
 `BETWEEN`, `IS NULL`, arithmetic, the spatial predicates
