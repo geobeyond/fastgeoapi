@@ -1148,6 +1148,33 @@ class MountedApiRulesMiddleware(ApiRulesMiddleware):
         await self.app(scope, receive, send)
 
 
+def _is_debug_enabled(settings: DevConfig | ProdConfig | None = None) -> bool:
+    """Tell whether an unhandled error answers with its traceback.
+
+    Parameters
+    ----------
+    settings
+        fastgeoapi's settings; None takes those of the running server, or
+        False when they cannot be built.
+
+    Returns
+    -------
+    bool
+        The value of ``FASTGEOAPI_DEBUG``.
+    """
+    if settings is None:
+        # Imported here: building the settings needs a configured fastgeoapi,
+        # and the sub-app is also built by tools that only have pygeoapi.
+        try:
+            from fastgeoapi.config.app import configuration
+        except (ImportError, ValueError):
+            return False
+        if configuration is None:
+            return False
+        settings = configuration
+    return settings.FASTGEOAPI_DEBUG
+
+
 def build_pygeoapi_subapp(
     config: dict,
     openapi: dict,
@@ -1176,9 +1203,9 @@ def build_pygeoapi_subapp(
         ``/_html``; None takes the choice of the settings, which keep
         pygeoapi's pages by default.
     settings
-        fastgeoapi's settings, which hold the server's map limits; None
-        takes those of the running server, or their defaults when they
-        cannot be built.
+        fastgeoapi's settings, which hold the server's map limits and
+        whether an unhandled error shows its traceback; None takes those of
+        the running server, or their defaults when they cannot be built.
 
     Returns
     -------
@@ -1200,6 +1227,7 @@ def build_pygeoapi_subapp(
     if pages is not None:
         routes = pages.wrap(api, routes)
     subapp = create_app(api, routes=routes)
+    subapp.debug = _is_debug_enabled(settings)
     subapp.user_middleware = [
         Middleware(MountedApiRulesMiddleware, *middleware.args, **middleware.kwargs)
         if middleware.cls is ApiRulesMiddleware
