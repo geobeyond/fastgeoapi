@@ -126,7 +126,22 @@ fastgeoapi exposes two probe endpoints at the application root — outside the `
 
 Related knob: `FASTGEOAPI_CACHE_DIR` relocates the external-refs schema cache and the range cache (default `<cwd>/.cache`) for containerized layouts with read-only or non-stable working directories.
 
+## See the traceback of a server error
+
+By default an unhandled error answers `500 Internal Server Error` and nothing else. The traceback goes to the log. To see it in the response while you develop, set `FASTGEOAPI_DEBUG` with the `DEV_` or `PROD_` prefix of your `ENV_STATE`:
+
+```shell
+DEV_FASTGEOAPI_DEBUG=true
+DEV_LOG_LEVEL=debug
+```
+
+`DEV_LOG_LEVEL=debug` adds what happens before the error: the SQL of the GeoParquet provider, the claims of a decoded token, the headers pygeoapi receives.
+
+Keep `FASTGEOAPI_DEBUG` off on a server others can reach. The default is `false` in both environments, and fastgeoapi starts with any value. [Security choices](../explanation/security-model.md#errors-on-the-server) explains what a traceback can expose.
+
 ## Let browser clients on another origin read response headers
+
+Every origin may call the API, without the browser's own credentials: a web client sends its API key or bearer token in a header. [Security choices](../explanation/security-model.md#browser-clients-on-another-origin) lists which clients this affects.
 
 A script running in a browser sees only the CORS-safelisted headers of a cross-origin response: `Cache-Control`, `Content-Language`, `Content-Length`, `Content-Type`, `Expires`, `Last-Modified` and `Pragma`. The browser hides every other header unless the server names it in `Access-Control-Expose-Headers`. curl, Python scripts, QGIS and QField read all headers, so the setting matters only for web clients served from another origin, such as a MapStore or OpenLayers application.
 

@@ -52,6 +52,7 @@ nav = [
     ] },
     { "Explanation" = [
       { "Why fastgeoapi" = "operators/explanation/why-fastgeoapi.md" },
+      { "Security choices" = "operators/explanation/security-model.md" },
     ] },
   ] },
   { "Consuming" = [
