@@ -496,15 +496,16 @@ def create_app(lifespan: Lifespan[FastAPI] | None = None) -> FastGeoAPI:
     app = FastGeoAPI(
         title="fastgeoapi",
         fixed_root_path=cfg.ROOT_PATH,
-        debug=True,
+        debug=cfg.FASTGEOAPI_DEBUG,
         lifespan=_lifespan,
     )
 
-    # Set all CORS enabled origins
+    # Any origin may call the API. Credentials travel in headers, so the
+    # browser never needs to attach its cookies to a cross-origin request.
     app.add_middleware(
         CORSMiddleware,
         allow_origins=["*"],
-        allow_credentials=True,
+        allow_credentials=False,
         allow_methods=["*"],
         allow_headers=["*"],
         expose_headers=split_comma_separated(cfg.FASTGEOAPI_CORS_EXPOSE_HEADERS),

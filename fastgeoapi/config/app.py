@@ -63,6 +63,8 @@ class EnvironmentConfig(GlobalConfig):
     LOG_FILENAME: str = "fastgeoapi.log"
     LOG_LEVEL: str = "info"
     LOG_ENQUEUE: bool = True
+    # Enable debug with tracebacks, SQL and bucket paths in error responses
+    FASTGEOAPI_DEBUG: bool = False
     LOG_ROTATION: str = "1 days"
     LOG_RETENTION: str = "1 months"
     LOG_FORMAT: str = (

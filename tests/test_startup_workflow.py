@@ -303,45 +303,59 @@ class TestStartupWorkflowMiddleware:
             response = client.get("/geoapi/openapi?f=json")
             assert response.status_code == 200
 
-    def test_startup_with_cors_middleware(self):
-        """Test that CORS middleware is properly configured.
+    def test_cors_answers_any_origin_without_credentials(self):
+        """Any origin may read the API without the browser's credentials.
 
-        Note: When allow_credentials=True in CORSMiddleware, the
-        Access-Control-Allow-Origin header reflects the request Origin
-        rather than returning "*" for security reasons.
+        With credentials allowed and every origin accepted, Starlette echoes
+        the caller's Origin and any site could read answers sent with the
+        user's cookies. Authentication travels in headers, so no client
+        needs credentials mode.
         """
-        env_vars = {
-            "ENV_STATE": "dev",
-            "HOST": "0.0.0.0",
-            "PORT": "5000",
-            "DEV_PYGEOAPI_BASEURL": "http://localhost:5000",
-            "DEV_PYGEOAPI_CONFIG": "tests/data/pygeoapi-config.yml",
-            "DEV_PYGEOAPI_OPENAPI": "pygeoapi-openapi.yml",
-            "DEV_FASTGEOAPI_CONTEXT": "/geoapi",
-            "DEV_API_KEY_ENABLED": "false",
-            "DEV_JWKS_ENABLED": "false",
-            "DEV_OPA_ENABLED": "false",
-        }
-
-        with mock.patch.dict(os.environ, env_vars, clear=False):
-            app = reload_app_with_env(env_vars)
-
-            client = TestClient(app)
-            # Test CORS preflight request
-            # With allow_credentials=True, the origin is reflected back
-            response = client.options(
+        with mock.patch.dict(os.environ, self._CORS_ENV, clear=False):
+            client = TestClient(reload_app_with_env(self._CORS_ENV))
+            preflight = client.options(
                 "/geoapi/",
                 headers={
-                    "Origin": "http://example.com",
+                    "Origin": "https://test.example",
                     "Access-Control-Request-Method": "GET",
+                    "Access-Control-Request-Headers": "authorization,x-api-key",
                 },
             )
-            # CORS returns the requesting origin when allow_credentials=True
-            assert response.headers.get("access-control-allow-origin") in [
-                "*",
-                "http://example.com",
-            ]
-            assert response.headers.get("access-control-allow-credentials") == "true"
+            simple = client.get("/geoapi/?f=json", headers={"Origin": "https://test.example"})
+        for response in (preflight, simple):
+            assert response.headers.get("access-control-allow-origin") == "*"
+            assert "access-control-allow-credentials" not in response.headers
+        # Credentials in headers still reach the API from another origin.
+        assert preflight.headers["access-control-allow-headers"] == "authorization,x-api-key"
+
+    def test_an_unhandled_error_answers_without_its_traceback(self):
+        """A 500 tells the client nothing about the code or the data behind it."""
+        with mock.patch.dict(os.environ, self._CORS_ENV, clear=False):
+            app = reload_app_with_env(self._CORS_ENV)
+
+            def fail():
+                raise RuntimeError("SELECT * FROM 's3://private-bucket/key'")
+
+            app.add_api_route("/fail", fail)
+            response = TestClient(app, raise_server_exceptions=False).get("/fail")
+        assert response.status_code == 500
+        assert "private-bucket" not in response.text
+        assert "Traceback" not in response.text
+
+    def test_debug_shows_the_traceback_of_an_unhandled_error(self):
+        """FASTGEOAPI_DEBUG turns the traceback on, for a developer's own machine."""
+        env = self._CORS_ENV | {"DEV_FASTGEOAPI_DEBUG": "true"}
+        with mock.patch.dict(os.environ, env, clear=False):
+            app = reload_app_with_env(env)
+
+            def fail():
+                raise RuntimeError("SELECT * FROM 's3://private-bucket/key'")
+
+            app.add_api_route("/fail", fail)
+            response = TestClient(app, raise_server_exceptions=False).get("/fail")
+        assert response.status_code == 500
+        assert "Traceback" in response.text
+        assert "private-bucket" in response.text
 
     _CORS_ENV = {
         "ENV_STATE": "dev",
