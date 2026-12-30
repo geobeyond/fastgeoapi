@@ -141,7 +141,7 @@ Keep `FASTGEOAPI_DEBUG` off on a server others can reach. The default is `false`
 
 ## Let browser clients on another origin read response headers
 
-Every origin may call the API, without the browser's own credentials: a web client sends its API key or bearer token in a header. [Security choices](../explanation/security-model.md#browser-clients-on-another-origin) lists which clients this affects.
+Every origin may read the API's answers when the request leaves out the browser's own credentials. A web client sends its API key or bearer token in a header instead. [Security choices](../explanation/security-model.md#browser-clients-on-another-origin) lists which clients this affects.
 
 A script running in a browser sees only the CORS-safelisted headers of a cross-origin response: `Cache-Control`, `Content-Language`, `Content-Length`, `Content-Type`, `Expires`, `Last-Modified` and `Pragma`. The browser hides every other header unless the server names it in `Access-Control-Expose-Headers`. curl, Python scripts, QGIS and QField read all headers, so the setting matters only for web clients served from another origin, such as a MapStore or OpenLayers application.
 
