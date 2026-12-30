@@ -561,14 +561,49 @@ class GeoParquetProvider(AsyncProviderMixin, BaseProvider):
             bounds.append(f"{column} <= '{parsed.end.isoformat()}'")
         return "(" + " AND ".join(bounds) + ")"
 
+    def _property_clause(self, name: str, value) -> str:
+        """Build the equality test of a property filter.
+
+        DuckDB converts the value to the column type when it prepares the
+        query. The value is converted here first, as a bound parameter, so
+        a value DuckDB refuses never reaches the query.
+
+        Parameters
+        ----------
+        name
+            The property, a column of the dataset.
+        value
+            The value the property must equal.
+
+        Returns
+        -------
+        str
+            The condition on the column.
+
+        Raises
+        ------
+        ProviderQueryError
+            The dataset has no such column.
+        ProviderInvalidQueryError
+            The value does not convert to the type of the column. The
+            route answers 400 (/req/core/query-param-invalid).
+        """
+        if name not in self._types:
+            raise ProviderQueryError(f"unknown property: {name}")
+        duckdb = load_duckdb()
+        try:
+            # The type comes from the dataset schema, the value is bound.
+            self._rows(f"SELECT CAST(? AS {self._types[name]})", [str(value)])  # nosec B608
+        except duckdb.ConversionException as error:
+            raise ProviderInvalidQueryError(
+                user_msg=f"invalid value for property {name}"
+            ) from error
+        escaped = str(value).replace("'", "''")
+        return f"\"{name}\" = '{escaped}'"
+
     def _where_clauses(self, bbox, datetime_, properties, filterq) -> list[str]:
         """SQL predicates for every supported filter, CQL2 included."""
-        clauses: list[str] = []
-        for name, value in properties:
-            if name not in self._types:
-                raise ProviderQueryError(f"unknown property: {name}")
-            escaped = str(value).replace("'", "''")
-            clauses.append(f"\"{name}\" = '{escaped}'")
+        clauses = [self._property_clause(name, value) for name, value in properties]
         if bbox:
             clauses.append(self._bbox_clause(bbox))
         if datetime_ and (condition := self._datetime_clause(datetime_)):

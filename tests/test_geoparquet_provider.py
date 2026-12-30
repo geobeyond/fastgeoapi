@@ -133,6 +133,23 @@ def test_properties_filter_is_an_exact_match(provider):
     assert [f["id"] for f in fc["features"]] == [3]
 
 
+def test_a_properties_filter_converts_the_value_to_the_column_type(provider):
+    assert [f["id"] for f in provider.query(properties=[("pop", "20")])["features"]] == [2]
+    fc = provider.query(properties=[("ts", "2023-06-01T10:00:00")])
+    assert [f["id"] for f in fc["features"]] == [3]
+
+
+@pytest.mark.parametrize(
+    ("name", "value"),
+    [("pop", "abc"), ("ts", "2024-01-01T12:99:00Z"), ("id", "1.5.2")],
+)
+def test_a_properties_filter_value_of_the_wrong_type_is_refused(provider, name, value):
+    from pygeoapi.provider.base import ProviderInvalidQueryError
+
+    with pytest.raises(ProviderInvalidQueryError, match=name):
+        provider.query(properties=[(name, value)])
+
+
 def test_hits_only_counts(provider):
     fc = provider.query(resulttype="hits")
     assert fc["numberMatched"] == 3
