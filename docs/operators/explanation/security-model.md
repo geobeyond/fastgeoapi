@@ -12,8 +12,12 @@ where one exists, the way to change them.
 
 Every origin may call the API. A response to a cross-origin request carries
 `Access-Control-Allow-Origin: *` and never `Access-Control-Allow-Credentials`.
-The browser therefore refuses to attach its own credentials to the request:
-cookies, the Basic login it manages itself and TLS client certificates.
+When a script asks the browser to add its own credentials (cookies, the Basic
+login it manages itself, TLS client certificates), the browser keeps the
+response from the script. A request that needs a preflight is not sent at all.
+A simple request, such as a GET, still leaves with whatever cookies the
+SameSite rules allow. CORS decides who may read an answer, and it cannot stop
+a request from reaching the server.
 
 The credentials fastgeoapi checks travel in headers that the client sets: the
 `X-API-KEY` header or an `Authorization: Bearer` token. For the browser these
