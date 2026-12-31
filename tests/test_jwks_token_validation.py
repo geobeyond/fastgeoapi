@@ -8,7 +8,7 @@ various token validation scenarios without requiring an external IdP.
 """
 
 import time
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 from authlib.jose import JsonWebKey, jwt
@@ -327,3 +327,64 @@ class TestCognitoCompatibility:
             mock_jwks.return_value = JsonWebKey.import_key_set(jwks)
             result = await auth.decode_token(token)
             assert result.get("aud") == "cognito-client-123"
+
+
+class TestExpirationRequired:
+    """A token must say when it expires."""
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("auth_fixture", ["jwks_auth", "jwks_auth_no_validation"])
+    async def test_a_token_without_exp_is_rejected(
+        self, request, test_keypair, valid_claims, auth_fixture
+    ):
+        auth = request.getfixturevalue(auth_fixture)
+        private_key, public_key = test_keypair
+        jwks = create_jwks_from_public_key(public_key)
+        claims = valid_claims.copy()
+        del claims["exp"]
+        token = create_test_token(private_key, claims)
+
+        with patch.object(auth, "get_jwks", new_callable=AsyncMock) as mock_jwks:
+            mock_jwks.return_value = JsonWebKey.import_key_set(jwks)
+            with pytest.raises(Oauth2Error):
+                await auth.decode_token(token)
+
+    @pytest.mark.asyncio
+    async def test_an_expired_token_is_rejected(self, test_keypair, jwks_auth, valid_claims):
+        private_key, public_key = test_keypair
+        jwks = create_jwks_from_public_key(public_key)
+        claims = valid_claims.copy()
+        claims["exp"] = int(time.time()) - 3600
+        token = create_test_token(private_key, claims)
+
+        with patch.object(jwks_auth, "get_jwks", new_callable=AsyncMock) as mock_jwks:
+            mock_jwks.return_value = JsonWebKey.import_key_set(jwks)
+            with pytest.raises(Oauth2Error, match="expired"):
+                await jwks_auth.decode_token(token)
+
+
+class TestUnboundTokens:
+    """Without an audience or an issuer, any token the keys sign is accepted."""
+
+    @pytest.mark.parametrize(
+        ("audience", "issuer", "warned"),
+        [
+            (None, None, True),
+            ("https://api.example.com", None, False),
+            (None, "https://test-idp.example.com", False),
+        ],
+    )
+    def test_the_operator_is_warned_when_no_claim_binds_the_token(self, audience, issuer, warned):
+        config = JWKSConfig(
+            jwks_uri="https://test-idp.example.com/.well-known/jwks.json",
+            expected_audience=audience,
+            expected_issuer=issuer,
+        )
+
+        # The globals of the imported class: other tests may have purged
+        # or re-imported its module.
+        logger = MagicMock()
+        with patch.dict(JWKSAuthentication.__init__.__globals__, {"logger": logger}):
+            JWKSAuthentication(config)
+
+        assert logger.warning.called is warned

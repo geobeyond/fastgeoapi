@@ -47,6 +47,14 @@ def test_an_invalid_parameter_answers_422_with_the_errors():
     assert response.json()["detail"][0]["loc"] == ["query", "n"]
 
 
+def test_a_validation_error_does_not_repeat_the_input():
+    response = _create_client().get("/count", params={"n": "s3cr3t"})
+
+    assert response.status_code == 422
+    assert "input" not in response.json()["detail"][0]
+    assert "s3cr3t" not in response.text
+
+
 def test_the_probes_answer_without_credentials():
     client = _create_client()
 

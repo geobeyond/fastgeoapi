@@ -44,9 +44,14 @@ async def request_validation_exception_handler(
     Returns
     -------
     JSONResponse
-        A 422 with ``{"detail": [...]}``, one entry per failure.
+        A 422 with ``{"detail": [...]}``, one entry per failure. The
+        entries leave out the submitted value, so a secret sent in the
+        wrong field is not echoed back.
     """
+    errors = [
+        {key: value for key, value in error.items() if key != "input"} for error in exc.errors()
+    ]
     return JSONResponse(
         status_code=HTTP_422_UNPROCESSABLE_CONTENT,
-        content={"detail": jsonable_encoder(exc.errors())},
+        content={"detail": jsonable_encoder(errors)},
     )
