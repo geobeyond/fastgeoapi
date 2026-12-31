@@ -68,7 +68,8 @@ def describe_jwt_validation(content: dict) -> None:
             "Bearer JWT verified against the identity provider's published JWKS. "
             "The signing algorithm is taken from that key set and never from the "
             "token header, which is the RFC8725 section 3.1 defence against "
-            "algorithm confusion. Issuer and audience are enforced as essential "
+            "algorithm confusion. A token without exp is refused. Issuer and "
+            "audience are enforced as essential "
             "claims when OAUTH2_EXPECTED_ISSUER and OAUTH2_EXPECTED_AUDIENCE are "
             "configured; without them those claims are not checked.",
         )

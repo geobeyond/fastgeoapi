@@ -53,6 +53,22 @@ Turn it on only where nobody else can reach the server. The
 [how-to guide](../how-to/index.md#see-the-traceback-of-a-server-error) shows
 the settings for a local run.
 
+A request that fails validation answers `422 Unprocessable Content` with the
+location of each error and the reason. The value that was sent is left out, so
+a secret put in the wrong parameter does not come back in the response.
+
+## Bearer tokens
+
+With `JWKS_ENABLED`, a bearer token is accepted when the identity provider's
+keys sign it and its `exp` lies in the future. A token without `exp` is
+refused, because it would never expire.
+
+Set `OAUTH2_EXPECTED_AUDIENCE`, `OAUTH2_EXPECTED_ISSUER` or both, with the
+prefix of your `ENV_STATE`. Without them fastgeoapi checks only the signature
+and the expiry, so a token the same identity provider issued for another
+application opens this API too. The server still starts that way, with a
+warning in the log.
+
 ## What stays public
 
 Some paths answer without credentials in every authentication mode:

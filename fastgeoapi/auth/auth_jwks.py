@@ -169,6 +169,12 @@ class JWKSAuthentication(AuthInterface):
         """
         self.config = config
         self._transport = transport
+        if not (config.expected_audience or config.expected_issuer):
+            logger.warning(
+                "JWKS authentication has no expected audience or issuer: "
+                "any unexpired token signed by these keys is accepted, "
+                "including tokens issued for other applications."
+            )
         self._keys: KeySet | None = None
         self._fetched_at = -math.inf
         self._attempted_at = -math.inf
@@ -318,8 +324,8 @@ class JWKSAuthentication(AuthInterface):
             alg = choose_algorithm(jwks.as_dict()["keys"], read_header(token))
             logger.debug(f"Algorithm used for decoding the token: {alg}")
 
-            # Build claim validation options based on configuration
-            claim_options = {}
+            # A token without exp would stay valid forever.
+            claim_options: dict[str, dict] = {"exp": {"essential": True}}
             if self.config.expected_audience:
                 claim_options["aud"] = {
                     "essential": True,
@@ -334,7 +340,7 @@ class JWKSAuthentication(AuthInterface):
             claims = JsonWebToken([alg]).decode(
                 s=token,
                 key=jwks,
-                claims_options=claim_options if claim_options else None,
+                claims_options=claim_options,
             )
             logger.debug(f"Decoded claims: {claims}")
 
