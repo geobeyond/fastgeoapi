@@ -99,6 +99,8 @@ def test_the_openapi_document_stays_public(context, public):
     assert _client(context).get(public, params={"f": "json"}).status_code == 200
 
 
-@pytest.mark.parametrize("path", ["/geoapi/openapi.evil", "/geoapi/openapix", "/geoapi/"])
+@pytest.mark.parametrize(
+    "path", ["/geoapi/openapi.evil", "/geoapi/openapix", "/geoapi/openapi/extra", "/geoapi/"]
+)
 def test_other_paths_need_the_key(path):
     assert _client("/geoapi").get(path).status_code == 401
