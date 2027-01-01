@@ -10,11 +10,14 @@ import base64
 import json
 import logging
 from collections.abc import Callable
+from functools import partial
+from typing import Any
 from urllib.parse import parse_qsl, urlparse
 
 from fastmcp.server.auth.oidc_proxy import OIDCProxy
 from loguru import logger
 from mcp.server.auth.provider import AccessToken
+from starlette.middleware.body_limit import RequestBodyLimitMiddleware
 from starlette.routing import Route
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
@@ -134,6 +137,9 @@ def _coerce_consent_mode(consent_mode: str | None) -> bool | str:
 
 
 DEFAULT_MCP_ACCESS_TOKEN_EXPIRY_SECONDS = 60 * 60 * 24  # 24 hours
+
+# A real token request stays under 8 KiB, client assertion included.
+DEFAULT_MCP_TOKEN_MAX_BODY_SIZE = 64 * 1024
 
 CLIENT_ASSERTION_SIGNING_ALGS = ["RS256"]
 """The algorithms fastmcp verifies a ``private_key_jwt`` client assertion with.
@@ -358,8 +364,29 @@ class _InteropOIDCProxy(OIDCProxy):
     """fastmcp's OIDC proxy, readable by the clients and the logs on the other side.
 
     Its metadata names the algorithms of client assertions, and each token
-    request it refuses leaves a line in the log.
+    request it refuses leaves a line in the log. A token request larger than
+    ``token_max_body_size`` answers 413 before fastmcp reads it.
+
+    Attributes
+    ----------
+    token_max_body_size : int
+        The largest token request in bytes, or 0 to keep only the limit of
+        the app that mounts the server.
     """
+
+    def __init__(self, *, token_max_body_size: int, **options: Any) -> None:
+        """Build the proxy and keep the limit for its token endpoint.
+
+        Parameters
+        ----------
+        token_max_body_size : int
+            The largest token request in bytes, or 0 to keep only the limit
+            of the app that mounts the server.
+        **options
+            The arguments of fastmcp's ``OIDCProxy``.
+        """
+        self.token_max_body_size = token_max_body_size
+        super().__init__(**options)
 
     def get_routes(self, mcp_path: str | None = None) -> list[Route]:
         """Fastmcp's routes, the server metadata and the token endpoint wrapped."""
@@ -369,6 +396,11 @@ class _InteropOIDCProxy(OIDCProxy):
                 route = _wrapped(route, _SigningAlgsMetadata)
             elif route.path == "/token":
                 route = _wrapped(route, _RefusedTokenLog)
+                if self.token_max_body_size:
+                    limit = partial(
+                        RequestBodyLimitMiddleware, max_body_size=self.token_max_body_size
+                    )
+                    route = _wrapped(route, limit)
             routes.append(route)
         return routes
 
@@ -413,6 +445,7 @@ def configure_mcp_auth(
     consent_mode: str | None = "remember",
     access_token_expiry_seconds: int | None = None,
     trusted_issuers: list[str] | None = None,
+    token_max_body_size: int = DEFAULT_MCP_TOKEN_MAX_BODY_SIZE,
 ):
     """Configure MCP authentication via fastmcp's OIDCProxy.
 
@@ -459,6 +492,10 @@ def configure_mcp_auth(
         and mirrors the upstream ``expires_in`` on the client-facing JWT.
         Longer client TTLs matter for clients like mcp-remote that keep
         tokens only in process memory and renew via refresh grant.
+    token_max_body_size : int, optional
+        The largest request the token endpoint reads, in bytes. A larger one
+        answers 413. Defaults to 64 KiB. With ``0`` only the limit of the app
+        that mounts the server applies.
 
     Returns
     -------
@@ -551,6 +588,7 @@ def configure_mcp_auth(
         forward_resource=False,
         require_authorization_consent=_coerce_consent_mode(consent_mode),
         fastmcp_access_token_expiry_seconds=client_token_ttl,
+        token_max_body_size=token_max_body_size,
     )
     logger.info(f"MCP consent mode: {consent_mode or 'remember'}")
     logger.info(

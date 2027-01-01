@@ -128,6 +128,7 @@ def test_the_mcp_server_passes_the_oidc_settings_to_its_auth():
         FASTGEOAPI_MCP_CONSENT_MODE="external",
         FASTGEOAPI_MCP_ACCESS_TOKEN_EXPIRY_SECONDS=60,
         FASTGEOAPI_MCP_TRUSTED_ISSUERS="https://a, https://b",
+        FASTGEOAPI_MCP_TOKEN_MAX_BODY_SIZE=1000,
     )
 
     assert routes == ["route"]
@@ -140,6 +141,7 @@ def test_the_mcp_server_passes_the_oidc_settings_to_its_auth():
         consent_mode="external",
         access_token_expiry_seconds=60,
         trusted_issuers=["https://a", "https://b"],
+        token_max_body_size=1000,
     )
 
 
