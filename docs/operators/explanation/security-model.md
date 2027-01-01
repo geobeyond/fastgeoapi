@@ -83,17 +83,47 @@ and the expiry, so a token the same identity provider issued for another
 application opens this API too. The server still starts that way, with a
 warning in the log.
 
-## What stays public
+Without a token you get a 401 with `{"detail": "Not authenticated"}` and
+`WWW-Authenticate: Bearer realm="<audience>"`. The realm is the base URL when
+no audience is set. `Authorization: Basic ...` counts as no token, and so does
+a token sent without `Bearer` in front of it.
 
-Some paths answer without credentials in every authentication mode:
+With a token fastgeoapi refuses, the body is
+`{"detail": "Invalid credentials"}` and the header adds
+`error="invalid_token"`. To find out which check failed, read the log.
 
-- `/healthz` and `/readyz` sit at the root of the application, outside the
-  context path, so an orchestrator can probe the service.
-- The OpenAPI document under the context path stays readable, because a client
-  needs it to learn how to call the API and how to authenticate.
+fastgeoapi caches the identity provider's keys for an hour, plus one more at
+most if it can't download them again. After that valid tokens get the 401 too,
+so if all your clients are refused at once, see if the server can reach
+`OAUTH2_JWKS_ENDPOINT`.
 
-Everything else under the context path needs the API key or a valid bearer
-token when an authentication mode is on.
+## What is public
+
+This depends on the mode. Replace `/geoapi` with your `FASTGEOAPI_CONTEXT`.
+
+| Path                               | No authentication | API key | Bearer tokens | OPA    |
+| ---------------------------------- | ----------------- | ------- | ------------- | ------ |
+| `/healthz`, `/readyz`              | public            | public  | public        | public |
+| `/docs`, `/redoc`, `/openapi.json` | public            | public  | public        | public |
+| `/geoapi/openapi`                  | public            | public  | public        | public |
+| Everything else under `/geoapi`    | public            | 401     | 401           | login  |
+| `/admin/config/reload`             | public            | 401     | 401           | login  |
+
+You need `/healthz` and `/readyz` open for the orchestrator's probes. `/docs`,
+`/redoc` and `/openapi.json` come with FastAPI, and their document is empty.
+The one that describes the API is `/geoapi/openapi`. A client reads it to find
+out how to authenticate, so it's public in every mode. It names your
+collections but holds none of their data. If even the names are confidential,
+block it in the proxy.
+
+Look at the last row if your API is open to everyone. Anyone who reaches the
+server can also `POST` to `/admin/config/reload` and make it load the
+configuration again, so block `/admin` in the proxy.
+
+With MCP on, `/mcp` has its own login, while the server card and the OAuth
+metadata under `/.well-known/` are public. Be careful with
+`FASTGEOAPI_MCP_ALLOW_UNAUTHENTICATED=true`: the MCP tools then read the API
+for anyone, even if you turned the API key on.
 
 ## What the CI checks
 
