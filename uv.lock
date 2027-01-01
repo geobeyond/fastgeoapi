@@ -6,12 +6,12 @@ resolution-markers = [
     "python_full_version >= '3.13' and platform_machine == 'aarch64' and sys_platform == 'linux'",
     "python_full_version >= '3.13' and sys_platform == 'win32'",
     "python_full_version >= '3.13' and sys_platform == 'emscripten'",
-    "(python_full_version >= '3.13' and platform_machine != 'aarch64' and platform_machine != 'x86_64' and sys_platform == 'linux') or (python_full_version >= '3.13' and sys_platform != 'emscripten' and sys_platform != 'linux' and sys_platform != 'win32')",
+    "python_full_version >= '3.13' and ((platform_machine != 'aarch64' and platform_machine != 'x86_64' and sys_platform == 'linux') or (sys_platform != 'emscripten' and sys_platform != 'linux' and sys_platform != 'win32'))",
     "python_full_version < '3.13' and platform_machine == 'x86_64' and sys_platform == 'linux'",
     "python_full_version < '3.13' and platform_machine == 'aarch64' and sys_platform == 'linux'",
     "python_full_version < '3.13' and sys_platform == 'win32'",
     "python_full_version < '3.13' and sys_platform == 'emscripten'",
-    "(python_full_version < '3.13' and platform_machine != 'aarch64' and platform_machine != 'x86_64' and sys_platform == 'linux') or (python_full_version < '3.13' and sys_platform != 'emscripten' and sys_platform != 'linux' and sys_platform != 'win32')",
+    "python_full_version < '3.13' and ((platform_machine != 'aarch64' and platform_machine != 'x86_64' and sys_platform == 'linux') or (sys_platform != 'emscripten' and sys_platform != 'linux' and sys_platform != 'win32'))",
 ]
 
 [manifest]
@@ -851,19 +851,6 @@ wheels = [
 ]
 
 [[package]]
-name = "fastapi-key-auth"
-version = "0.15.5"
-source = { registry = "https://pypi.org/simple" }
-dependencies = [
-    { name = "fastapi" },
-    { name = "starlette" },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/bb/8b/a300842501693d64647676ee6f6599f7869292cce94ea985a995be867bbf/fastapi_key_auth-0.15.5.tar.gz", hash = "sha256:f84d0e65b8399747241d506a36e06a64cc90a9f483556f48e4a80cbe2ec9e973", size = 86387, upload-time = "2025-05-17T09:30:54.972Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/42/12/2bb6e2151a2d052c70f8d376682f6a60ba9e1535f7cb329389d5ab25eb93/fastapi_key_auth-0.15.5-py3-none-any.whl", hash = "sha256:a761917de22f8befe8a311163f3e8370325bb4e9d082e1bda4a7e485d19dd200", size = 5572, upload-time = "2025-05-17T09:30:52.629Z" },
-]
-
-[[package]]
 name = "fastapi-opa"
 version = "2.0.3"
 source = { registry = "https://pypi.org/simple" }
@@ -926,7 +913,6 @@ dependencies = [
     { name = "authlib" },
     { name = "cachetools" },
     { name = "fastapi", extra = ["standard"] },
-    { name = "fastapi-key-auth" },
     { name = "fastapi-opa" },
     { name = "fastmcp" },
     { name = "geoalchemy2" },
@@ -1022,7 +1008,6 @@ requires-dist = [
     { name = "cachetools", specifier = ">=7,<8" },
     { name = "duckdb", marker = "extra == 'geoparquet'", specifier = ">=2.1.0.dev0,<3" },
     { name = "fastapi", extras = ["standard"], specifier = ">=0.141,<1.0" },
-    { name = "fastapi-key-auth", specifier = ">=0.15.4,<0.16.0" },
     { name = "fastapi-opa", specifier = ">=2.0.3,<3" },
     { name = "fastgeoapi", extras = ["geoparquet", "pmtiles"], marker = "extra == 'portolan'" },
     { name = "fastgeoapi-html", marker = "extra == 'html'", editable = "packages/fastgeoapi-html" },
@@ -3553,7 +3538,7 @@ resolution-markers = [
     "python_full_version < '3.13' and platform_machine == 'aarch64' and sys_platform == 'linux'",
     "python_full_version < '3.13' and sys_platform == 'win32'",
     "python_full_version < '3.13' and sys_platform == 'emscripten'",
-    "(python_full_version < '3.13' and platform_machine != 'aarch64' and platform_machine != 'x86_64' and sys_platform == 'linux') or (python_full_version < '3.13' and sys_platform != 'emscripten' and sys_platform != 'linux' and sys_platform != 'win32')",
+    "python_full_version < '3.13' and ((platform_machine != 'aarch64' and platform_machine != 'x86_64' and sys_platform == 'linux') or (sys_platform != 'emscripten' and sys_platform != 'linux' and sys_platform != 'win32'))",
 ]
 dependencies = [
     { name = "numpy" },
@@ -3576,7 +3561,7 @@ resolution-markers = [
     "python_full_version >= '3.13' and platform_machine == 'aarch64' and sys_platform == 'linux'",
     "python_full_version >= '3.13' and sys_platform == 'win32'",
     "python_full_version >= '3.13' and sys_platform == 'emscripten'",
-    "(python_full_version >= '3.13' and platform_machine != 'aarch64' and platform_machine != 'x86_64' and sys_platform == 'linux') or (python_full_version >= '3.13' and sys_platform != 'emscripten' and sys_platform != 'linux' and sys_platform != 'win32')",
+    "python_full_version >= '3.13' and ((platform_machine != 'aarch64' and platform_machine != 'x86_64' and sys_platform == 'linux') or (sys_platform != 'emscripten' and sys_platform != 'linux' and sys_platform != 'win32'))",
 ]
 dependencies = [
     { name = "affine" },

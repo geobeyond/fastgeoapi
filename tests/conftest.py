@@ -167,16 +167,10 @@ def create_app():
 
 @pytest.fixture
 def create_protected_with_apikey_app(create_app, monkeypatch):
-    """Return a protected app with an API key.
+    """Return a factory of apps protected by the API key ``pygeoapi``.
 
-    The env vars are set via monkeypatch (restored at fixture teardown,
-    i.e. AFTER the test) instead of a `mock.patch.dict` context manager:
-    fastapi-key-auth's AuthorizerMiddleware reads the PYGEOAPI_KEY_*
-    variables from os.environ at REQUEST time, and the context-manager
-    version restored the environment as soon as the app was built —
-    wiping the key and turning every request into a 401 for the whole
-    test. The contract suite fuzzed the 401 handler for months without
-    noticing, until the `not_unauthorized` check exposed it.
+    The app reads the key once, when it is built. monkeypatch restores
+    the environment after the test.
     """
 
     def _protected_app():

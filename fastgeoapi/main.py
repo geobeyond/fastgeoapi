@@ -17,11 +17,10 @@ import uvicorn
 import yaml
 from fastapi import FastAPI
 from fastapi.exceptions import RequestValidationError
-from fastapi_opa import OPAMiddleware
 from fastmcp import FastMCP
 from loguru import logger
 from mangum import Mangum
-from openapi_pydantic.v3.v3_0 import OAuthFlow, OAuthFlows, SecurityScheme
+from openapi_pydantic.v3.v3_0 import SecurityScheme
 from pygeoapi.l10n import LocaleError
 from pygeoapi.provider.base import ProviderConnectionError
 from starlette.exceptions import HTTPException as StarletteHTTPException
@@ -29,6 +28,11 @@ from starlette.middleware.cors import CORSMiddleware
 from starlette.responses import JSONResponse
 from starlette.types import ASGIApp, Lifespan, Receive, Scope, Send
 
+from fastgeoapi.auth.access import (
+    build_access_schemes,
+    describe_access_schemes,
+    protect_with_schemes,
+)
 from fastgeoapi.config.app import configuration as cfg
 from fastgeoapi.config.app import split_comma_separated
 from fastgeoapi.config.logging import create_logger, silence_probe_access_logs
@@ -38,7 +42,6 @@ from fastgeoapi.mcp.maps import add_map_tools
 from fastgeoapi.mcp.names import tool_names
 from fastgeoapi.mcp.route_maps import openapi_route_maps
 from fastgeoapi.middleware.mcp_identity import MCPClientIdentityMiddleware
-from fastgeoapi.middleware.oauth2 import Oauth2Middleware
 from fastgeoapi.middleware.proxy import (
     ForwardedLinksMiddleware,
     MCPMountRootRewriteMiddleware,
@@ -202,103 +205,6 @@ def _bootstrap_pygeoapi() -> tuple[PygeoapiHolder, dict]:
     return holder, openapi
 
 
-def _reject_combined_auth_modes() -> None:
-    """Refuse a configuration that enables more than one auth mode.
-
-    Raises
-    ------
-    ValueError
-        When two or more of ``OPA_ENABLED``, ``JWKS_ENABLED`` and
-        ``API_KEY_ENABLED`` are set.
-    """
-    enabled = [cfg.OPA_ENABLED, cfg.JWKS_ENABLED, cfg.API_KEY_ENABLED]
-    if sum(map(bool, enabled)) > 1:
-        raise ValueError("OPA_ENABLED, JWKS_ENABLED and API_KEY_ENABLED are mutually exclusive")
-
-
-def _wrap_with_opa(app: ASGIApp) -> tuple[ASGIApp, list[SecurityScheme]]:
-    """Put the app behind Open Policy Agent, authenticated with OpenID Connect.
-
-    Parameters
-    ----------
-    app : ASGIApp
-        The app to protect.
-
-    Returns
-    -------
-    tuple of ASGIApp and list of SecurityScheme
-        The protected app and the scheme the OpenAPI document declares.
-    """
-    from fastgeoapi.config.auth import auth_config
-
-    scheme = SecurityScheme(type="openIdConnect", openIdConnectUrl=cfg.OIDC_WELL_KNOWN_ENDPOINT)
-    return OPAMiddleware(app, config=auth_config), [scheme]
-
-
-def _wrap_with_jwks(app: ASGIApp) -> tuple[ASGIApp, list[SecurityScheme]]:
-    """Put the app behind bearer tokens checked against the JWKS of the issuer.
-
-    Parameters
-    ----------
-    app : ASGIApp
-        The app to protect.
-
-    Returns
-    -------
-    tuple of ASGIApp and list of SecurityScheme
-        The protected app and the schemes the OpenAPI document declares:
-        the client credentials flow and the bearer token it issues.
-    """
-    from fastgeoapi.config.auth import auth_config
-
-    schemes = [
-        SecurityScheme(
-            type="oauth2",
-            name="pygeoapi",
-            flows=OAuthFlows(
-                clientCredentials=OAuthFlow(tokenUrl=cfg.OAUTH2_TOKEN_ENDPOINT, scopes={})
-            ),
-        ),
-        SecurityScheme(type="http", name="pygeoapi", scheme="bearer", bearerFormat="JWT"),
-    ]
-    return Oauth2Middleware(app, config=auth_config), schemes
-
-
-def _wrap_with_api_key(app: ASGIApp) -> tuple[ASGIApp, list[SecurityScheme]]:
-    """Put the app behind the ``X-API-KEY`` header, leaving the OpenAPI document public.
-
-    The key is exported as ``PYGEOAPI_KEY_GLOBAL``, the variable the
-    middleware reads.
-
-    Parameters
-    ----------
-    app : ASGIApp
-        The app to protect.
-
-    Returns
-    -------
-    tuple of ASGIApp and list of SecurityScheme
-        The protected app and the scheme the OpenAPI document declares.
-
-    Raises
-    ------
-    ValueError
-        When ``PYGEOAPI_KEY_GLOBAL`` is not set.
-    """
-    if not cfg.PYGEOAPI_KEY_GLOBAL:
-        raise ValueError("pygeoapi API KEY is missing")
-    from fastapi_key_auth import AuthorizerMiddleware
-
-    os.environ["PYGEOAPI_KEY_GLOBAL"] = cfg.PYGEOAPI_KEY_GLOBAL
-    protected = AuthorizerMiddleware(
-        app,
-        public_paths=[f"{cfg.FASTGEOAPI_CONTEXT}/openapi"],
-        key_pattern="PYGEOAPI_KEY_",
-    )
-    scheme = SecurityScheme(type="apiKey", name="X-API-KEY", security_scheme_in="header")
-    return protected, [scheme]
-
-
 def _wrap_pygeoapi_asgi(asgi_app: ASGIApp) -> tuple[ASGIApp, list[SecurityScheme]]:
     """Wrap an app with the auth chain of the configured mode.
 
@@ -319,17 +225,13 @@ def _wrap_pygeoapi_asgi(asgi_app: ASGIApp) -> tuple[ASGIApp, list[SecurityScheme
         The wrapped app and the schemes its OpenAPI document declares,
         empty without an auth mode.
     """
-    _reject_combined_auth_modes()
+    schemes = build_access_schemes(cfg)
     wrapped = ForwardedLinksMiddleware(asgi_app) if cfg.FASTGEOAPI_REVERSE_PROXY else asgi_app
-    if cfg.OPA_ENABLED:
-        wrapped, schemes = _wrap_with_opa(wrapped)
-    elif cfg.JWKS_ENABLED:
-        wrapped, schemes = _wrap_with_jwks(wrapped)
-    elif cfg.API_KEY_ENABLED:
-        wrapped, schemes = _wrap_with_api_key(wrapped)
-    else:
+    if not schemes:
         return wrapped, []
-    return OpenapiSecurityMiddleware(wrapped, security_schemes=schemes), schemes
+    declared = describe_access_schemes(schemes)
+    protected = protect_with_schemes(wrapped, schemes, cfg.FASTGEOAPI_CONTEXT)
+    return OpenapiSecurityMiddleware(protected, security_schemes=declared), declared
 
 
 def _openapi_cache_dir() -> Path:

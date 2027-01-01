@@ -86,12 +86,12 @@ def test_the_jwks_mode_declares_oauth2_and_bearer():
     assert (schemes[1].scheme, schemes[1].bearerFormat) == ("bearer", "JWT")
 
 
-def test_the_api_key_mode_declares_the_header_and_exports_the_key():
+def test_the_api_key_mode_declares_the_header_without_exporting_the_key():
     wrapped, schemes, exported = _wrap(API_KEY_ENABLED=True, FASTGEOAPI_CONTEXT="/geoapi")
 
-    assert _layers(wrapped) == ["OpenapiSecurityMiddleware", "AuthorizerMiddleware"]
+    assert _layers(wrapped) == ["OpenapiSecurityMiddleware", "AccessMiddleware"]
     assert [(s.type, s.name) for s in schemes] == [("apiKey", "X-API-KEY")]
-    assert exported == "secret"
+    assert exported is None
 
 
 def test_the_reverse_proxy_rewrites_links_inside_the_auth_layer():

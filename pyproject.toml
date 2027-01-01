@@ -19,7 +19,6 @@ dependencies = [
     "httpx>=0.28,<0.29", # direct dependency (JWKS fetch, AsyncHTTPClient protocol); arrived only via fastapi until now
     "httpx2>=2.12,<3", # direct dependency: the client FastMCP 4's OpenAPI provider expects
     "typer>=0.15.3,<0.28",
-    "fastapi-key-auth>=0.15.4,<0.16.0",
     "sqlalchemy>=2.1,<2.2",
     "geoalchemy2>=0.20,<0.21",
     "shapely>=2.0,<3",
