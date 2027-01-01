@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from collections.abc import Collection, Sequence
 from functools import cached_property
 from typing import TYPE_CHECKING, Protocol, Self, runtime_checkable
@@ -182,13 +183,15 @@ class MiddlewareScheme(Protocol):
         """Return the security schemes the OpenAPI document declares for it."""
         ...
 
-    def wrap(self, app: ASGIApp) -> ASGIApp:
+    def wrap(self, app: ASGIApp, public_paths: Collection[str]) -> ASGIApp:
         """Put the app behind the scheme's middleware.
 
         Parameters
         ----------
         app
             The app to protect.
+        public_paths
+            The paths that need no credentials.
 
         Returns
         -------
@@ -271,7 +274,7 @@ class OpaMiddlewareScheme:
         )
         return OPAConfig(authentication=OIDCAuthentication(oidc), opa_host=self._settings.OPA_URL)
 
-    def wrap(self, app: ASGIApp) -> ASGIApp:
+    def wrap(self, app: ASGIApp, public_paths: Collection[str]) -> ASGIApp:
         """Put the app behind ``OPAMiddleware``.
 
         Every app the scheme wraps shares one client of the identity
@@ -281,6 +284,9 @@ class OpaMiddlewareScheme:
         ----------
         app
             The app to protect.
+        public_paths
+            The paths that need no login. Each must equal the request
+            path, query string excluded.
 
         Returns
         -------
@@ -289,7 +295,9 @@ class OpaMiddlewareScheme:
         """
         from fastapi_opa import OPAMiddleware
 
-        return OPAMiddleware(app, config=self._config)
+        # Without the end anchor a longer path would match too.
+        skipped = [rf"{re.escape(path)}\Z" for path in sorted(public_paths)]
+        return OPAMiddleware(app, config=self._config, skip_endpoints=skipped)
 
 
 SCHEME_CLASSES: tuple[type[AccessScheme] | type[MiddlewareScheme], ...] = (
@@ -372,12 +380,12 @@ def protect_with_schemes(
         ``MiddlewareScheme``.
     """
     base = context.rstrip("/")
+    public = {f"{base}/openapi", f"{base}/openapi/"}
     checked = [scheme for scheme in schemes if not isinstance(scheme, MiddlewareScheme)]
     protected = app
     if checked:
-        public = {f"{base}/openapi", f"{base}/openapi/"}
         protected = AccessMiddleware(protected, schemes=checked, public_paths=public)
     for scheme in schemes:
         if isinstance(scheme, MiddlewareScheme):
-            protected = scheme.wrap(protected)
+            protected = scheme.wrap(protected, public)
     return protected

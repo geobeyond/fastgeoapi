@@ -6,7 +6,7 @@ from unittest.mock import patch
 import pytest
 from starlette.applications import Starlette
 from starlette.requests import Request
-from starlette.responses import PlainTextResponse
+from starlette.responses import PlainTextResponse, RedirectResponse
 from starlette.routing import Route
 from starlette.testclient import TestClient
 
@@ -107,6 +107,42 @@ def test_the_opa_client_is_built_once_for_both_mounts():
     )
     assert api.config is admin.config
     assert api.config.opa_url == "https://opa/v1/data/httpapi/authz"
+
+
+def _opa_client(context: str) -> TestClient:
+    """Protect the stand-in app with OPA, for a visitor who has not logged in."""
+    served = Starlette(routes=[Route("/{path:path}", _answer)])
+    schemes = build_access_schemes(_settings(OPA_ENABLED=True))
+    with patch("fastapi_opa.auth.OIDCAuthentication") as oidc:
+        oidc.return_value.authenticate.return_value = RedirectResponse("https://idp/login")
+        protected = protect_with_schemes(served, schemes, context)
+    return TestClient(protected, follow_redirects=False)
+
+
+@pytest.mark.parametrize(
+    ("context", "public"),
+    [("/geoapi", "/geoapi/openapi"), ("/geoapi", "/geoapi/openapi/"), ("", "/openapi")],
+)
+def test_the_openapi_document_needs_no_login_with_opa(context, public):
+    assert _opa_client(context).get(public, params={"f": "json"}).status_code == 200
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "/geo.api/collections",
+        "/geo.api/openapi.json",
+        "/geo.api/openapiX",
+        "/geo.api/openapi/extra",
+        "/geoXapi/openapi",
+        "/docs",
+        "/x/geo.api/openapi",
+    ],
+)
+def test_other_paths_need_the_login_with_opa(path):
+    response = _opa_client("/geo.api").get(path)
+
+    assert (response.status_code, response.headers["location"]) == (307, "https://idp/login")
 
 
 @pytest.mark.parametrize(
