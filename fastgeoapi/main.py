@@ -342,6 +342,34 @@ def _build_reload_manager() -> ReloadManager:
     )
 
 
+def _mount_api_and_admin(app: FastAPI) -> None:
+    """Mount the OGC API and the admin app behind one set of access schemes.
+
+    The state of ``app`` keeps what a reload needs: the pygeoapi holder, its
+    OpenAPI document, the configuration source and the reload manager.
+
+    Parameters
+    ----------
+    app : FastAPI
+        The app that receives the mounts.
+    """
+    # Mount the holder wrapped with the middleware stack appropriate to
+    # the current auth mode. Wrapping the HOLDER (not the concrete
+    # sub-app) keeps the auth chain in place across reload swaps.
+    # Both mounts share the schemes, and with them one cache of the JWKS.
+    schemes = build_access_schemes(cfg)
+    wrapped, _ = _wrap_pygeoapi_asgi(_pygeoapi_holder, schemes)
+    app.mount(path=cfg.FASTGEOAPI_CONTEXT, app=wrapped)
+    app.state.pygeoapi_holder = _pygeoapi_holder
+    app.state.pygeoapi_openapi = _pygeoapi_openapi
+    app.state.pygeoapi_source = cfg.PYGEOAPI_CONFIG
+
+    reload_manager = _build_reload_manager()
+    wrapped_admin, _ = _wrap_pygeoapi_asgi(build_admin_app(reload_manager), schemes)
+    app.mount("/admin", wrapped_admin)
+    app.state.reload_manager = reload_manager
+
+
 def create_app(lifespan: Lifespan[FastAPI] | None = None) -> FastGeoAPI:
     """Create the fastgeoapi app.
 
@@ -405,6 +433,9 @@ def create_app(lifespan: Lifespan[FastAPI] | None = None) -> FastGeoAPI:
         fixed_root_path=cfg.ROOT_PATH,
         debug=cfg.FASTGEOAPI_DEBUG,
         lifespan=_lifespan,
+        # Without this URL FastAPI serves neither /docs nor /redoc.
+        openapi_url="/openapi.json" if cfg.FASTGEOAPI_ROOT_DOCS else None,
+        max_body_size=cfg.FASTGEOAPI_MAX_BODY_SIZE or None,
     )
 
     # Any origin may call the API. Credentials travel in headers, so the
@@ -421,21 +452,7 @@ def create_app(lifespan: Lifespan[FastAPI] | None = None) -> FastGeoAPI:
     _add_exception_handlers(app)
     _add_probes(app)
 
-    # Mount the holder wrapped with the middleware stack appropriate to
-    # the current auth mode. Wrapping the HOLDER (not the concrete
-    # sub-app) keeps the auth chain in place across reload swaps.
-    # Both mounts share the schemes, and with them one cache of the JWKS.
-    schemes = build_access_schemes(cfg)
-    wrapped, _ = _wrap_pygeoapi_asgi(_pygeoapi_holder, schemes)
-    app.mount(path=cfg.FASTGEOAPI_CONTEXT, app=wrapped)
-    app.state.pygeoapi_holder = _pygeoapi_holder
-    app.state.pygeoapi_openapi = _pygeoapi_openapi
-    app.state.pygeoapi_source = cfg.PYGEOAPI_CONFIG
-
-    reload_manager = _build_reload_manager()
-    wrapped_admin, _ = _wrap_pygeoapi_asgi(build_admin_app(reload_manager), schemes)
-    app.mount("/admin", wrapped_admin)
-    app.state.reload_manager = reload_manager
+    _mount_api_and_admin(app)
     app.add_middleware(SecurityHeadersMiddleware)
 
     app.logger = create_logger(__name__)
@@ -524,6 +541,7 @@ def _build_mcp_auth() -> tuple[Any, list]:
             cfg, "FASTGEOAPI_MCP_ACCESS_TOKEN_EXPIRY_SECONDS", None
         ),
         trusted_issuers=split_comma_separated(getattr(cfg, "FASTGEOAPI_MCP_TRUSTED_ISSUERS", None)),
+        token_max_body_size=cfg.FASTGEOAPI_MCP_TOKEN_MAX_BODY_SIZE,
     )
 
 

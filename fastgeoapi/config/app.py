@@ -65,6 +65,12 @@ class EnvironmentConfig(GlobalConfig):
     LOG_ENQUEUE: bool = True
     # Enable debug with tracebacks, SQL and bucket paths in error responses
     FASTGEOAPI_DEBUG: bool = False
+    # FastAPI's own /docs, /redoc and /openapi.json at the root. They do not
+    # describe the OGC API, whose document is under FASTGEOAPI_CONTEXT.
+    FASTGEOAPI_ROOT_DOCS: bool = False
+    # The largest request body in bytes, mounted apps included. A larger one
+    # answers 413, and 0 removes the limit.
+    FASTGEOAPI_MAX_BODY_SIZE: int = Field(default=10 * 1024 * 1024, ge=0)
     LOG_ROTATION: str = "1 days"
     LOG_RETENTION: str = "1 months"
     LOG_FORMAT: str = (
@@ -111,6 +117,9 @@ class EnvironmentConfig(GlobalConfig):
     # (Access-Control-Expose-Headers), comma-separated. Empty exposes none.
     FASTGEOAPI_CORS_EXPOSE_HEADERS: str = "Location,ETag,Content-Crs,Link"
     FASTGEOAPI_MCP_ACCESS_TOKEN_EXPIRY_SECONDS: int | None = None
+    # The limit for /mcp/token, which anyone can call and which reads the whole
+    # form. It replaces FASTGEOAPI_MAX_BODY_SIZE there, and 0 brings that back.
+    FASTGEOAPI_MCP_TOKEN_MAX_BODY_SIZE: int = Field(default=64 * 1024, ge=0)
     # Seconds between polls of the configuration source; 0 disables it.
     # Set it when more than one process reads the same source, for example
     # several uvicorn workers or several single-worker instances behind an

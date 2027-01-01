@@ -12,7 +12,7 @@ def _build_app(root_path):
     # Imported here: other tests purge fastgeoapi from sys.modules.
     from fastgeoapi import main
 
-    with patch.object(main.cfg, "ROOT_PATH", root_path):
+    with patch.multiple(main.cfg, ROOT_PATH=root_path, FASTGEOAPI_ROOT_DOCS=True):
         app = main.create_app()
 
     @app.get("/root-path")

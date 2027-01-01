@@ -1094,7 +1094,7 @@ class TestOAuthEndpointURLConsistency:
                             "token_endpoint"
                         ), "token_endpoint should be consistent"
 
-    def _server_client(self, mock_oidc_config):
+    def _server_client(self, mock_oidc_config, **options):
         """A client of the MCP app and its well-known routes, as ``create_mcp_server`` mounts them."""
         from unittest.mock import MagicMock, patch
 
@@ -1116,6 +1116,7 @@ class TestOAuthEndpointURLConsistency:
                     client_secret="test-secret",
                     mcp_base_url="http://localhost:5000/mcp/",
                     scopes=["openid", "profile", "email"],
+                    **options,
                 )
                 mcp_app = FastMCP("Test MCP", auth=auth).http_app(path="/")
         app = Starlette(routes=[Mount("/mcp", app=mcp_app), *mcp_auth_routes])
@@ -1355,7 +1356,7 @@ class TestOAuthEndpointURLConsistency:
         from loguru import logger
 
         if assertion is None:
-            nested = ("[" * 100_000 + "]" * 100_000).encode()
+            nested = ("[" * 20_000 + "]" * 20_000).encode()
             part = base64.urlsafe_b64encode(nested).decode().rstrip("=")
             assertion = f"{part}.e30.c2ln"
         messages: list[str] = []
@@ -1377,6 +1378,23 @@ class TestOAuthEndpointURLConsistency:
         assert response.json()["error"]
         (line,) = [message for message in messages if "token request refused" in message]
         assert "assertion=unreadable" in line, line
+
+    @pytest.mark.parametrize(
+        ("limit", "status"), [(100, 413), (0, 401), (None, 413)], ids=["low", "off", "default"]
+    )
+    def test_a_token_request_over_the_limit_answers_413(self, mock_oidc_config, limit, status):
+        """A large form is refused before anyone reads it whole."""
+        options = {} if limit is None else {"token_max_body_size": limit}
+        client = self._server_client(mock_oidc_config, **options)
+        form = b"grant_type=refresh_token&pad=" + b"x" * 70_000
+
+        for content in (form, iter([form[:50], form[50:]])):
+            response = client.post(
+                "/mcp/token",
+                content=content,
+                headers={"Content-Type": "application/x-www-form-urlencoded"},
+            )
+            assert response.status_code == status
 
     def test_a_form_that_is_not_utf8_is_answered_in_full_and_logged_once(self, mock_oidc_config):
         """A form that is not UTF-8 still gets its whole answer, and the log its line."""

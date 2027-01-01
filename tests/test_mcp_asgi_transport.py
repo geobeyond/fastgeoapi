@@ -25,7 +25,6 @@ import os
 import sys
 from unittest import mock
 
-import httpx  # drives the app from the tests
 import httpx2  # the client production hands to FastMCP
 import pytest
 
@@ -153,15 +152,10 @@ def test_internal_subapp_path_alias_not_mounted(fastgeoapi_with_mcp_enabled):
 async def test_openapi_json_does_not_reference_internal_subapp(
     fastgeoapi_with_mcp_enabled,
 ):
-    """The public ``/openapi.json`` (FastAPI schema) must not contain any
-    path that hints at the internal-only sub-app."""
+    """FastAPI's own schema, which ``FASTGEOAPI_ROOT_DOCS`` can publish, must
+    not contain any path that hints at the internal-only sub-app."""
     app, _api_client = fastgeoapi_with_mcp_enabled
-    transport = httpx.ASGITransport(app=app)
-    async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as c:
-        r = await c.get("/openapi.json")
-    assert r.status_code == 200
-    spec = r.json()
-    for path in spec.get("paths", {}):
+    for path in app.openapi().get("paths", {}):
         assert "mcp-internal" not in path
 
 
