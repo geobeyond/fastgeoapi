@@ -7,7 +7,7 @@ import contextlib
 import os
 import secrets
 import sys
-from collections.abc import AsyncGenerator
+from collections.abc import AsyncGenerator, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -29,6 +29,7 @@ from starlette.responses import JSONResponse
 from starlette.types import ASGIApp, Lifespan, Receive, Scope, Send
 
 from fastgeoapi.auth.access import (
+    MiddlewareScheme,
     build_access_schemes,
     describe_access_schemes,
     protect_with_schemes,
@@ -36,6 +37,7 @@ from fastgeoapi.auth.access import (
 from fastgeoapi.config.app import configuration as cfg
 from fastgeoapi.config.app import split_comma_separated
 from fastgeoapi.config.logging import create_logger, silence_probe_access_logs
+from fastgeoapi.interfaces.auth import AccessScheme
 from fastgeoapi.interfaces.reload import ReloadManager, build_admin_app
 from fastgeoapi.mcp.annotations import annotate_component
 from fastgeoapi.mcp.maps import add_map_tools
@@ -205,19 +207,22 @@ def _bootstrap_pygeoapi() -> tuple[PygeoapiHolder, dict]:
     return holder, openapi
 
 
-def _wrap_pygeoapi_asgi(asgi_app: ASGIApp) -> tuple[ASGIApp, list[SecurityScheme]]:
+def _wrap_pygeoapi_asgi(
+    asgi_app: ASGIApp, schemes: Sequence[AccessScheme | MiddlewareScheme]
+) -> tuple[ASGIApp, list[SecurityScheme]]:
     """Wrap an app with the auth chain of the configured mode.
 
     The chain, from the outside in, is the OpenAPI security middleware,
     the auth middleware and the forwarded links middleware. Without an
     auth mode only the last one applies, and only behind a reverse proxy.
-    A configuration with more than one auth mode, or with the API key
-    mode and no key, raises ``ValueError``.
 
     Parameters
     ----------
     asgi_app : ASGIApp
         The app to protect: the pygeoapi mount or the admin mount.
+    schemes : sequence of AccessScheme or MiddlewareScheme
+        The schemes the configuration turns on, empty without an auth
+        mode.
 
     Returns
     -------
@@ -225,7 +230,6 @@ def _wrap_pygeoapi_asgi(asgi_app: ASGIApp) -> tuple[ASGIApp, list[SecurityScheme
         The wrapped app and the schemes its OpenAPI document declares,
         empty without an auth mode.
     """
-    schemes = build_access_schemes(cfg)
     wrapped = ForwardedLinksMiddleware(asgi_app) if cfg.FASTGEOAPI_REVERSE_PROXY else asgi_app
     if not schemes:
         return wrapped, []
@@ -420,14 +424,16 @@ def create_app(lifespan: Lifespan[FastAPI] | None = None) -> FastGeoAPI:
     # Mount the holder wrapped with the middleware stack appropriate to
     # the current auth mode. Wrapping the HOLDER (not the concrete
     # sub-app) keeps the auth chain in place across reload swaps.
-    wrapped, _ = _wrap_pygeoapi_asgi(_pygeoapi_holder)
+    # Both mounts share the schemes, and with them one cache of the JWKS.
+    schemes = build_access_schemes(cfg)
+    wrapped, _ = _wrap_pygeoapi_asgi(_pygeoapi_holder, schemes)
     app.mount(path=cfg.FASTGEOAPI_CONTEXT, app=wrapped)
     app.state.pygeoapi_holder = _pygeoapi_holder
     app.state.pygeoapi_openapi = _pygeoapi_openapi
     app.state.pygeoapi_source = cfg.PYGEOAPI_CONFIG
 
     reload_manager = _build_reload_manager()
-    wrapped_admin, _ = _wrap_pygeoapi_asgi(build_admin_app(reload_manager))
+    wrapped_admin, _ = _wrap_pygeoapi_asgi(build_admin_app(reload_manager), schemes)
     app.mount("/admin", wrapped_admin)
     app.state.reload_manager = reload_manager
     app.add_middleware(SecurityHeadersMiddleware)

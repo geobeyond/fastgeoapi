@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Collection, Sequence
+from functools import cached_property
 from typing import TYPE_CHECKING, Protocol, Self, runtime_checkable
 
 from openapi_pydantic.v3.v3_0 import SecurityScheme
@@ -11,11 +12,13 @@ from starlette.responses import JSONResponse, Response
 from starlette.types import ASGIApp, Receive, Scope, Send
 
 from fastgeoapi.auth.schemes.api_key import ApiKeyScheme
-from fastgeoapi.auth.schemes.jwks import describe_token_schemes
+from fastgeoapi.auth.schemes.jwks import JwksScheme
 from fastgeoapi.config.logging import create_logger
 from fastgeoapi.interfaces.auth import AccessScheme, CredentialsRefusedError, Principal
 
 if TYPE_CHECKING:
+    from fastapi_opa import OPAConfig
+
     from fastgeoapi.config.app import DevConfig, ProdConfig
 
 logger = create_logger(__name__)
@@ -209,16 +212,16 @@ class OpaMiddlewareScheme:
 
     name = "opa"
 
-    def __init__(self, well_known: str | None) -> None:
-        """Keep the discovery URL for ``describe``.
+    def __init__(self, settings: DevConfig | ProdConfig) -> None:
+        """Keep the settings until ``wrap`` needs the identity provider.
 
         Parameters
         ----------
-        well_known
-            ``OIDC_WELL_KNOWN_ENDPOINT``, the discovery URL of the identity
-            provider.
+        settings
+            The settings that carry ``OPA_URL``, ``APP_URI`` and the
+            ``OIDC_*`` values.
         """
-        self._well_known = well_known
+        self._settings = settings
 
     @classmethod
     def from_settings(cls, settings: DevConfig | ProdConfig) -> Self | None:
@@ -227,8 +230,8 @@ class OpaMiddlewareScheme:
         Parameters
         ----------
         settings
-            The settings that carry ``OPA_ENABLED`` and
-            ``OIDC_WELL_KNOWN_ENDPOINT``.
+            The settings that carry ``OPA_ENABLED``, ``OPA_URL``,
+            ``APP_URI`` and the ``OIDC_*`` values.
 
         Returns
         -------
@@ -237,7 +240,7 @@ class OpaMiddlewareScheme:
         """
         if not settings.OPA_ENABLED:
             return None
-        return cls(settings.OIDC_WELL_KNOWN_ENDPOINT)
+        return cls(settings)
 
     def describe(self) -> list[SecurityScheme]:
         """Return the ``openIdConnect`` scheme with the discovery URL.
@@ -247,11 +250,33 @@ class OpaMiddlewareScheme:
         list of SecurityScheme
             One ``openIdConnect`` scheme.
         """
-        return [SecurityScheme(type="openIdConnect", openIdConnectUrl=self._well_known)]
+        well_known = self._settings.OIDC_WELL_KNOWN_ENDPOINT
+        return [SecurityScheme(type="openIdConnect", openIdConnectUrl=well_known)]
+
+    @cached_property
+    def _config(self) -> OPAConfig:
+        """The ``fastapi-opa`` configuration, built on first use.
+
+        Building it downloads the discovery document of the identity
+        provider.
+        """
+        from fastapi_opa import OPAConfig
+        from fastapi_opa.auth import OIDCAuthentication, OIDCConfig
+
+        oidc = OIDCConfig(
+            well_known_endpoint=self._settings.OIDC_WELL_KNOWN_ENDPOINT,
+            app_uri=self._settings.APP_URI,
+            client_id=self._settings.OIDC_CLIENT_ID,
+            client_secret=self._settings.OIDC_CLIENT_SECRET,
+        )
+        return OPAConfig(authentication=OIDCAuthentication(oidc), opa_host=self._settings.OPA_URL)
 
     def wrap(self, app: ASGIApp) -> ASGIApp:
         """Put the app behind ``OPAMiddleware``.
 
+        Every app the scheme wraps shares one client of the identity
+        provider.
+
         Parameters
         ----------
         app
@@ -260,96 +285,16 @@ class OpaMiddlewareScheme:
         Returns
         -------
         ASGIApp
-            ``OPAMiddleware`` around the app, configured by
-            ``fastgeoapi.config.auth``.
+            ``OPAMiddleware`` around the app.
         """
         from fastapi_opa import OPAMiddleware
 
-        # Importing the module builds the identity provider client.
-        from fastgeoapi.config.auth import auth_config
-
-        return OPAMiddleware(app, config=auth_config)
-
-
-class JwksMiddlewareScheme:
-    """Bearer tokens signed by the issuer, whose public keys come from its JWKS.
-
-    A client asks ``OAUTH2_TOKEN_ENDPOINT`` for a token with its client id
-    and secret.
-
-    Attributes
-    ----------
-    name
-        The scheme's identifier, ``"jwks"``.
-    """
-
-    name = "jwks"
-
-    def __init__(self, token_url: str | None) -> None:
-        """Remember the token endpoint, which ``describe`` publishes.
-
-        Parameters
-        ----------
-        token_url
-            ``OAUTH2_TOKEN_ENDPOINT``, where a client trades its
-            credentials for a token.
-        """
-        self._token_url = token_url
-
-    @classmethod
-    def from_settings(cls, settings: DevConfig | ProdConfig) -> Self | None:
-        """Build the scheme when ``JWKS_ENABLED`` is on.
-
-        Parameters
-        ----------
-        settings
-            The settings that carry ``JWKS_ENABLED`` and
-            ``OAUTH2_TOKEN_ENDPOINT``.
-
-        Returns
-        -------
-        JwksMiddlewareScheme or None
-            The scheme, or None while ``JWKS_ENABLED`` is off.
-        """
-        if not settings.JWKS_ENABLED:
-            return None
-        return cls(settings.OAUTH2_TOKEN_ENDPOINT)
-
-    def describe(self) -> list[SecurityScheme]:
-        """Return the two schemes a client needs to call the API with a token.
-
-        Returns
-        -------
-        list of SecurityScheme
-            An ``oauth2`` scheme with the client credentials flow, then an
-            ``http`` bearer scheme for JWTs, both named ``pygeoapi``.
-        """
-        return describe_token_schemes(self._token_url)
-
-    def wrap(self, app: ASGIApp) -> ASGIApp:
-        """Put the app behind ``Oauth2Middleware``.
-
-        Parameters
-        ----------
-        app
-            The app to protect.
-
-        Returns
-        -------
-        ASGIApp
-            The app inside ``Oauth2Middleware``. The issuer and its keys come
-            from ``fastgeoapi.config.auth``.
-        """
-        # Importing the module builds the JWKS client.
-        from fastgeoapi.config.auth import auth_config
-        from fastgeoapi.middleware.oauth2 import Oauth2Middleware
-
-        return Oauth2Middleware(app, config=auth_config)
+        return OPAMiddleware(app, config=self._config)
 
 
 SCHEME_CLASSES: tuple[type[AccessScheme] | type[MiddlewareScheme], ...] = (
     OpaMiddlewareScheme,
-    JwksMiddlewareScheme,
+    JwksScheme,
     ApiKeyScheme,
 )
 

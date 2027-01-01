@@ -10,10 +10,7 @@ from dataclasses import dataclass, field
 import httpx
 from authlib.common.encoding import urlsafe_b64decode
 from authlib.jose import JsonWebKey, JsonWebToken, JWTClaims, KeySet, errors
-from starlette.requests import Request
-from starlette.responses import RedirectResponse
 
-from fastgeoapi.auth.auth_interface import AuthInterface
 from fastgeoapi.auth.exceptions import Oauth2Error
 from fastgeoapi.config.logging import create_logger
 
@@ -144,7 +141,7 @@ def choose_algorithm(keys: list[dict[str, typing.Any]], header: dict[str, typing
     return alg
 
 
-class JWKSAuthentication(AuthInterface):
+class JWKSAuthentication:
     """JWKS authentication instance.
 
     The key set is fetched on the first request and reused until
@@ -403,20 +400,3 @@ class JWKSAuthentication(AuthInterface):
             raise e
 
         return claims
-
-    async def authenticate(
-        self,
-        request: Request,
-        accepted_methods: typing.List[str] = ["access_token"],  # ruff: ignore[mutable-argument-default, non-pep585-annotation]
-    ) -> RedirectResponse | dict:
-        """Authenticate the caller with the incoming request."""
-        bearer = request.headers.get("Authorization")
-        if not bearer:
-            logger.exception("Unable to get a token")
-            raise Oauth2Error("Auth token not found in the incoming request")
-        access_token = bearer.replace("Bearer ", "")
-        try:
-            claims = await self.decode_token(access_token)
-            return claims
-        except Exception:
-            raise Oauth2Error("Authentication error")  # ruff: ignore[raise-without-from-inside-except]
