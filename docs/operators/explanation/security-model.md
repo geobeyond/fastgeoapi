@@ -96,7 +96,9 @@ With a token fastgeoapi refuses, the body is
 fastgeoapi caches the identity provider's keys for an hour, plus one more at
 most if it can't download them again. After that valid tokens get the 401 too,
 so if all your clients are refused at once, see if the server can reach
-`OAUTH2_JWKS_ENDPOINT`.
+`OAUTH2_JWKS_ENDPOINT`. A server with no keys yet, for example after a
+restart, tries the download again at most every five seconds and refuses all
+tokens until it works.
 
 ## What is public
 

@@ -2,6 +2,7 @@
 
 import asyncio
 import time
+import traceback
 import uuid
 from unittest.mock import MagicMock, patch
 
@@ -128,11 +129,11 @@ async def test_a_failed_refresh_keeps_the_cached_set():
 
 
 @pytest.mark.asyncio
-async def test_a_failed_first_fetch_is_not_cached():
+async def test_a_failed_first_fetch_is_retried_after_the_pause():
     key = _generate_key("one")
     idp = _IdentityProvider(key)
     idp.failing = True
-    auth = _authenticate_with(idp, refresh_cooldown_seconds=60)
+    auth = _authenticate_with(idp, refresh_cooldown_seconds=60, failure_pause_seconds=0)
 
     with pytest.raises(httpx.HTTPStatusError):
         await auth.get_jwks("one")
@@ -140,6 +141,63 @@ async def test_a_failed_first_fetch_is_not_cached():
     keys = await auth.get_jwks("one")
 
     assert [k.kid for k in keys.keys] == ["one"]
+
+
+@pytest.mark.asyncio
+async def test_no_fetch_starts_in_the_pause_after_a_failed_first_one():
+    idp = _IdentityProvider()
+    idp.failing = True
+    auth = _authenticate_with(idp)
+
+    for _ in range(3):
+        with pytest.raises(httpx.HTTPStatusError):
+            await auth.get_jwks("one")
+
+    assert idp.requests == 1
+
+
+@pytest.mark.asyncio
+async def test_the_pause_starts_when_the_fetch_fails():
+    idp = _IdentityProvider()
+    idp.failing = True
+    idp.delay = 0.3
+    auth = _authenticate_with(idp, failure_pause_seconds=0.2)
+
+    for _ in range(2):
+        with pytest.raises(httpx.HTTPStatusError):
+            await auth.get_jwks("one")
+
+    assert idp.requests == 1
+
+
+@pytest.mark.asyncio
+async def test_a_repeated_failure_does_not_pile_up_tracebacks():
+    idp = _IdentityProvider()
+    idp.failing = True
+    auth = _authenticate_with(idp)
+    depths = []
+
+    for _ in range(4):
+        with pytest.raises(httpx.HTTPStatusError) as caught:
+            await auth.get_jwks("one")
+        depths.append(len(list(traceback.walk_tb(caught.value.__traceback__))))
+
+    assert depths[1] == depths[2] == depths[3]
+
+
+@pytest.mark.asyncio
+async def test_a_fetch_gives_up_after_ten_seconds():
+    timeouts = []
+
+    def handle(request):
+        timeouts.append(request.extensions["timeout"])
+        return httpx.Response(200, json={"keys": []})
+
+    await JWKSAuthentication(
+        JWKSConfig(jwks_uri=JWKS_URI), transport=httpx.MockTransport(handle)
+    ).get_jwks()
+
+    assert timeouts == [dict.fromkeys(("connect", "read", "write", "pool"), 10)]
 
 
 @pytest.mark.asyncio
