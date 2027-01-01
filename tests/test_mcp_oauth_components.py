@@ -1396,6 +1396,49 @@ class TestOAuthEndpointURLConsistency:
             )
             assert response.status_code == status
 
+    @pytest.mark.parametrize(
+        ("general", "token", "status"),
+        [
+            (1000, 100, 413),
+            (100, 1000, 401),
+            (100, 200, 413),
+            (100, 0, 413),
+            (0, 100, 413),
+            (0, 0, 401),
+        ],
+        ids=[
+            "token-below-general",
+            "token-above-general",
+            "over-both",
+            "token-off",
+            "general-off",
+            "both-off",
+        ],
+    )
+    def test_the_token_limit_replaces_the_general_one(
+        self, mock_oidc_config, general, token, status
+    ):
+        """Inside the whole application the token endpoint follows its own limit, if it has one."""
+        from unittest.mock import patch
+
+        from starlette.testclient import TestClient
+
+        from fastgeoapi import main
+
+        mcp_client = self._server_client(mock_oidc_config, token_max_body_size=token)
+        with patch.object(main.cfg, "FASTGEOAPI_MAX_BODY_SIZE", general):
+            app = main.create_app()
+        app.mount("", mcp_client.app)
+        form = b"grant_type=refresh_token&pad=".ljust(500, b"x")
+
+        for content in (form, iter([form[:50], form[50:]])):
+            response = TestClient(app).post(
+                "/mcp/token",
+                content=content,
+                headers={"Content-Type": "application/x-www-form-urlencoded"},
+            )
+            assert response.status_code == status
+
     def test_a_form_that_is_not_utf8_is_answered_in_full_and_logged_once(self, mock_oidc_config):
         """A form that is not UTF-8 still gets its whole answer, and the log its line."""
         from loguru import logger
