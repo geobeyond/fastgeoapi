@@ -141,13 +141,37 @@ def test_an_unreachable_key_set_answers_401():
     assert response.json() == {"detail": "Invalid credentials"}
 
 
-def test_the_token_never_reaches_the_log():
-    logger = MagicMock()
-    with patch.dict(AccessMiddleware.__call__.__globals__, {"logger": logger}):
-        _get(_scheme(), RuntimeError("secret-token"), Authorization="Bearer secret-token")
+def _log_refusal(error: Exception) -> MagicMock:
+    """Record what the engine and the middleware log when the keys raise ``error``."""
+    scheme, logger = _scheme(), MagicMock()
+    with (
+        patch.dict(AccessMiddleware.__call__.__globals__, {"logger": logger}),
+        patch.dict(JWKSAuthentication.decode_token.__globals__, {"logger": logger}),
+        patch.object(scheme.engine, "get_jwks", AsyncMock(side_effect=error)),
+    ):
+        response = _client(scheme).get("/geoapi/", headers={"Authorization": "Bearer secret-token"})
+    assert response.status_code == 401
+    return logger
 
-    assert logger.mock_calls
+
+def test_the_token_never_reaches_the_log():
+    logger = _log_refusal(RuntimeError("cannot parse secret-token"))
+
+    assert "RuntimeError" in str(logger.error.mock_calls)
     assert "secret-token" not in str(logger.mock_calls)
+
+
+def test_a_failed_key_download_names_its_error_in_the_log():
+    logger = _log_refusal(httpx.ConnectTimeout(""))
+
+    assert "ConnectTimeout" in str(logger.error.mock_calls)
+
+
+def test_a_refused_token_is_not_logged_as_an_error():
+    logger = _log_refusal(Oauth2Error("Invalid audience: expected aud"))
+
+    logger.error.assert_not_called()
+    assert "Invalid audience: expected aud" in str(logger.info.mock_calls)
 
 
 def test_the_realm_falls_back_to_the_base_url():
