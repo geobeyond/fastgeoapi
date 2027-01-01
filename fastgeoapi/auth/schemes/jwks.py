@@ -100,9 +100,17 @@ class JwksScheme:
         -------
         JwksScheme or None
             The scheme, or None while ``JWKS_ENABLED`` is off.
+
+        Raises
+        ------
+        ValueError
+            ``JWKS_ENABLED`` is on but ``OAUTH2_JWKS_ENDPOINT`` is missing
+            or blank.
         """
         if not settings.JWKS_ENABLED:
             return None
+        if not (settings.OAUTH2_JWKS_ENDPOINT or "").strip():
+            raise ValueError("JWKS_ENABLED is on but OAUTH2_JWKS_ENDPOINT is missing")
         config = JWKSConfig(
             jwks_uri=settings.OAUTH2_JWKS_ENDPOINT,
             expected_audience=settings.OAUTH2_EXPECTED_AUDIENCE,

@@ -67,6 +67,8 @@ PORT=5000
 # Enable MCP with OAuth
 DEV_FASTGEOAPI_WITH_MCP=true
 DEV_JWKS_ENABLED=true
+# The jwks_uri of the discovery document below
+DEV_OAUTH2_JWKS_ENDPOINT=https://your-idp.example.com/jwks
 
 # OIDC Configuration
 DEV_OIDC_WELL_KNOWN_ENDPOINT=https://your-idp.example.com/.well-known/openid-configuration
