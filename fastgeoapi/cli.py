@@ -7,6 +7,7 @@ from typing import Annotated
 
 import typer
 import uvicorn
+from pydantic import TypeAdapter
 from rich.console import Console
 
 from fastgeoapi.utils.pygeoapi_exceptions import (
@@ -69,6 +70,10 @@ def run(
         fastgeoapi run -h 0.0.0.0 -p 5000 -r
         fastgeoapi run --workers 4
         fastgeoapi run --graceful-timeout 30
+
+    The responses carry no ``Server: uvicorn`` header unless the environment
+    sets ``UVICORN_SERVER_HEADER=true``, the variable uvicorn's own command
+    reads.
     """
     log_console.log(f"Starting fastgeoapi server on {host}:{port}")
 
@@ -92,6 +97,10 @@ def run(
         # uvicorn cancels the requests, and cancelling one interrupts its
         # DuckDB query.
         timeout_graceful_shutdown=graceful_timeout,
+        # Only uvicorn's own command reads its UVICORN_* variables.
+        server_header=TypeAdapter(bool).validate_python(
+            os.environ.get("UVICORN_SERVER_HEADER", "false")
+        ),
     )
 
 

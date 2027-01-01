@@ -97,6 +97,9 @@ HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
     CMD python -c "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:5000/healthz', timeout=4).status == 200 else 1)"
 
 ENTRYPOINT ["tini", "-g", "--"]
+# uvicorn reads its options from UVICORN_* variables. This one keeps the
+# "Server: uvicorn" header out of the responses.
+ENV UVICORN_SERVER_HEADER=false
 # uvicorn directly rather than the `fastapi run` CLI: the CLI expects a
 # project layout (pyproject.toml) that a runtime-only image has no
 # reason to carry, and resolving the app by import path is unambiguous.
