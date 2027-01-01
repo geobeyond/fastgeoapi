@@ -130,17 +130,26 @@ async def test_a_failed_refresh_keeps_the_cached_set():
 
 @pytest.mark.asyncio
 async def test_a_failed_first_fetch_is_retried_after_the_pause():
-    key = _generate_key("one")
-    idp = _IdentityProvider(key)
+    idp = _IdentityProvider(_generate_key("one"))
     idp.failing = True
-    auth = _authenticate_with(idp, refresh_cooldown_seconds=60, failure_pause_seconds=0)
+    auth = _authenticate_with(idp)
+    clock = MagicMock()
+    clock.monotonic.return_value = 100.0
+    with patch.dict(JWKSAuthentication.get_jwks.__globals__, {"time": clock}):
+        with pytest.raises(httpx.HTTPStatusError):
+            await auth.get_jwks("one")
+        idp.failing = False
 
-    with pytest.raises(httpx.HTTPStatusError):
-        await auth.get_jwks("one")
-    idp.failing = False
-    keys = await auth.get_jwks("one")
+        clock.monotonic.return_value = 104.9
+        with pytest.raises(httpx.HTTPStatusError):
+            await auth.get_jwks("one")
+        assert idp.requests == 1
+
+        clock.monotonic.return_value = 105.0
+        keys = await auth.get_jwks("one")
 
     assert [k.kid for k in keys.keys] == ["one"]
+    assert idp.requests == 2
 
 
 @pytest.mark.asyncio
