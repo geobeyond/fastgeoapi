@@ -3,6 +3,7 @@
 import asyncio
 import time
 import uuid
+from unittest.mock import MagicMock, patch
 
 import httpx
 import pytest
@@ -139,6 +140,20 @@ async def test_a_failed_first_fetch_is_not_cached():
     keys = await auth.get_jwks("one")
 
     assert [k.kid for k in keys.keys] == ["one"]
+
+
+@pytest.mark.asyncio
+async def test_a_failed_first_fetch_says_why_in_the_log():
+    transport = httpx.MockTransport(lambda request: httpx.Response(503))
+    authentication = JWKSAuthentication(JWKSConfig(jwks_uri=JWKS_URI), transport)
+    logger = MagicMock()
+    with (
+        patch.dict(JWKSAuthentication.get_jwks.__globals__, {"logger": logger}),
+        pytest.raises(httpx.HTTPStatusError),
+    ):
+        await authentication.get_jwks()
+
+    assert "503" in str(logger.error.mock_calls)
 
 
 @pytest.mark.asyncio

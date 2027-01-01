@@ -303,6 +303,7 @@ class JWKSAuthentication:
             self._failure = error
             cached = self._keys
             if cached is None or not self._is_servable():
+                logger.error(f"Unable to fetch the JSON Web Key Set: {error!r}")
                 raise
             logger.warning(f"Keeping the cached JSON Web Key Set: {error!r}")
             return cached
@@ -395,8 +396,11 @@ class JWKSAuthentication:
         except errors.JoseError:
             logger.error("Unable to decode token")
             raise Oauth2Error("Unable to decode token")  # ruff: ignore[raise-without-from-inside-except]
-        except Exception as e:
-            logger.error(f"Generic decode exception: f{e}")
-            raise e
+        except Oauth2Error:
+            raise
+        except Exception as error:
+            # The message of an unexpected error may quote the token.
+            logger.error(f"Unable to check the token: {type(error).__name__}")
+            raise
 
         return claims
