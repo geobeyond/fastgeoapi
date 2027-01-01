@@ -79,6 +79,8 @@ The OGC API answers under the mount prefix followed by `FASTGEOAPI_CONTEXT`: `/o
 | `FASTGEOAPI_CONTEXT`                             | the path of the API below the mount                                |
 | `API_KEY_ENABLED`, `JWKS_ENABLED`, `OPA_ENABLED` | the protection of the API, at most one of them; all off by default |
 
+`FASTGEOAPI_MAX_BODY_SIZE` also holds when you mount fastgeoapi, for the requests that reach it. The [security page](../explanation/security-model.md#request-size) has the details.
+
 The [configuration reference](../reference/configuration.md) lists them all.
 
 ## The MCP server

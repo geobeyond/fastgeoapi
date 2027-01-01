@@ -104,20 +104,22 @@ tokens until it works.
 
 This depends on the mode. Replace `/geoapi` with your `FASTGEOAPI_CONTEXT`.
 
-| Path                               | No authentication | API key | Bearer tokens | OPA    |
-| ---------------------------------- | ----------------- | ------- | ------------- | ------ |
-| `/healthz`, `/readyz`              | public            | public  | public        | public |
-| `/docs`, `/redoc`, `/openapi.json` | public            | public  | public        | public |
-| `/geoapi/openapi`                  | public            | public  | public        | public |
-| Everything else under `/geoapi`    | public            | 401     | 401           | login  |
-| `/admin/config/reload`             | public            | 401     | 401           | login  |
+| Path                            | No authentication | API key | Bearer tokens | OPA    |
+| ------------------------------- | ----------------- | ------- | ------------- | ------ |
+| `/healthz`, `/readyz`           | public            | public  | public        | public |
+| `/geoapi/openapi`               | public            | public  | public        | public |
+| Everything else under `/geoapi` | public            | 401     | 401           | login  |
+| `/admin/config/reload`          | public            | 401     | 401           | login  |
 
-You need `/healthz` and `/readyz` open for the orchestrator's probes. `/docs`,
-`/redoc` and `/openapi.json` come with FastAPI, and their document is empty.
-The one that describes the API is `/geoapi/openapi`. A client reads it to find
-out how to authenticate, so it's public in every mode. It names your
-collections but holds none of their data. If even the names are confidential,
-block it in the proxy.
+You need `/healthz` and `/readyz` open for the orchestrator's probes. A client
+reads `/geoapi/openapi` to find out how to authenticate, so it's public in
+every mode. It names your collections but holds none of their data. If even
+the names are confidential, block it in the proxy.
+
+FastAPI's own `/docs`, `/redoc` and `/openapi.json` are off, because they say
+nothing about the OGC API. If you add routes to the application and want them
+listed there, set `FASTGEOAPI_ROOT_DOCS=true`. The pages are then public in
+every mode.
 
 Look at the last row if your API is open to everyone. Anyone who reaches the
 server can also `POST` to `/admin/config/reload` and make it load the
@@ -127,6 +129,23 @@ With MCP on, `/mcp` has its own login, while the server card and the OAuth
 metadata under `/.well-known/` are public. Be careful with
 `FASTGEOAPI_MCP_ALLOW_UNAUTHENTICATED=true`: the MCP tools then read the API
 for anyone, even if you turned the API key on.
+
+## Request size
+
+A request body over 10 MiB gets a 413, with or without credentials. Set
+`FASTGEOAPI_MAX_BODY_SIZE`, in bytes, if you need more, for example to send a
+process large geometries. `0` removes the limit, and then you should set one
+in the proxy.
+
+`/mcp/token` has to read the form before it knows who is calling, so its limit
+is lower: 64 KiB, in `FASTGEOAPI_MCP_TOKEN_MAX_BODY_SIZE`. With `0` the general
+limit applies to it too.
+
+## The Server header
+
+`fastgeoapi run` and the Docker image don't send `Server: uvicorn`. Set
+`UVICORN_SERVER_HEADER=true`, without the `DEV_` or `PROD_` prefix, to get it
+back. If you start uvicorn yourself, pass it `--no-server-header`.
 
 ## What the CI checks
 
