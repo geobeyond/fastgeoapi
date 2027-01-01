@@ -5,12 +5,13 @@ from __future__ import annotations
 from collections.abc import Collection, Sequence
 from typing import TYPE_CHECKING, Protocol, Self, runtime_checkable
 
-from openapi_pydantic.v3.v3_0 import OAuthFlow, OAuthFlows, SecurityScheme
+from openapi_pydantic.v3.v3_0 import SecurityScheme
 from starlette.requests import HTTPConnection
 from starlette.responses import JSONResponse, Response
 from starlette.types import ASGIApp, Receive, Scope, Send
 
 from fastgeoapi.auth.schemes.api_key import ApiKeyScheme
+from fastgeoapi.auth.schemes.jwks import describe_token_schemes
 from fastgeoapi.config.logging import create_logger
 from fastgeoapi.interfaces.auth import AccessScheme, CredentialsRefusedError, Principal
 
@@ -323,13 +324,7 @@ class JwksMiddlewareScheme:
             An ``oauth2`` scheme with the client credentials flow, then an
             ``http`` bearer scheme for JWTs, both named ``pygeoapi``.
         """
-        flow = OAuthFlow(tokenUrl=self._token_url, scopes={})
-        return [
-            SecurityScheme(
-                type="oauth2", name="pygeoapi", flows=OAuthFlows(clientCredentials=flow)
-            ),
-            SecurityScheme(type="http", name="pygeoapi", scheme="bearer", bearerFormat="JWT"),
-        ]
+        return describe_token_schemes(self._token_url)
 
     def wrap(self, app: ASGIApp) -> ASGIApp:
         """Put the app behind ``Oauth2Middleware``.

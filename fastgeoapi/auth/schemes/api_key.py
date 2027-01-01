@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING, Self
 
 from openapi_pydantic.v3.v3_0 import SecurityScheme
 
+from fastgeoapi.auth.schemes.challenge import format_realm
 from fastgeoapi.config.logging import create_logger
 from fastgeoapi.interfaces.auth import CredentialsRefusedError, Principal
 
@@ -114,9 +115,7 @@ class ApiKeyScheme:
             ``ApiKey realm="<base URL>"``, with quotes and backslashes
             dropped from the URL.
         """
-        # A quoted-string may hold neither a quote nor a backslash (RFC 9110).
-        realm = str(conn.base_url).translate({34: None, 92: None})
-        return f'ApiKey realm="{realm}"'
+        return f"ApiKey {format_realm(str(conn.base_url))}"
 
     async def authenticate(self, conn: HTTPConnection) -> Principal | Response | None:
         """Compare the ``X-API-KEY`` header with the key.
