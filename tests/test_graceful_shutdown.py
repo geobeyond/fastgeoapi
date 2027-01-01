@@ -41,6 +41,15 @@ def test_the_wait_is_an_option(runner, monkeypatch):
     assert options["timeout_graceful_shutdown"] == 3
 
 
+@pytest.mark.parametrize(("value", "sent"), [(None, False), ("false", False), ("true", True)])
+def test_the_server_header_is_sent_only_on_request(runner, monkeypatch, value, sent):
+    monkeypatch.delenv("UVICORN_SERVER_HEADER", raising=False)
+    if value is not None:
+        monkeypatch.setenv("UVICORN_SERVER_HEADER", value)
+
+    assert _run_options(runner, monkeypatch)["server_header"] is sent
+
+
 @pytest.fixture(scope="module")
 def api():
     config = yaml_load(Path("tests/data/pygeoapi-config.yml").open())
