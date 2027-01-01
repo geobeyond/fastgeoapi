@@ -1,10 +1,8 @@
 """The auth chain that wraps the pygeoapi mount and the admin mount."""
 
 import os
-import sys
-from types import SimpleNamespace
 from typing import Any
-from unittest.mock import Mock, patch
+from unittest.mock import patch
 
 import pytest
 
@@ -18,17 +16,17 @@ async def _serve(scope, receive, send):
 def _wrap(**settings):
     # Imported here: other tests purge fastgeoapi from sys.modules.
     from fastgeoapi import main
-    from fastgeoapi.auth.oauth2 import Oauth2Provider
+    from fastgeoapi.auth.access import build_access_schemes
 
     values: dict[str, Any] = dict.fromkeys(MODES, False)
     values |= {"FASTGEOAPI_REVERSE_PROXY": False, "PYGEOAPI_KEY_GLOBAL": "secret", **settings}
-    auth_module = SimpleNamespace(auth_config=Mock(spec=Oauth2Provider))
     with (
-        patch.dict(sys.modules, {"fastgeoapi.config.auth": auth_module}),
+        # The constructor of the OIDC client downloads the discovery document.
+        patch("fastapi_opa.auth.auth_oidc.OIDCAuthentication.set_from_well_known"),
         patch.dict(os.environ),
         patch.multiple(main.cfg, **values),
     ):
-        wrapped, schemes = main._wrap_pygeoapi_asgi(_serve)
+        wrapped, schemes = main._wrap_pygeoapi_asgi(_serve, build_access_schemes(main.cfg))
         return wrapped, schemes, os.environ.get("PYGEOAPI_KEY_GLOBAL")
 
 
@@ -80,7 +78,7 @@ def test_the_opa_mode_declares_openid_connect():
 def test_the_jwks_mode_declares_oauth2_and_bearer():
     wrapped, schemes, _ = _wrap(JWKS_ENABLED=True, OAUTH2_TOKEN_ENDPOINT="https://idp/token")
 
-    assert _layers(wrapped) == ["OpenapiSecurityMiddleware", "Oauth2Middleware"]
+    assert _layers(wrapped) == ["OpenapiSecurityMiddleware", "AccessMiddleware"]
     assert [s.type for s in schemes] == ["oauth2", "http"]
     assert schemes[0].flows.clientCredentials.tokenUrl == "https://idp/token"
     assert (schemes[1].scheme, schemes[1].bearerFormat) == ("bearer", "JWT")
@@ -99,7 +97,7 @@ def test_the_reverse_proxy_rewrites_links_inside_the_auth_layer():
 
     assert _layers(wrapped) == [
         "OpenapiSecurityMiddleware",
-        "Oauth2Middleware",
+        "AccessMiddleware",
         "ForwardedLinksMiddleware",
     ]
 

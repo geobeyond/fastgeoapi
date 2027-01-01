@@ -2,45 +2,38 @@
 
 A protected resource that refuses a request without telling the client
 which scheme to use, and against which resource, is a dead end: the
-client has nothing to act on. The MCP surface has answered with a
-challenge since it was written (`test_mcp_oauth_e2e.py`); these pin the
-same promise for the OGC API surface, which is served by our own
-middleware.
+client has nothing to act on. ``test_mcp_oauth_e2e.py`` pins the
+challenge of the MCP surface, and these tests pin the one of the OGC API
+surface with bearer tokens.
 
 Imports stay at module level and the middleware is driven directly:
 building the whole application would test the wiring, not the answer.
 """
 
+import httpx
 import pytest
 from starlette.applications import Starlette
-from starlette.requests import Request
 from starlette.responses import JSONResponse
 from starlette.routing import Route
 from starlette.testclient import TestClient
 
-from fastgeoapi.auth.auth_interface import AuthInterface
-from fastgeoapi.auth.exceptions import Oauth2Error
-from fastgeoapi.auth.oauth2 import Oauth2Provider
-from fastgeoapi.middleware.oauth2 import Oauth2Middleware
+from fastgeoapi.auth.access import AccessMiddleware
+from fastgeoapi.auth.auth_jwks import JWKSAuthentication, JWKSConfig
+from fastgeoapi.auth.schemes.jwks import JwksScheme
 
 AUDIENCE = "https://example.org/geoapi/"
 
 
-class Refusing(AuthInterface):
-    """An authentication that never accepts anything."""
-
-    async def authenticate(self, request: Request) -> dict:
-        raise Oauth2Error("nope")
-
-
 @pytest.fixture
 def client() -> TestClient:
-    """The middleware in front of something that would answer 200."""
+    """The middleware in front of an app that answers 200, with no key to trust."""
     served = Starlette(routes=[Route("/geoapi/", lambda request: JSONResponse({"ok": True}))])
-    return TestClient(
-        Oauth2Middleware(served, config=Oauth2Provider(authentication=[Refusing()])),
-        raise_server_exceptions=False,
+    engine = JWKSAuthentication(
+        JWKSConfig(jwks_uri="https://idp/jwks", expected_audience=AUDIENCE),
+        transport=httpx.MockTransport(lambda request: httpx.Response(200, json={"keys": []})),
     )
+    scheme = JwksScheme(engine, token_url=None, audience=AUDIENCE)
+    return TestClient(AccessMiddleware(served, schemes=[scheme], public_paths=set()))
 
 
 def test_a_request_without_credentials_is_told_which_scheme_to_use(client):
@@ -73,7 +66,7 @@ def test_a_rejected_token_is_told_it_was_the_token(client):
     assert 'error="invalid_token"' in challenge, challenge
 
 
-def test_the_challenge_names_the_audience_a_token_needs(client, monkeypatch):
+def test_the_challenge_names_the_audience_a_token_needs(client):
     """The realm is the resource identifier tokens must be audienced for.
 
     Without it a client that reaches several deployments cannot tell which
@@ -81,10 +74,6 @@ def test_the_challenge_names_the_audience_a_token_needs(client, monkeypatch):
     absence is the single most common reason a perfectly valid token is
     refused.
     """
-    import fastgeoapi.middleware.oauth2 as middleware
-
-    monkeypatch.setattr(middleware.cfg, "OAUTH2_EXPECTED_AUDIENCE", AUDIENCE, raising=False)
-
     challenge = client.get("/geoapi/").headers.get("www-authenticate", "")
 
     assert f'realm="{AUDIENCE}"' in challenge, challenge
