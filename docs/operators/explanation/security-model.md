@@ -75,7 +75,8 @@ the key, as they do in the bearer token mode.
 
 With `JWKS_ENABLED`, a bearer token is accepted when the identity provider's
 keys sign it and its `exp` lies in the future. A token without `exp` is
-refused, because it would never expire.
+refused, because it would never expire. fastgeoapi downloads the keys from
+`OAUTH2_JWKS_ENDPOINT` and does not start if you leave it out.
 
 Set `OAUTH2_EXPECTED_AUDIENCE`, `OAUTH2_EXPECTED_ISSUER` or both, with the
 prefix of your `ENV_STATE`. Without them fastgeoapi checks only the signature

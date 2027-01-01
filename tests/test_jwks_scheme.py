@@ -61,6 +61,15 @@ def test_the_scheme_is_off_when_the_mode_is_off(enabled):
     assert JwksScheme.from_settings(_settings(enabled)) is None
 
 
+@pytest.mark.parametrize("endpoint", [None, "", "  "])
+def test_the_mode_needs_the_key_set_endpoint(endpoint):
+    settings = _settings()
+    settings.OAUTH2_JWKS_ENDPOINT = endpoint
+
+    with pytest.raises(ValueError, match="OAUTH2_JWKS_ENDPOINT is missing"):
+        JwksScheme.from_settings(settings)
+
+
 def test_the_scheme_reads_the_issuer_settings():
     scheme = JwksScheme.from_settings(_settings())
 

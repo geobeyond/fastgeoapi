@@ -493,6 +493,7 @@ To enable OAuth authentication for the MCP server, configure JWKS:
 ENV_STATE=dev
 DEV_FASTGEOAPI_WITH_MCP=true
 DEV_JWKS_ENABLED=true
+DEV_OAUTH2_JWKS_ENDPOINT=https://your-idp.example.com/jwks
 DEV_OIDC_WELL_KNOWN_ENDPOINT=https://your-idp.example.com/.well-known/openid-configuration
 DEV_OIDC_CLIENT_ID=your-client-id
 DEV_OIDC_CLIENT_SECRET=your-client-secret
