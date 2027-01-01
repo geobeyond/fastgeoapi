@@ -109,11 +109,6 @@ def openapi() -> None:
         # `config edit` is meant to work for someone who has only
         # pygeoapi and a document to fix. At module level the command
         # died on two missing variables before reading its own arguments.
-        from openapi_pydantic.v3.v3_0 import (
-            OAuthFlow,
-            OAuthFlows,
-            SecurityScheme,
-        )
         from pygeoapi.l10n import LocaleError
         from pygeoapi.provider.base import ProviderConnectionError
 
@@ -123,6 +118,7 @@ def openapi() -> None:
         # pygeoapi and a document to fix. A module-level import made the
         # command die on two missing variables before it had read its own
         # arguments.
+        from fastgeoapi.auth.access import build_access_schemes, describe_access_schemes
         from fastgeoapi.config.app import configuration as cfg
         from fastgeoapi.config.source import load_config_source
         from fastgeoapi.provider.storage import StorageBridge, load_store, split_source
@@ -144,54 +140,7 @@ def openapi() -> None:
             pygeoapi_conf = document.source
             oapi_content = json.dumps(build_openapi(document.config), default=str)
             log_console.log(f"OpenAPI content: {oapi_content}")
-            security_schemes = []
-            if cfg.OPA_ENABLED:
-                if cfg.API_KEY_ENABLED or cfg.JWKS_ENABLED:
-                    raise ValueError(
-                        "OPA_ENABLED, JWKS_ENABLED and API_KEY_ENABLED are mutually exclusive"
-                    )
-                security_schemes = [
-                    SecurityScheme(
-                        type="openIdConnect",
-                        openIdConnectUrl=cfg.OIDC_WELL_KNOWN_ENDPOINT,
-                    )
-                ]
-            elif cfg.JWKS_ENABLED:
-                if cfg.API_KEY_ENABLED or cfg.OPA_ENABLED:
-                    raise ValueError(
-                        "OPA_ENABLED, JWKS_ENABLED and API_KEY_ENABLED are mutually exclusive"
-                    )
-                security_schemes = [
-                    SecurityScheme(
-                        type="oauth2",
-                        name="pygeoapi",
-                        flows=OAuthFlows(
-                            clientCredentials=OAuthFlow(
-                                tokenUrl=cfg.OAUTH2_TOKEN_ENDPOINT,
-                                scopes={},
-                            )
-                        ),
-                    ),
-                    SecurityScheme(
-                        type="http",
-                        name="pygeoapi",
-                        scheme="bearer",
-                        bearerFormat="JWT",
-                    ),
-                ]
-            elif cfg.API_KEY_ENABLED:
-                if cfg.OPA_ENABLED:
-                    raise ValueError("OPA_ENABLED and API_KEY_ENABLED are mutually exclusive")
-                if not cfg.PYGEOAPI_KEY_GLOBAL:
-                    raise ValueError("pygeoapi API KEY is missing")
-                os.environ["PYGEOAPI_KEY_GLOBAL"] = cfg.PYGEOAPI_KEY_GLOBAL
-                security_schemes = [
-                    SecurityScheme(
-                        type="apiKey",
-                        name="X-API-KEY",
-                        security_scheme_in="header",
-                    )
-                ]
+            security_schemes = describe_access_schemes(build_access_schemes(cfg))
             enriched_openapi = augment_security(doc=oapi_content, security_schemes=security_schemes)
             openapi_string = enriched_openapi.model_dump_json(
                 by_alias=True, exclude_none=True, indent=2
