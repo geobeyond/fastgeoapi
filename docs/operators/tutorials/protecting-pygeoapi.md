@@ -107,11 +107,14 @@ $ curl http://localhost:5000/geoapi/collections/obs -vv
 < HTTP/1.1 401 Unauthorized
 < date: Mon, 26 Feb 2024 14:22:28 GMT
 < server: uvicorn
-< content-length: 23
+< content-length: 30
 < content-type: application/json
+< www-authenticate: ApiKey realm="http://localhost:5000/"
+< vary: Origin
+< x-content-type-options: nosniff
 <
 * Connection #0 to host localhost left intact
-{"detail":"no api key"}
+{"detail":"Not authenticated"}
 ```
 
 Using the API-KEY we are overcoming the unauthorized error and getting the expected response:

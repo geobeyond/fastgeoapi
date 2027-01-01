@@ -57,6 +57,20 @@ A request that fails validation answers `422 Unprocessable Content` with the
 location of each error and the reason. The value that was sent is left out, so
 a secret put in the wrong parameter does not come back in the response.
 
+## API key
+
+With `API_KEY_ENABLED`, a request passes when its `X-API-KEY` header holds the
+value of `PYGEOAPI_KEY_GLOBAL`, set with the prefix of your `ENV_STATE`. The
+comparison takes as long for a wrong key as for the right one, so timing the
+answers tells an attacker nothing about the key. Other `PYGEOAPI_KEY_*`
+variables are not keys: fastgeoapi names them in a warning at startup and
+ignores them.
+
+A request without the header gets a 401 with `{"detail": "Not authenticated"}`,
+one with a wrong key `{"detail": "Invalid credentials"}`. Both carry
+`WWW-Authenticate: ApiKey realm="<base URL>"`. A CORS preflight (`OPTIONS`)
+passes without the key, because browsers send it without custom headers.
+
 ## Bearer tokens
 
 With `JWKS_ENABLED`, a bearer token is accepted when the identity provider's

@@ -407,9 +407,6 @@ DEV_OPA_ENABLED=false
 ##### Step 5: Start the server
 
 ```shell
-# Set the API key environment variable for the middleware
-export PYGEOAPI_KEY_GLOBAL=my-secret-api-key
-
 # Start the server using the fastgeoapi CLI
 fastgeoapi run
 
@@ -430,7 +427,7 @@ curl http://localhost:5000/geoapi/openapi?f=json
 
 # Landing page without API key (should return 401)
 curl http://localhost:5000/geoapi/?f=json
-# Response: {"detail":"no api key"}
+# Response: {"detail":"Not authenticated"}
 
 # Landing page with API key (should return 200)
 curl -H "X-API-KEY: my-secret-api-key" http://localhost:5000/geoapi/?f=json
