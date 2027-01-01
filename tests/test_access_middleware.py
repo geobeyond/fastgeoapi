@@ -7,8 +7,9 @@ from openapi_pydantic.v3.v3_0 import SecurityScheme
 from starlette.applications import Starlette
 from starlette.requests import HTTPConnection, Request
 from starlette.responses import JSONResponse, RedirectResponse, Response
-from starlette.routing import Route
-from starlette.testclient import TestClient
+from starlette.routing import Route, WebSocketRoute
+from starlette.testclient import TestClient, WebSocketDenialResponse
+from starlette.websockets import WebSocket
 
 from fastgeoapi.auth.access import AccessMiddleware
 from fastgeoapi.interfaces.auth import AccessScheme, CredentialsRefusedError, Principal
@@ -152,24 +153,27 @@ async def test_lifespan_passes_through():
     assert not scheme.called
 
 
-@pytest.mark.asyncio
-async def test_a_websocket_is_authenticated():
-    inner = AsyncMock()
-    scheme = absent()
-    middleware = AccessMiddleware(inner, schemes=[scheme], public_paths=PUBLIC)
-    scope = {
-        "type": "websocket",
-        "path": "/geoapi/",
-        "raw_path": b"/geoapi/",
-        "query_string": b"",
-        "headers": [],
-        "scheme": "ws",
-        "server": ("testserver", 80),
-        "root_path": "",
-    }
-    receive = AsyncMock(return_value={"type": "websocket.connect"})
+async def _echo(websocket: WebSocket) -> None:
+    await websocket.accept()
+    await websocket.send_text("open")
+    await websocket.close()
 
-    await middleware(scope, receive, AsyncMock())
 
-    assert scheme.called
-    inner.assert_not_awaited()
+def _websocket_client(*schemes: FakeScheme) -> TestClient:
+    served = Starlette(routes=[WebSocketRoute("/geoapi/ws", _echo)])
+    return TestClient(AccessMiddleware(served, schemes=schemes, public_paths=PUBLIC))
+
+
+def test_a_websocket_without_credentials_is_refused_with_401():
+    with pytest.raises(WebSocketDenialResponse) as denial:
+        with _websocket_client(absent("a")).websocket_connect("/geoapi/ws"):
+            pass
+
+    assert denial.value.status_code == 401
+    assert denial.value.json() == {"detail": "Not authenticated"}
+    assert denial.value.headers["www-authenticate"] == 'Fake realm="a"'
+
+
+def test_a_websocket_with_credentials_opens():
+    with _websocket_client(accepting()).websocket_connect("/geoapi/ws") as websocket:
+        assert websocket.receive_text() == "open"

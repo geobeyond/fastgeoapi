@@ -61,15 +61,15 @@ a secret put in the wrong parameter does not come back in the response.
 
 With `API_KEY_ENABLED`, a request passes when its `X-API-KEY` header holds the
 value of `PYGEOAPI_KEY_GLOBAL`, set with the prefix of your `ENV_STATE`. The
-comparison takes as long for a wrong key as for the right one, so timing the
-answers tells an attacker nothing about the key. Other `PYGEOAPI_KEY_*`
+comparison runs in constant time, so timing the answers can reveal at most the
+length of the key, never its content. Other `PYGEOAPI_KEY_*`
 variables are not keys: fastgeoapi names them in a warning at startup and
 ignores them.
 
 A request without the header gets a 401 with `{"detail": "Not authenticated"}`,
 one with a wrong key `{"detail": "Invalid credentials"}`. Both carry
-`WWW-Authenticate: ApiKey realm="<base URL>"`. A CORS preflight (`OPTIONS`)
-passes without the key, because browsers send it without custom headers.
+`WWW-Authenticate: ApiKey realm="<base URL>"`. `OPTIONS` requests pass without
+the key, as they do in the bearer token mode.
 
 ## Bearer tokens
 
