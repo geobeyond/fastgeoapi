@@ -40,6 +40,11 @@ class JWKSConfig:
         The shortest interval between two fetches once a key set is cached,
         so that tokens naming unknown keys cannot make every request reach
         the identity provider.
+    failure_pause_seconds : float
+        How long requests fail at once after a failed fetch, while no key
+        set is cached. The next request after that fetches again.
+    fetch_timeout_seconds : float
+        How long a fetch waits for the connection, and for each read.
     """
 
     jwks_uri: str = field(default="")
@@ -48,6 +53,8 @@ class JWKSConfig:
     cache_seconds: float = field(default=3600)
     max_stale_seconds: float = field(default=3600)
     refresh_cooldown_seconds: float = field(default=60)
+    failure_pause_seconds: float = field(default=5)
+    fetch_timeout_seconds: float = field(default=10)
 
 
 # The algorithms each key type can verify. HMAC and "none" are left out:
@@ -179,6 +186,7 @@ class JWKSAuthentication:
         # can tell that a fetch ended while it waited.
         self._attempts = 0
         self._failure: Exception | None = None
+        self._failed_at = -math.inf
         self._lock: asyncio.Lock | None = None
         self._lock_loop: asyncio.AbstractEventLoop | None = None
 
@@ -238,6 +246,23 @@ class JWKSAuthentication:
         """
         return time.monotonic() - self._attempted_at < self.config.refresh_cooldown_seconds
 
+    def _get_recent_failure(self) -> Exception | None:
+        """Get the error that makes a request fail without a fetch.
+
+        Returns
+        -------
+        Exception or None
+            The error of the last fetch while no set is cached and
+            ``failure_pause_seconds`` have not passed since it failed,
+            otherwise None.
+        """
+        if self._keys is not None or self._failure is None:
+            return None
+        if time.monotonic() - self._failed_at >= self.config.failure_pause_seconds:
+            return None
+        # Each raise of the same error adds its frames to the traceback.
+        return self._failure.with_traceback(None)
+
     async def get_jwks(self, kid: str | None = None) -> KeySet:
         """Get the cached key set, fetching it when needed.
 
@@ -257,6 +282,8 @@ class JWKSAuthentication:
         keys = self._keys
         if keys is not None and self._is_usable(kid):
             return keys
+        if (failure := self._get_recent_failure()) is not None:
+            raise failure
         attempts = self._attempts
         async with self._get_lock():
             keys = self._keys
@@ -294,13 +321,15 @@ class JWKSAuthentication:
         self._attempted_at = time.monotonic()
         logger.info(f"Fetching JSON Web Key Set from {url}")
         try:
-            async with httpx.AsyncClient(timeout=30, transport=self._transport) as client:
+            async with httpx.AsyncClient(
+                timeout=self.config.fetch_timeout_seconds, transport=self._transport
+            ) as client:
                 response = await client.get(url)
                 response.raise_for_status()
                 keys = JsonWebKey.import_key_set(response.json())
         except (httpx.HTTPError, ValueError) as error:
             self._attempts += 1
-            self._failure = error
+            self._failure, self._failed_at = error, time.monotonic()
             cached = self._keys
             if cached is None or not self._is_servable():
                 logger.error(f"Unable to fetch the JSON Web Key Set: {error!r}")
